@@ -27,10 +27,7 @@ const spoken = {
   voice: { ...presets.lyric, detail: 1, articulation: 1 },
 };
 const sung = {
-  examples: {
-    ...songs,
-    "Sung speech": "@108 G3:.5 can A3:.5 you D4 hear C4 me B3 sing G3:2 -",
-  },
+  examples: songs,
   preset: "lyric",
   voice: { ...presets.lyric, detail: 0, resonance: 0, articulation: 1 },
 };

@@ -1,6 +1,44 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `trajectory` for the learned speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is eight minutes for `trajectory`, five for `conversation`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `context`, eight for `trajectory`, five for `conversation`, and three for the other runs. Tests on pushes do not train models.
+
+## Compare consonant context and sung lyrics
+
+[This run](https://github.com/vaportown/voxel/actions/runs/51186508241) kept the timing model and sound source fixed. We added [176 sentences](extended.json) to the 64 conversational training sentences. The two fits used the same 240 sentences and the same 40 spectral targets every 10 ms. The first kept the original 210 inputs. The second added 102 inputs including neighboring sounds, distance to phone boundaries, cluster position, and which stop consonant is being released. The added inputs also increase the number of weights in the first layer.
+
+[The comparison](compare.mjs) renders the [earlier set](unseen.json) and a [fresh set](novel.json) with three speech profiles and three versions of a repeating melody. Each syllable gets a note, sometimes tied to a second pitch. The song uses the same syllables in all three versions. The recognizers receive sound alone. The training and test sentences share words. Every word has a dictionary entry, and the fresh set shares no three-word sequence with the other sets.
+
+Each cell counts word insertions, deletions, and substitutions. The earlier set has 90 words and the fresh set has 85. Both sets have 16 sentences.
+
+| Render | Earlier Wav2Vec2 | Earlier Whisper | Fresh Wav2Vec2 | Fresh Whisper |
+| --- | ---: | ---: | ---: | ---: |
+| Speech, 64 sentences | 26 | 8 | 30 | 10 |
+| Speech, 240 sentences | 14 | 8 | 19 | 2 |
+| Speech, 240 with context | 11 | 4 | 13 | 2 |
+| Singing, original | 71 | 52 | 65 | 67 |
+| Singing, 240 sentences | 52 | 12 | 55 | 17 |
+| Singing, 240 with context | 48 | 10 | 54 | 8 |
+
+The [bundled model](../contour-profile.mjs) uses context. It has 32,824 parameters, up from 24,664. Both fits used 32,224 active frames of synthetic Kokoro bf_emma speech. The model with context had the fewest word edits on the earlier set for both tasks with both recognizers. On fresh speech, the two 240-sentence models tied on Whisper word edits. On fresh sung lyrics with context, Whisper got 10 sentences exactly right and Wav2Vec2 got one. These short clips use one melody pattern. Neither recognizer measures listener comprehension or vocal quality.
+
+We also compared predicted band levels with aligned teacher levels on consonants and the adjoining 30 ms of vowel. On the fresh set, mean absolute error over 2,003 such frames dropped from 6.25 dB to 5.54 dB with more data, then to 5.41 dB with context. Teacher audio enters this diagnostic and training only. The [benchmark renderer](compare.mjs) makes all six versions directly from text and model weights.
+
+To hear the bundled profiles without running training, write two volume-matched comparisons to a fresh directory. In `speech-ab.wav` the first take uses the 64-sentence model. In `lyrics-ab.wav` it uses the original singer. The second take in each file uses the model with context after a one-second gap.
+
+```sh
+takes=$(mktemp -d)
+node training/listen.mjs "$takes" --context
+```
+
+To repeat the comparison with the [Python dependencies](#reproduce-the-experiment), run the following from the repository root. The first command creates an empty directory for temporary teacher files, candidate profiles, and measurements.
+
+```sh
+work=$(mktemp -d)
+python training/experiment.py "$work" --context
+cat "$work/ctc.json" "$work/whisper.json" "$work/transitions.json"
+```
+
+The fit saves `expanded.json` with the original input set and `contour.json` with context. After reviewing the results, `node training/install-contour.mjs "$work"` replaces the bundled profile with the context fit.
 
 ## Predict the speech spectrum
 
@@ -13,7 +51,7 @@ On [16 new sentences](unseen.json), Whisper transcribed nine sentences exactly w
 | Voxel with the teacher's spectrum | 7 | 4 | 3 | 9 |
 | Kokoro bf_emma | 7 | 4 | 2 | 6 |
 
-The third row is a **teacher-assisted diagnostic**. We gave Voxel the spectrum of Kokoro speaking each test sentence, aligned to Voxel's timing. This measures what the synthetic source can reproduce given the target spectrum. The second row predicts the spectrum from the planned sounds. Speech uses this prediction by default with the stock voice. Pass `--no-contour` to `node speak.mjs` to hear the first row. Singing keeps its own filters.
+The third row is a **teacher-assisted diagnostic**. We gave Voxel the spectrum of Kokoro speaking each test sentence, aligned to Voxel's timing. This measures what the synthetic source can reproduce given the target spectrum. The second row predicts the spectrum from the planned sounds. [The first speech model](initial-profile.mjs) supplies this baseline for the larger experiment. Pass `--no-contour` to `node speak.mjs` to hear the first row.
 
 [The trainer](experiment.py) aligns Kokoro's output to Voxel at syllable and vowel boundaries on the 64 conversational training sentences. A network with 24,664 parameters predicts 40 mel-spaced band levels every 10 ms from nearby phones, timing, voicing, and gain. After quantizing the weights to signed 8-bit integers, mean absolute error on the 9,708 training frames was 3.878 dB. [The renderer](../trajectory.mjs) adjusts Voxel's own spectrum in overlapping 30 ms windows. Playback needs no teacher audio.
 

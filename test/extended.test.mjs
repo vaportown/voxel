@@ -22,7 +22,7 @@ test("expanded speech training and new evaluation have separate word sequences",
   }));
   const extended = read("extended"),
     novel = read("novel");
-  assert.ok(extended.length >= 160 && extended.length <= 192);
+  assert.equal(extended.length, 176);
   assert.equal(novel.length, 16);
   const all = [...prior, ...unseen, ...earlier];
   const seen = new Set(all.map((row) => normalize(row.text)));
