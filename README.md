@@ -1,6 +1,6 @@
 # Voxel
 
-Sing an English phrase from a short score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Audio runs locally at 24 kHz with no recordings, trained weights, package install, or network access.
+Sing an English phrase from a short score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Audio runs locally at 24 kHz with no recordings, package install, or network access. An optional learned filter adjusts the vowel spectrum.
 
 ```sh
 node serve.mjs
@@ -12,6 +12,17 @@ node --test
 Use Node 22 or later and a browser with AudioWorklet. The studio starts with four phrases of *Silent Night*. Change presets or move sliders while it plays. Editing the score stops playback. Save WAV renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
 
 Voxel is an experimental singing synthesizer. Start with the dry voice and check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Human listening quality, accent control, and a perceptual improvement over other singers remain unverified.
+
+## Listen to the learned filter
+
+Choose **Held-out lyrics** in the studio. Play the same line with **Learned vowel filter** at 0 and 1, or move the slider during a sustained note.
+
+```sh
+node sing.mjs '@84 C4 light F4 - E4:2 home' --out dry.wav
+node sing.mjs '@84 C4 light F4 - E4:2 home' --set '{"detail":1}' --out filtered.wav
+```
+
+The default is 0. The filter uses the vowel, adjacent consonants within the syllable, and pitch. Its 1,060 coefficients come from a [small experiment with synthetic Kokoro speech](training/README.md). The score controls the melody and timing. Playback uses Voxel’s own sound source.
 
 ## Write a take
 
@@ -27,6 +38,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 
 | Control | Range | Effect |
 | --- | --- | --- |
+| detail | 0 to 1 | Blend the learned vowel filter into the dry signal |
 | breath | 0 to 1 | Mix aspiration into the source |
 | effort | 0 to 1 | Adjust closure speed, brightness, and level |
 | vibrato | 0 to 80 cents | Set maximum pitch excursion |
