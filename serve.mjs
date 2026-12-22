@@ -1,0 +1,27 @@
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+const files = new Map(
+  [
+    "index.html",
+    "examples.mjs",
+    "score.mjs",
+    "studio.mjs",
+    "plan.mjs",
+    "tract.mjs",
+    "singer.mjs",
+    "player.mjs",
+    "wav.mjs",
+  ].map((file) => ["/" + file, readFileSync(new URL(file, import.meta.url))]),
+);
+createServer((req, res) => {
+  const path = req.url === "/" ? "/index.html" : req.url;
+  if (!files.has(path)) return res.writeHead(404).end();
+  res.writeHead(200, {
+    "content-type":
+      (path === "/index.html" ? "text/html" : "text/javascript") +
+      "; charset=utf-8",
+  });
+  res.end(files.get(path));
+}).listen(Number(process.argv[2] ?? 8080), "127.0.0.1", function () {
+  console.log("http://127.0.0.1:" + this.address().port);
+});

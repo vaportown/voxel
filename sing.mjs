@@ -1,0 +1,57 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { fromAlbum, parseScore } from "./score.mjs";
+import { presets, rate, render } from "./singer.mjs";
+import { songs } from "./examples.mjs";
+import { wav } from "./wav.mjs";
+
+try {
+  const { values, positionals } = parseArgs({
+    options: Object.fromEntries(
+      ["album", "part", "voice", "out", "set"].map((key) => [
+        key,
+        { type: "string" },
+      ]),
+    ),
+    allowPositionals: true,
+  });
+  const {
+    album,
+    part,
+    voice = "lyric",
+    out = "voxel.wav",
+    set = "{}",
+  } = values;
+  if (!Object.hasOwn(presets, voice))
+    throw Error("Choose lyric, hush, bright, or low");
+  if (
+    positionals.length > 1 ||
+    (album && positionals.length) ||
+    (!album && part !== undefined)
+  )
+    throw Error("Supply one quoted score or --album score.json --part 0");
+  const overrides = JSON.parse(set);
+  if (!overrides || typeof overrides !== "object" || Array.isArray(overrides))
+    throw Error("Use a JSON object after --set");
+  const line = album
+    ? fromAlbum(JSON.parse(readFileSync(album, "utf8")), Number(part ?? 0))
+    : parseScore(positionals[0] ?? songs["Silent night"]);
+  const start = performance.now();
+  const pcm = render(line, {
+    ...presets[voice],
+    lead: album ? 0 : 0.2,
+    ...overrides,
+  });
+  const elapsed = (performance.now() - start) / 1000;
+  writeFileSync(out, wav(pcm), { flag: "wx" });
+  console.log(
+    out,
+    (pcm.length / rate).toFixed(3) +
+      " s, " +
+      (pcm.length / rate / elapsed).toFixed(1) +
+      "× real time to synthesize",
+  );
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

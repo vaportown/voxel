@@ -1,0 +1,213 @@
+// Frequencies in Hz at the reference tract length. These are design targets,
+// not measurements of a singer. Consonants have moving neighbours as well.
+export const vowel = {
+  i: [295, 2410, 3080],
+  ɪ: [425, 2110, 2950],
+  e: [465, 2260, 3030],
+  ɛ: [620, 1940, 2830],
+  æ: [810, 1770, 2760],
+  a: [840, 1460, 2740],
+  ɑ: [890, 1140, 2610],
+  ɒ: [680, 1020, 2470],
+  ɔ: [560, 920, 2550],
+  o: [460, 880, 2540],
+  ʊ: [420, 1190, 2530],
+  u: [330, 850, 2330],
+  ʌ: [670, 1310, 2620],
+  ə: [510, 1510, 2670],
+  ɝ: [510, 1380, 1720],
+  ɚ: [450, 1400, 1780],
+};
+const sonorant = {
+  l: [390, 1090, 2830],
+  ɹ: [385, 1240, 1580],
+  w: [285, 710, 2240],
+  j: [270, 2630, 3270],
+  m: [265, 1080, 2300],
+  n: [275, 1680, 2670],
+  ŋ: [290, 2100, 2490],
+};
+// Turbulence centre, bandwidth, RMS relative to a vowel, voicing.
+const friction = {
+  s: [6100, 3400, 0.4, 0],
+  z: [6100, 2950, 0.21, 0.35],
+  ʃ: [3650, 2300, 0.32, 0],
+  ʒ: [3440, 2150, 0.23, 0.4],
+  f: [4900, 5800, 0.14, 0],
+  v: [4100, 4600, 0.1, 0.38],
+  θ: [5700, 5400, 0.13, 0],
+  ð: [4600, 4800, 0.09, 0.41],
+};
+const stop = { p: 1200, b: 1100, t: 5400, d: 4500, k: 2650, ɡ: 2350 };
+const length = (c) => {
+  if (c in friction) return friction[c][3] ? 0.091 : 0.139;
+  if (c in stop) return 0.076;
+  return c === "h" ? 0.101 : 0.098;
+};
+const total = (chars) => chars.reduce((sum, c) => sum + length(c), 0);
+
+export function syllable(text) {
+  const ipa = text
+    .replaceAll("g", "ɡ")
+    .replaceAll("r", "ɹ")
+    .replace(/[ːˈˌ]/gu, "");
+  const m =
+    /^([bdfhɡjklmnŋpɹstvwzðʃʒθ]*)(aɪ|eɪ|aʊ|oʊ|ɔɪ|[aeiouɑæɒɔəɚɛɝɪʊʌ])([bdfhɡjklmnŋpɹstvwzðʃʒθ]*)$/u.exec(
+      ipa,
+    );
+  if (!m) throw Error("Expected one supported IPA syllable, got " + text);
+  return { onset: [...m[1]], nucleus: m[2], coda: [...m[3]] };
+}
+
+function consonants(add, chars, start, duration, adjacent) {
+  let at = start;
+  for (const c of chars) {
+    const end = at + (duration * length(c)) / total(chars);
+    if (c in sonorant) {
+      const nasal = "mnŋ".includes(c);
+      add(at, end, c, sonorant[c], nasal ? 0.52 : 0.73, undefined, nasal);
+    } else if (c === "h") {
+      add(at, end, c, adjacent, 0);
+    } else {
+      const place = "pbfv".includes(c) ? 950 : "kɡ".includes(c) ? 2080 : 1780;
+      const target = [340, 0.63 * place + 0.37 * adjacent[1], adjacent[2]];
+      if (c in stop) {
+        const voiced = "bdɡ".includes(c);
+        const release =
+          end - Math.min((end - at) * 0.43, voiced ? 0.014 : 0.03);
+        add(at, release, c, target, voiced ? 0.17 : 0);
+        add(
+          release,
+          end,
+          c,
+          target,
+          0,
+          [stop[c], 3400, voiced ? 0.17 : 0.31],
+          false,
+          true,
+        );
+      } else add(at, end, c, target, friction[c][3], friction[c]);
+    }
+    at = end;
+  }
+}
+
+// Seconds are absolute. The lead puts the first nucleus on beat zero.
+// Pitch knots and articulation are independent so a tie has one release.
+export function plan(line, lead = 0.2) {
+  if (
+    !Array.isArray(line) ||
+    !line.length ||
+    line.length > 10000 ||
+    !Number.isFinite(lead) ||
+    lead < 0 ||
+    lead > 5
+  )
+    throw Error("Invalid line or lead");
+  const groups = [],
+    notes = [],
+    phones = [];
+  let t = lead,
+    last;
+  for (const row of line) {
+    if (!Array.isArray(row) || row.length !== 3)
+      throw Error("Expected [MIDI, seconds, IPA]");
+    const [pitch, dur, text] = row;
+    if (!Number.isFinite(dur) || dur <= 0 || t + dur > lead + 600.00001)
+      throw Error("Invalid duration or score over ten minutes");
+    if (pitch === null && text === "") {
+      last = undefined;
+      t += dur;
+      continue;
+    }
+    if (
+      !Number.isFinite(pitch) ||
+      pitch < 36 ||
+      pitch > 84 ||
+      dur < 0.04 ||
+      dur > 12 ||
+      typeof text !== "string" ||
+      text.length > 40
+    )
+      throw Error("Invalid sung note");
+    if (text === "-") {
+      if (!last) throw Error("A hold needs a preceding vowel");
+      last.end = t + dur;
+      last.final = dur;
+    } else {
+      const g = {
+        ...syllable(text),
+        start: t,
+        end: t + dur,
+        final: dur,
+        attack: !last,
+      };
+      g.pre = Math.min(0.18, total(g.onset));
+      groups.push(g);
+      last = g;
+    }
+    notes.push({
+      pitch,
+      start: t,
+      end: t + dur,
+      hold: text === "-",
+      group: last,
+    });
+    t += dur;
+  }
+  if (!groups.length) throw Error("The score needs a sung note");
+  // With no pre-roll, spend up to one third of the opening note on
+  // consonants. Leave the pitch grid and subsequent onsets untouched.
+  const first = groups[0];
+  if (first.pre > first.start) {
+    first.pre = Math.min(
+      first.pre,
+      first.start + (notes[0].end - first.start) / 3,
+    );
+    first.start = first.pre;
+    first.final = Math.min(first.final, first.end - first.start);
+  }
+  for (const [i, g] of groups.entries()) {
+    const next = groups[i + 1];
+    const rest = next ? next.start - g.end : Infinity;
+    const available = 0.63 * g.final;
+    const tail = total(g.coda);
+    const overlap = next ? Math.max(0, next.pre - rest) : 0;
+    const scale = Math.min(1, available / (tail + overlap || 1));
+    if (next && overlap > 0) next.pre = rest + overlap * scale;
+    g.begin = g.start - g.pre;
+    g.finish = g.end - overlap * scale;
+    g.release = !next || next.attack;
+    const add = (
+      start,
+      end,
+      symbol,
+      formants,
+      voice,
+      noise,
+      nasal = false,
+      burst = false,
+    ) => {
+      if (end > start)
+        phones.push({
+          start,
+          end,
+          symbol,
+          formants,
+          voice,
+          noise,
+          nasal,
+          burst,
+          group: g,
+        });
+    };
+    const [a, b] = g.nucleus;
+    const end = g.finish - tail * scale;
+    const slide = b ? Math.min(0.19, (end - (g.end - g.final)) * 0.43) : 0;
+    consonants(add, g.onset, g.begin, g.pre, vowel[a]);
+    add(g.start, end - slide, a, vowel[a], 1);
+    if (b) add(end - slide, end, b, vowel[b], 0.83);
+    consonants(add, g.coda, end, tail * scale, vowel[b || a]);
+  }
+  return { notes, phones, seconds: t, lead };
+}
