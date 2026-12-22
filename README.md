@@ -1,28 +1,57 @@
 # Voxel
 
-Sing an English phrase from a short score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Audio runs locally at 24 kHz with no recordings, package install, or network access. An optional learned filter adjusts the vowel spectrum.
+Speak English text or sing a phrase from a score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Audio runs locally at 24 kHz with no recordings, package install, or network access. A small model learned from synthetic speech times each syllable. Two optional filters shape the vowels.
 
 ```sh
 node serve.mjs
 # Open http://127.0.0.1:8080 and press Play.
+node speak.mjs "Hello, world! Can you hear me?" --out hello.wav
 node sing.mjs '@76 F4:1.5 si G4:.5 - F4 lent D4:3 night' --out night.wav
 node --test
 ```
 
-Use Node 22 or later and a browser with AudioWorklet. The studio starts with four phrases of *Silent Night*. Change presets or move sliders while it plays. Editing the score stops playback. Save WAV renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
+Use Node 22 or later and a browser with AudioWorklet. The studio opens in Speech. Switch to Singing to play *Silent Night*. Each mode keeps your draft and voice controls until you reload. Change presets or move sliders while it plays. Editing the text, score, or speech delivery stops playback. Save WAV renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
 
-Voxel is an experimental singing synthesizer. Start with the dry voice and check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Human listening quality, accent control, and a perceptual improvement over other singers remain unverified.
+Voxel is an experimental voice synthesizer. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Human listening quality, accent control, and a perceptual improvement over other singers remain unverified.
+
+## Speak English offline
+
+```sh
+node speak.mjs "Are you coming home?" --pitch 160 --speed 1.1 --expression 1.2 --out question.wav
+node speak.mjs "Are you coming home." --pitch 160 --speed 1.1 --expression 1.2 --out statement.wav
+```
+
+Speech uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Type one syllable at a time between slashes, such as `/hə/ /loʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
+
+Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center in Hz from 115 to 240. Expression scales the pitch contour from 0 (level) to 1.5. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Stress, accent, and these punctuation rules are approximations.
+
+```js
+import { speech } from './speech.mjs'
+import { render, rate } from './singer.mjs'
+const { line, guesses } = speech("Every voice can speak and sing.", { speed: 1.1 })
+const samples = render(line) // Float32Array at rate Hz
+```
+
+The speech planner returns a score with an extra gesture per syllable. The gesture carries onset and coda durations, three pitch targets, and a level. Use the same block API as a song. Speech ignores musical vibrato and glide.
 
 ## Listen to the learned filter
 
-Choose **Held-out lyrics** in the studio. Play the same line with **Learned vowel filter** at 0 and 1, or move the slider during a sustained note.
+In Singing, choose **Held-out lyrics** in the studio. Play the same line with **Learned vowel filter** at 0 and 1, or move the slider during a sustained note.
 
 ```sh
 node sing.mjs '@84 C4 light F4 - E4:2 home' --out dry.wav
 node sing.mjs '@84 C4 light F4 - E4:2 home' --set '{"detail":1}' --out filtered.wav
 ```
 
-The default is 0. The filter uses the vowel, adjacent consonants within the syllable, and pitch. Its 1,060 coefficients come from a [small experiment with synthetic Kokoro speech](training/README.md). The score controls the melody and timing. Playback uses Voxel’s own sound source.
+Learned vowel filter defaults to 1 in Speech and 0 in Singing. The filter uses the vowel, adjacent consonants within the syllable, and pitch. Its 1,060 coefficients come from a [small experiment with synthetic Kokoro speech](training/README.md). The score controls the melody and timing. Playback uses Voxel’s own sound source.
+
+In Singing, select **Vowel arpeggio** and **Try measured vibrato and vowels**. Play the arpeggio, then vary **Sung vowels** while holding the vibrato settings fixed. This second filter blends from the current sound at 0 to the singing profile at 1.
+
+```sh
+node sing.mjs '@100 C4 ah E4 - G4:2 - E4 - C4:2 -' --set '{"resonance":1,"vibrato":56,"pace":5.05}' --out vowels.wav
+```
+
+The [singing profile and vibrato settings](training/README.md#measure-a-singing-voice) come from measurements of [VocalSet 1.0](https://zenodo.org/records/1193957) by Julia Wilkins, Prem Seetharaman, Alison Wahl, and Bryan Pardo ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The profile reduced average spectral error from 7.41 to 4.97 dB on 30 vowel windows from one held-out singer. This comparison leaves consonants and listener preference untested.
 
 ## Write a take
 
@@ -38,7 +67,8 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 
 | Control | Range | Effect |
 | --- | --- | --- |
-| detail | 0 to 1 | Blend the learned vowel filter into the dry signal |
+| detail | 0 to 1 | Blend the Kokoro-trained vowel filter into the dry signal |
+| resonance | 0 to 1 | In singing, crossfade the result toward the VocalSet filter |
 | breath | 0 to 1 | Mix aspiration into the source |
 | effort | 0 to 1 | Adjust closure speed, brightness, and level |
 | vibrato | 0 to 80 cents | Set maximum pitch excursion |
@@ -46,7 +76,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 | scale | 0.8 to 1.16 | Shift vocal tract resonances |
 | glide | 0.005 to 0.2 s | Connect pitches, bounded by note length |
 
-Start from `lyric`, `hush`, `bright`, or `low`. The integer seed controls timing of the oscillator variations and noise. A 200 ms lead reserves time for consonants before the first beat. If a score starts without enough lead, consonants can take up to one third of the first note. A note can last 40 ms to 12 s. A score can last ten minutes.
+Start from `lyric`, `hush`, `bright`, or `low`. The integer seed controls timing of the oscillator variations and noise. In singing, a 200 ms lead reserves time for consonants before the first beat. If a score starts without enough lead, consonants can take up to one third of the first note. A note can last 40 ms to 12 s. A score can last ten minutes.
 
 ## Prepare English lyrics offline
 
@@ -60,7 +90,7 @@ node tools/english.mjs ../cmudict.dict 'Silent night, holy night'
 node tools/english.mjs --json ../cmudict.dict 'read(2)'
 ```
 
-Pair the resulting syllables with pitches. Inspect stress with `--json`. Choose alternate readings by number. The heuristic can split a word in the wrong place and leaves unknown names to the author. The renderer does not infer stress, context, or dialect.
+Pair the resulting syllables with pitches. Inspect stress with `--json`. Choose alternate readings by number. The heuristic can split a word in the wrong place and leaves unknown names to the author. The singing score leaves stress, context, and dialect to the author.
 
 ## Drive the singer
 

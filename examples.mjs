@@ -4,6 +4,7 @@ export const songs = {
   "Held-out lyrics":
     "@98 G3 /bɹɪŋ/ B3 that D4 /lɑst/ E4 light D4:2 home R |\nD4 /stɑz/ F4 shine A4 bright E4 at D4:2 night R |\nD4 calm F4 /weɪvz/ E4 /ɹɒk/ D4 /sɪks/ C4 /smɔl/ G3:2 /boʊts/",
   "Light / home": "@60 C4:.55 light F4:.85 - R:.72 C4:1.5 home",
+  "Vowel arpeggio": "@100 C4 ah E4 - G4:2 - E4 - C4:2 -",
   "Vowel study":
     "@72 C4 ee C4 eh C4 ah C4 /o/ C4 oo R:.6 |\nC5 ee C5 eh C5 ah C5 /o/ C5 oo",
   Starlight:

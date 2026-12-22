@@ -1,0 +1,82 @@
+{
+  "FULL/female6/long_tones/straight/": {
+    "end": 350106109,
+    "members": {
+      "f6_long_straight_o.wav": [347863016, 445217, 610634, "22b9f961"],
+      "f6_long_straight_i.wav": [348308350, 436210, 586210, "65759d38"],
+      "f6_long_straight_e.wav": [348744677, 440396, 596678, "e3a349c4"],
+      "f6_long_straight_a.wav": [349185190, 464485, 652504, "438d598c"],
+      "f6_long_straight_u.wav": [349649792, 456201, 628080, "c4ab2573"]
+    }
+  },
+  "FULL/female6/arpeggios/vibrato/": {
+    "end": 369759693,
+    "members": {
+      "f6_arpeggios_vibrato_i.wav": [366604853, 633786, 744408, "09413dfb"],
+      "f6_arpeggios_vibrato_o.wav": [367238758, 627953, 767668, "98e3f4fd"],
+      "f6_arpeggios_vibrato_a.wav": [367866830, 632586, 767668, "d8b40e87"],
+      "f6_arpeggios_vibrato_u.wav": [368499535, 646145, 776974, "88ed1fe3"],
+      "f6_arpeggios_vibrato_e.wav": [369145799, 613776, 739754, "0c40155e"]
+    }
+  },
+  "FULL/male2/long_tones/straight/": {
+    "end": 798812342,
+    "members": {
+      "m2_long_straight_i.wav": [796065297, 585912, 805234, "3745a3c7"],
+      "m2_long_straight_o.wav": [796651324, 452333, 694876, "c0931e08"],
+      "m2_long_straight_a.wav": [797103772, 587656, 760274, "4e6b18ef"],
+      "m2_long_straight_u.wav": [797691543, 488512, 764362, "885f5c5c"],
+      "m2_long_straight_e.wav": [798180170, 632058, 846106, "ceac9a77"]
+    }
+  },
+  "FULL/male2/arpeggios/vibrato/": {
+    "end": 818852357,
+    "members": {
+      "m2_arpeggios_vibrato_a.wav": [815523835, 688358, 809918, "9d66bea3"],
+      "m2_arpeggios_vibrato_u.wav": [816212310, 658165, 822980, "547d388c"],
+      "m2_arpeggios_vibrato_e.wav": [816870592, 662824, 779438, "7d6d2841"],
+      "m2_arpeggios_vibrato_i.wav": [817533533, 669714, 818626, "148c83fb"],
+      "m2_arpeggios_vibrato_o.wav": [818203364, 648877, 796854, "ee935ef8"]
+    }
+  },
+  "FULL/male11/long_tones/straight/": {
+    "end": 1099180223,
+    "members": {
+      "m11_long_straight_o.wav": [1096610467, 493115, 659792, "58b356ca"],
+      "m11_long_straight_i.wav": [1097103699, 526041, 693844, "ba5dc373"],
+      "m11_long_straight_e.wav": [1097629857, 544896, 719382, "808debab"],
+      "m11_long_straight_u.wav": [1098174870, 481976, 689588, "77b0756b"],
+      "m11_long_straight_a.wav": [1098656963, 523144, 689586, "8741f646"]
+    }
+  },
+  "FULL/male11/arpeggios/vibrato/": {
+    "end": 1116780194,
+    "members": {
+      "m11_arpeggios_vibrato_i.wav": [1113477261, 653488, 857410, "b3be8f77"],
+      "m11_arpeggios_vibrato_o.wav": [1114130868, 683229, 866294, "ac887d45"],
+      "m11_arpeggios_vibrato_u.wav": [1114814216, 670821, 901834, "3fad6340"],
+      "m11_arpeggios_vibrato_a.wav": [1115485156, 640352, 786334, "332a5f0d"],
+      "m11_arpeggios_vibrato_e.wav": [1116125627, 654449, 808544, "a45174cc"]
+    }
+  },
+  "FULL/female7/long_tones/straight/": {
+    "end": 156674149,
+    "members": {
+      "f7_long_straight_o.wav": [154452436, 437044, 572254, "350968aa"],
+      "f7_long_straight_i.wav": [154889597, 441088, 583050, "6d2f7bf1"],
+      "f7_long_straight_e.wav": [155330802, 448778, 593846, "e4961e2f"],
+      "f7_long_straight_a.wav": [155779697, 496489, 644230, "c6dc0aab"],
+      "f7_long_straight_u.wav": [156276303, 397730, 550662, "8586b293"]
+    }
+  },
+  "FULL/female7/arpeggios/vibrato/": {
+    "end": 172047611,
+    "members": {
+      "f7_arpeggios_vibrato_e.wav": [169540535, 468821, 608806, "cef45d3f"],
+      "f7_arpeggios_vibrato_u.wav": [170009475, 511447, 636122, "5e327f69"],
+      "f7_arpeggios_vibrato_a.wav": [170521041, 499870, 616610, "2bdab1a5"],
+      "f7_arpeggios_vibrato_o.wav": [171021030, 509568, 651732, "dcca5c61"],
+      "f7_arpeggios_vibrato_i.wav": [171530717, 516776, 647830, "bf2180fa"]
+    }
+  }
+}

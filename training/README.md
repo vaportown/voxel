@@ -1,4 +1,53 @@
-# Fit a filter for sung vowels
+# Train speech timing and vowel filters
+
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The job runs on a standard public Linux runner with a three-minute timeout and one CPU thread for numerical libraries. Tests on pushes do not train models.
+
+## Time speech from Kokoro
+
+[The speech and singing run](https://github.com/vaportown/voxel/actions/runs/51173479003) used the same 15 training phrases and three test phrases as the [Kokoro experiment](#training-data). The [duration fit](durations.py) learns onset, vowel, and coda lengths from 89 monosyllabic words, counting repeats. It uses 87 ridge coefficients for vowel identity and length, consonant counts and classes, and phrase position. The final punctuation span stays outside the last word. The [planner](../prosody.mjs) limits each prediction, shortens weak syllables, and applies the playback speed. Stress, loudness, pitch contours, and pauses use rules.
+
+On 16 held-out words, the mean absolute duration error against estimated teacher boundaries was **141.75 ms** with the planner and **173.92 ms** using the training set mean for every word. Errors this large can change a rhythm substantially. Sentences with longer words and natural conversational timing need separate tests.
+
+| Speech render | Mean absolute error across 20 centered bands |
+| --- | ---: |
+| Dry | 6.69 dB |
+| Original Kokoro filter | 3.37 dB |
+| Filter fitted at speaking pitch | 3.46 dB |
+
+Speech defaults to the original filter at full strength. The run retains the alternative as `speech.json` for comparison. The measurements used the supplied corpus IPA and stress with a 175 Hz pitch center. They exclude text-to-phoneme errors. We used these 16 words to choose the filter, so an independent evaluation needs new phrases.
+
+## Measure a singing voice
+
+[Julia Wilkins, Prem Seetharaman, Alison Wahl, and Bryan Pardo, VocalSet: A Singing Voice Dataset, version 1.0](https://zenodo.org/records/1193957), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [importer](vocalset.py) retrieves 40 recordings in eight byte ranges totaling about 22 MB. It verifies each ZIP entry, resamples to 24 kHz, and extracts stable 800 ms windows. It maps the five vowel labels to /ɑ ɛ i o u/ and measures pitch and the spectrum of the central 400 ms. The repository contains a fitted filter and aggregate measurements. Credit the original authors and describe these changes when sharing the results.
+
+[The fit](vowels.py) compares each spectrum with Voxel singing the corresponding pitch with vibrato disabled. It learns spectral adjustments on 62 windows from f6, m2, and m11. The test uses 30 windows from f7, a different singer.
+
+| Singing render | Mean absolute error across 20 centered bands |
+| --- | ---: |
+| Dry | 7.41 dB |
+| Original Kokoro filter | 6.12 dB |
+| One shared EQ fitted to VocalSet | 5.48 dB |
+| Vowel and pitch filter fitted to VocalSet | 4.97 dB |
+
+The training clips yielded 26 detections of periodic pitch movement on arpeggios marked vibrato, with medians of 5.05 Hz and 56.12 cents. The studio rounds the depth to 56 cents. On straight long tones, 14 detections had medians of 5.00 Hz and 24.01 cents. The exercises differ as well as the technique. Treat the settings as an example. This study covers five isolated vowels and one test singer. It cannot establish how well listeners understand lyrics.
+
+## Reproduce the timing and singing fits
+
+Use the Python environment [below](#reproduce-the-experiment). For singing alone, install only NumPy 1.26.4, skip the teacher and duration scripts, and omit `durations` from the install command. The last two commands install the selected coefficients in the source tree and test them. Review the metrics before replacing a profile.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+work=$(mktemp -d)
+python training/teacher.py "$work" --speech
+python training/durations.py "$work"
+python training/vowels.py "$work"
+node training/install.mjs "$work" durations singing
+node --test
+```
+
+Use only `singing` or `durations` after the directory to install one model. The speech teacher writes `speech-times.json` so the timing fit cannot consume the original experiment's punctuation spans.
+
+## Compare the original Kokoro filter
 
 Listen with **Held-out lyrics** and change **Learned vowel filter** from 0 to 1. The recording in the build artifact plays the original first, leaves one second of silence, and plays the same score with the learned filter. Both takes use the same seed and match overall RMS. The slider uses the current level during playback.
 

@@ -1,0 +1,49 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { parseDictionary } from "./english.mjs";
+import { speech } from "./speech.mjs";
+import { presets, render, rate } from "./singer.mjs";
+import { wav } from "./wav.mjs";
+
+try {
+  const { values, positionals } = parseArgs({
+    options: Object.fromEntries(
+      ["dictionary", "speed", "pitch", "expression", "voice", "set", "out"].map(
+        (key) => [key, { type: "string" }],
+      ),
+    ),
+    allowPositionals: true,
+  });
+  const {
+    dictionary,
+    speed = 1,
+    pitch = 175,
+    expression = 1,
+    voice = "lyric",
+    set = "{}",
+    out = "speech.wav",
+  } = values;
+  if (!positionals.length)
+    throw Error('Usage: node speak.mjs "Hello, world!" --out hello.wav');
+  if (!Object.hasOwn(presets, voice))
+    throw Error("Choose lyric, hush, bright, or low");
+  const options = JSON.parse(set);
+  if (!options || typeof options !== "object" || Array.isArray(options))
+    throw Error("Use a JSON object after --set");
+  const { line, guesses } = speech(positionals.join(" "), {
+    speed: Number(speed),
+    pitch: Number(pitch),
+    expression: Number(expression),
+    dictionary: dictionary
+      ? parseDictionary(readFileSync(dictionary, "utf8"))
+      : null,
+  });
+  if (guesses.length)
+    console.error("Guessed pronunciations for " + guesses.join(", "));
+  const pcm = render(line, { ...presets[voice], ...options });
+  writeFileSync(out, wav(pcm), { flag: "wx" });
+  console.log(out, (pcm.length / rate).toFixed(3) + " s");
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -1,3 +1,5 @@
+import { parseDictionary } from "./english.mjs";
+import { speech } from "./speech.mjs";
 import { parseScore } from "./score.mjs";
 import { plan } from "./plan.mjs";
 import { presets, rate, render } from "./singer.mjs";
@@ -9,46 +11,108 @@ const canvas = document.querySelector("canvas"),
   score = el("score"),
   song = el("song"),
   preset = el("preset");
-let context,
+const texts = {
+  "Hello, world": "Hello, world! This is Voxel. Can you hear me?",
+  "The sun is shining": "The sun is shining. Where are you going?",
+  "Coming home": "Are you coming home?",
+  "Every voice": "Every voice can speak and sing.",
+};
+const spoken = {
+  examples: texts,
+  preset: "lyric",
+  voice: { ...presets.lyric, detail: 1 },
+};
+const sung = {
+  examples: songs,
+  preset: "lyric",
+  voice: { ...presets.lyric, detail: 0, resonance: 0 },
+};
+const delivery = { speed: 1, pitch: 175, expression: 1, dictionary: null };
+let mode,
+  context,
   ready,
   player,
   line,
   chart,
-  voice,
   position = 0,
   busy = false;
-for (const title in songs) song.add(new Option(title, title));
+
 for (const name in presets)
   preset.add(new Option(name[0].toUpperCase() + name.slice(1), name));
-const controls = [
-  ["breath", "Breath", 0, 1, 0.01, ""],
-  ["effort", "Effort", 0, 1, 0.01, ""],
-  ["vibrato", "Vibrato", 0, 80, 1, " ct"],
-  ["pace", "Rate", 3, 8, 0.05, " Hz"],
-  ["scale", "Formants", 0.8, 1.16, 0.005, "×"],
-  ["glide", "Glide", 0.005, 0.2, 0.001, " ms"],
-  ["detail", "Learned vowel filter", 0, 1, 0.01, ""],
-];
-for (const [key, name, min, max, step, unit] of controls) {
+
+function slider(container, [key, name, min, max, step, unit], update) {
   const label = document.createElement("label"),
     input = document.createElement("input"),
     out = document.createElement("output");
-  label.append(name, out, input);
   Object.assign(input, { type: "range", id: key, min, max, step });
-  input.oninput = () => {
-    voice[key] = input.valueAsNumber;
-    out.textContent =
-      (key === "glide" ? Math.round(voice[key] * 1000) : voice[key]) + unit;
-    player?.port.postMessage(voice);
-  };
-  document.querySelector(".controls").append(label);
-}
-preset.onchange = () => {
-  voice = { ...presets[preset.value], detail: voice?.detail ?? 0 };
-  for (const [key] of controls) {
-    el(key).value = voice[key];
-    el(key).oninput();
+  input.setAttribute("aria-label", name);
+  label.htmlFor = key;
+  if (["expression", "detail", "resonance"].includes(key))
+    label.className = "wide";
+  label.append(name, out, input);
+  el(container).append(label);
+  function display(x) {
+    input.value = x;
+    out.textContent = (key === "glide" ? Math.round(x * 1000) : x) + unit;
+    input.setAttribute("aria-valuetext", out.textContent);
   }
+  input.oninput = () => {
+    display(input.valueAsNumber);
+    update(input.valueAsNumber);
+  };
+  return (settings) => {
+    label.hidden = !Object.hasOwn(settings, key);
+    if (!label.hidden) display(settings[key]);
+  };
+}
+
+for (const spec of [
+  ["speed", "Speed", 0.65, 1.6, 0.01, "×"],
+  ["pitch", "Pitch", 115, 240, 1, " Hz"],
+  ["expression", "Expression", 0, 1.5, 0.01, ""],
+]) {
+  const sync = slider("prosody", spec, (value) => {
+    delivery[spec[0]] = value;
+    refresh();
+  });
+  sync(delivery);
+}
+
+const controls = [
+  ["breath", "Breath", 0, 1, 0.01, ""],
+  ["effort", "Effort", 0, 1, 0.01, ""],
+  ["scale", "Formants", 0.8, 1.16, 0.005, "×"],
+  ["glide", "Glide", 0.005, 0.2, 0.001, " ms"],
+  ["vibrato", "Vibrato", 0, 80, 1, " ct"],
+  ["pace", "Rate", 3, 8, 0.05, " Hz"],
+  ["detail", "Learned vowel filter", 0, 1, 0.01, ""],
+  ["resonance", "Sung vowels", 0, 1, 0.01, ""],
+].map((spec) =>
+  slider("voice", spec, (value) => {
+    mode.voice[spec[0]] = value;
+    player?.port.postMessage(mode.voice);
+  }),
+);
+function syncVoice() {
+  preset.value = mode.preset;
+  const visible = { ...mode.voice };
+  if (mode === spoken) {
+    delete visible.vibrato;
+    delete visible.pace;
+    delete visible.glide;
+  }
+  for (const sync of controls) sync(visible);
+}
+el("study").onclick = () => {
+  Object.assign(sung.voice, { resonance: 1, vibrato: 56, pace: 5.05 });
+  syncVoice();
+  player?.port.postMessage(sung.voice);
+};
+preset.onchange = () => {
+  mode.preset = preset.value;
+  Object.assign(mode.voice, presets[mode.preset]);
+  syncVoice();
+  player?.port.postMessage(mode.voice);
 };
 
 function draw() {
@@ -63,15 +127,13 @@ function draw() {
     el("time").textContent = "";
     return;
   }
-  const { seconds, notes } = chart;
+  const { seconds, notes, bottom, top } = chart;
   el("time").textContent =
     position.toFixed(1) + " / " + seconds.toFixed(1) + " s";
   const width = Math.min(seconds, Math.max(5, w / 42));
   const start = Math.min(seconds - width, Math.max(0, position - width * 0.33));
-  const x = (t) => 36 + ((t - start) / width) * (w - 48);
-  const pitches = notes.map((n) => n.pitch),
-    bottom = Math.min(...pitches),
-    top = Math.max(...pitches);
+  const margin = mode === spoken ? 56 : 36;
+  const x = (t) => margin + ((t - start) / width) * (w - margin - 12);
   const y = (p) =>
     h / 2 + (((top + bottom) / 2 - p) * (h - 64)) / Math.max(5, top - bottom);
   c.font = "12px monospace";
@@ -95,17 +157,21 @@ function draw() {
     p -= Math.ceil(Math.max(1, ((top - bottom) * 22) / (h - 64)))
   ) {
     c.fillStyle = "#303233";
-    c.fillRect(34, y(p), w - 34, 1);
-    c.fillStyle = "#aaa9a4";
-    c.fillText(names[p % 12] + (Math.floor(p / 12) - 1), 5, y(p) + 4);
+    c.fillRect(margin, y(p), w - margin, 1);
+    c.fillStyle = "#b5b5af";
+    const label =
+      mode === spoken
+        ? Math.round(440 * 2 ** ((p - 69) / 12)) + " Hz"
+        : names[p % 12] + (Math.floor(p / 12) - 1);
+    c.fillText(label, 6, y(p) + 4);
   }
   c.beginPath();
-  c.rect(34, 0, w - 34, h);
+  c.rect(margin, 0, w - margin, h);
   c.clip();
   for (let i = Math.ceil(start); i <= start + width; i++) {
     c.fillStyle = "#323536";
     c.fillRect(x(i), 0, 1, h);
-    c.fillStyle = "#95958e";
+    c.fillStyle = "#aaa9a4";
     c.fillText(i + "s", x(i) + 4, h - 8);
   }
   for (const [i, n] of notes.entries()) {
@@ -124,13 +190,32 @@ function draw() {
     c.fillStyle = active
       ? "#e7ff80"
       : n.end <= position
-        ? "#838e60"
+        ? "#919d68"
         : "#eeece0";
     c.beginPath();
-    c.roundRect(l, mid - 4, Math.max(2, r - l - 3), 8, 4);
-    c.fill();
-    if (!n.hold && r - l > 17)
-      c.fillText(chart.lyrics[i], l, mid - 10, r - l - 2);
+    if (n.speech) {
+      // Match the two smoothstep segments the voice plays for each syllable.
+      const [a, b, z] = n.speech.pitch.map(y);
+      const m = (l + r) / 2,
+        step = (r - l) / 6;
+      c.strokeStyle = c.fillStyle;
+      c.lineWidth = active ? 4 : 2.5;
+      c.lineCap = "round";
+      c.moveTo(l, a);
+      c.bezierCurveTo(l + step, a, m - step, b, m, b);
+      c.bezierCurveTo(m + step, b, r - step, z, r, z);
+      c.stroke();
+      c.beginPath();
+      c.arc(m, b, active ? 4 : 3, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      c.roundRect(l, mid - 4, Math.max(2, r - l - 3), 8, 4);
+      c.fill();
+    }
+    if (!n.hold && r - l > 17) {
+      const above = n.speech ? Math.min(...n.speech.pitch.map(y)) : mid;
+      c.fillText(chart.lyrics[i], l, above - 10, r - l - 2);
+    }
   }
   c.fillStyle = "#e7ff80";
   c.fillRect(x(position), 0, 1.5, h);
@@ -149,10 +234,24 @@ function stop() {
 }
 function refresh() {
   stop();
+  el("guesses").textContent = "";
   try {
-    line = parseScore(score.value);
+    if (mode === spoken) {
+      const result = speech(score.value, delivery);
+      line = result.line;
+      if (result.guesses.length)
+        el("guesses").textContent =
+          "Voxel guessed the pronunciation of " +
+          result.guesses.join(", ") +
+          ".";
+    } else {
+      line = parseScore(score.value);
+    }
     chart = plan(line);
     chart.lyrics = line.filter((a) => a[0] !== null).map((a) => a[2]);
+    const pitches = chart.notes.flatMap((n) => n.speech?.pitch ?? n.pitch);
+    chart.bottom = Math.floor(Math.min(...pitches));
+    chart.top = Math.ceil(Math.max(...pitches));
     el("info").textContent = "";
   } catch (err) {
     chart = null;
@@ -162,20 +261,73 @@ function refresh() {
   el("play").disabled = busy || !chart;
   draw();
 }
-score.oninput = () => {
-  el("title").textContent = "Your score";
+
+function selectMode(next) {
+  if (mode === next) return;
+  if (mode) {
+    mode.draft = score.value;
+    mode.choice = song.value;
+  }
+  mode = next;
+  const speaking = mode === spoken;
+  el("speech").setAttribute("aria-pressed", String(speaking));
+  el("singing").setAttribute("aria-pressed", String(!speaking));
+  el("title").textContent = speaking ? "Intonation" : "Melody";
+  el("editorLabel").textContent = speaking ? "Text" : "Score";
+  el("reset").textContent = speaking ? "Reset text" : "Reset score";
+  el("spoken").hidden = !speaking;
+  el("notation").hidden = el("sungHelp").hidden = speaking;
+  song.setAttribute("aria-label", speaking ? "Example text" : "Example score");
+  song.replaceChildren(
+    ...Object.keys(mode.examples).map((title) => new Option(title, title)),
+  );
+  if (mode.choice) song.value = mode.choice;
+  score.classList.toggle("notation", !speaking);
+  score.rows = speaking ? 4 : 5;
+  score.value = mode.draft ?? mode.examples[song.value];
+  syncVoice();
   refresh();
-};
+}
+el("speech").onclick = () => selectMode(spoken);
+el("singing").onclick = () => selectMode(sung);
+score.oninput = refresh;
 song.onchange = el("reset").onclick = () => {
-  score.value = songs[song.value];
-  el("title").textContent = "Singing voice";
+  score.value = mode.examples[song.value];
   refresh();
 };
+
+function useDictionary(dictionary) {
+  delivery.dictionary = dictionary;
+  el("fileName").textContent = dictionary
+    ? dictionary.size.toLocaleString() + " entries loaded"
+    : "Optional local dictionary";
+  el("remove").hidden = !dictionary;
+  el("fileError").textContent = "";
+  if (mode === spoken) refresh();
+}
+el("dictionary").onchange = async (event) => {
+  const input = event.target;
+  const file = input.files[0];
+  if (!file) return;
+  input.disabled = el("remove").disabled = true;
+  el("fileError").textContent = "Reading dictionary…";
+  try {
+    useDictionary(parseDictionary(await file.text()));
+  } catch (err) {
+    el("fileError").textContent = err.message;
+  } finally {
+    input.value = "";
+    input.disabled = el("remove").disabled = false;
+  }
+};
+el("remove").onclick = () => useDictionary(null);
+
 el("play").onclick = async () => {
   if (player) {
     stop();
     return;
   }
+  const take = chart;
   busy = true;
   el("play").disabled = true;
   try {
@@ -183,11 +335,11 @@ el("play").onclick = async () => {
     await context.resume();
     ready ??= context.audioWorklet.addModule("./player.mjs");
     await ready;
-    if (!chart) return;
+    if (chart !== take) return;
     const node = new AudioWorkletNode(context, "voxel", {
       numberOfInputs: 0,
       outputChannelCount: [1],
-      processorOptions: { line, voice },
+      processorOptions: { line, voice: mode.voice },
     });
     player = node;
     el("play").textContent = "■ Stop";
@@ -206,22 +358,27 @@ el("play").onclick = async () => {
     };
     player.connect(context.destination);
   } catch (e) {
+    ready = null;
     stop();
-    el("info").textContent = e.message;
+    if (take === chart) el("info").textContent = e.message;
   } finally {
     busy = false;
     el("play").disabled = !chart;
   }
 };
 el("save").onclick = () => {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([wav(render(line, voice))], { type: "audio/wav" }),
-  );
-  link.download = "voxel.wav";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  try {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([wav(render(line, mode.voice))], { type: "audio/wav" }),
+    );
+    link.download = "voxel.wav";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  } catch (e) {
+    el("info").textContent = e.message;
+  }
 };
+
+selectMode(spoken);
 new ResizeObserver(draw).observe(canvas);
-preset.onchange();
-song.onchange();
