@@ -11,7 +11,7 @@ node --test
 
 Use Node 22 or later and a browser with AudioWorklet. The studio starts with four phrases of *Silent Night*. Change presets or move sliders while it plays. Editing the score stops playback. Save WAV renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
 
-This is a private singing prototype. Start with the dry voice and check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Human listening quality, accent control, and a perceptual improvement over other singers remain unverified.
+Voxel is an experimental singing synthesizer. Start with the dry voice and check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Human listening quality, accent control, and a perceptual improvement over other singers remain unverified.
 
 ## Write a take
 
@@ -69,3 +69,7 @@ node sing.mjs --album score.json --part 0 --out soprano.wav
 ```
 
 See [the comparison and listening plan](RESEARCH.md) for the VocalSet study, model limits, and next experiments.
+
+## License
+
+Voxel is source-available under [FSL-1.1-MIT](LICENSE). Each version becomes available under MIT two years after its release. External datasets, dictionaries, and models have their own terms.
