@@ -1,10 +1,13 @@
 """Run an independent, greedy CTC transcription check on generated audio."""
-from hashlib import file_digest
 from itertools import groupby
 import json
 from pathlib import Path
-import subprocess
 import sys
+
+if __package__:
+    from .teacher import asset
+else:
+    from teacher import asset
 
 REVISION = "22aad52d435eb6dbaf354bdad9b0da84ce7d6156"
 PINS = {
@@ -15,18 +18,9 @@ PINS = {
 
 
 def assets(folder):
-    folder.mkdir(exist_ok=True)
-    for name, digest in PINS.items():
-        path = folder / name
-        if not path.exists():
-            subprocess.run(["curl", "-q", "--fail", "-sSL", "--proto", "=https",
-                            "--max-time", "60", "--max-filesize", "380000000",
-                            "--output", str(path),
-                            f"https://huggingface.co/facebook/wav2vec2-base-960h/resolve/{REVISION}/{name}"],
-                           check=True)
-        with path.open("rb") as f:
-            if file_digest(f, "sha256").hexdigest() != digest:
-                raise ValueError(f"Digest mismatch for {name}")
+    for name in PINS:
+        asset(folder, name, repo="facebook/wav2vec2-base-960h", revision=REVISION,
+              pins=PINS, max_bytes=380000000)
 
 
 def distance(reference, actual):
@@ -43,7 +37,7 @@ def decode(ids, symbols):
     return "".join(symbols[k] for k, _ in groupby(ids) if k >= 4).replace("|", " ").strip().lower()
 
 
-def run(work):
+def recognizer(work):
     import numpy as np
     import torch
     from transformers import Wav2Vec2ForCTC
@@ -65,26 +59,64 @@ def run(work):
         logits = model(torch.tensor(x, dtype=torch.float32)[None, :]).logits
         return decode(logits.argmax(-1)[0].tolist(), symbols)
 
+    return recognize
+
+
+def measure(recognize, rows):
+    words = chars = word_errors = char_errors = 0
+    for text, path in rows:
+        ref = text[:-1].lower()
+        transcript = recognize(path)
+        words += len(ref.split())
+        chars += len(ref)
+        word_errors += distance(ref.split(), transcript.split())
+        char_errors += distance(ref, transcript)
+    if not words:
+        raise ValueError("Missing recognition examples")
+    return dict(words=words, word_edits=word_errors, characters=chars, character_edits=char_errors)
+
+
+def run(work):
+    recognize = recognizer(work)
     results = {}
     rows = json.loads((work / "sentences.json").read_text())
     for name in ("teacher", "original", "articulation", "rhythm", "contextual"):
-        words = chars = word_errors = char_errors = 0
-        pairs = []
-        for i, row in enumerate(rows):
-            if row["split"] != "test":
-                continue
-            ref = row["text"][:-1].lower()
-            transcript = recognize(work / f"{i}-{name}.f32")
-            pairs.append([ref, transcript])
-            words += len(ref.split())
-            chars += len(ref)
-            word_errors += distance(ref.split(), transcript.split())
-            char_errors += distance(ref, transcript)
-        summary = dict(words=words, word_edits=word_errors, characters=chars, character_edits=char_errors)
-        print(name, summary)
-        results[name] = dict(**summary, pairs=pairs)
+        samples = [(row["text"], work / f"{i}-{name}.f32")
+                   for i, row in enumerate(rows) if row["split"] == "test"]
+        results[name] = measure(recognize, samples)
+        print(name, results[name])
     (work / "recognition.json").write_text(json.dumps(results, indent=2))
 
 
+def variants(work):
+    """Choose on a subset of training sentences, then evaluate once on test."""
+    recognize = recognizer(work)
+    candidates = json.loads((work / "variants.json").read_text())
+
+    def evaluate(variant, split):
+        return measure(recognize, [(r["text"], work / r["file"])
+                                   for r in variant["rows"] if r["split"] == split])
+
+    scores = {}
+    for variant in candidates:
+        name = variant["name"]
+        scores[name] = dict(clipped=variant["clipped"], codas=variant["codas"],
+                            calibration=evaluate(variant, "train"))
+        print(name, scores[name])
+
+    def rank(variant):
+        score = scores[variant["name"]]["calibration"]
+        return score["character_edits"], score["word_edits"]
+
+    best = min(candidates, key=rank)
+    for v in candidates:
+        if v is best or v["name"] == "current":
+            scores[v["name"]]["test"] = evaluate(v, "test")
+    data = json.dumps(dict(selected=best["name"], scores=scores), indent=2)
+    print(data)
+    (work / "variants-metrics.json").write_text(data)
+
+
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve())
+    fn = variants if sys.argv[2:] == ["--variants"] else run
+    fn(Path(sys.argv[1]).resolve())

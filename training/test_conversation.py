@@ -27,3 +27,19 @@ class ConversationTest(unittest.TestCase):
         self.assertEqual(distance("sat", "cat"), 1)
         self.assertEqual(distance(["tea", "time"], ["tea"]), 1)
         self.assertEqual(distance("", "one"), 3)
+
+    def test_interrupted_download_never_poisons_the_recognizer_cache(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from training.teacher import asset
+
+        def corrupt(cmd, **kwargs):
+            Path(cmd[cmd.index("--output")+1]).write_bytes(b"part")
+
+        with TemporaryDirectory() as directory, patch("training.teacher.subprocess.run", corrupt):
+            pins = {"model": sha256(b"complete").hexdigest()}
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                asset(Path(directory), "model", pins=pins)
+            self.assertEqual(list(Path(directory).iterdir()), [])

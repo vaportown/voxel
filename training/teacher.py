@@ -20,10 +20,10 @@ RATE = 24_000
 VOWELS = frozenset("aeiouɑɒæɔəɛɜɪʌʊɐᵻᵊAIOQWY")
 
 
-def asset(cache, name):
-    expected = PINS.get(name)
-    if not expected or not REVISION:
-        raise ValueError(f"Missing Kokoro revision or SHA-256 pin for {name}")
+def asset(cache, name, *, repo=REPO, revision=REVISION, pins=PINS, max_bytes=350000000):
+    expected = pins.get(name)
+    if not expected or not revision:
+        raise ValueError(f"Missing model revision or SHA-256 pin for {name}")
     path = cache / name
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -41,8 +41,8 @@ def asset(cache, name):
             subprocess.run([
                 "curl", "-q", "--fail", "--silent", "--show-error", "--location",
                 "--proto", "=https", "--proto-redir", "=https", "--retry", "2",
-                "--connect-timeout", "15", "--max-time", "240", "--max-filesize", "350000000",
-                "--output", str(partial), f"https://huggingface.co/{REPO}/resolve/{REVISION}/{name}",
+                "--connect-timeout", "15", "--max-time", "240", "--max-filesize", str(max_bytes),
+                "--output", str(partial), f"https://huggingface.co/{repo}/resolve/{revision}/{name}",
             ], check=True)
             verify(partial)
             partial.replace(path)

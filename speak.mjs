@@ -8,9 +8,16 @@ import { wav } from "./wav.mjs";
 try {
   const { values, positionals } = parseArgs({
     options: Object.fromEntries(
-      ["dictionary", "speed", "pitch", "expression", "voice", "set", "out"].map(
-        (key) => [key, { type: "string" }],
-      ),
+      [
+        "dictionary",
+        "speed",
+        "pitch",
+        "expression",
+        "rhythm",
+        "voice",
+        "set",
+        "out",
+      ].map((key) => [key, { type: "string" }]),
     ),
     allowPositionals: true,
   });
@@ -19,6 +26,7 @@ try {
     speed = 1,
     pitch = 175,
     expression = 1,
+    rhythm = 1,
     voice = "lyric",
     set = "{}",
     out = "speech.wav",
@@ -34,6 +42,7 @@ try {
     speed: Number(speed),
     pitch: Number(pitch),
     expression: Number(expression),
+    rhythm: Number(rhythm),
     dictionary: dictionary
       ? parseDictionary(readFileSync(dictionary, "utf8"))
       : null,

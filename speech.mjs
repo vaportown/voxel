@@ -2,10 +2,17 @@ import { tokenize } from "./english.mjs";
 import { phrase } from "./prosody.mjs";
 import { plan } from "./plan.mjs";
 import timing from "./timing.mjs";
+import conversational from "./rhythm.mjs";
 
 export function speech(
   text,
-  { speed = 1, pitch = 175, expression = 1, dictionary = null } = {},
+  {
+    speed = 1,
+    pitch = 175,
+    expression = 1,
+    rhythm = 1,
+    dictionary = null,
+  } = {},
 ) {
   if (typeof text !== "string" || !text.trim() || text.length > 10000)
     throw Error("Enter up to 10,000 characters of English text.");
@@ -13,6 +20,7 @@ export function speech(
     ["Speed", speed, 0.65, 1.6],
     ["Pitch", pitch, 115, 240],
     ["Expression", expression, 0, 1.5],
+    ["Rhythm", rhythm, 0, 1],
   ]) {
     if (!Number.isFinite(x) || x < low || x > high)
       throw Error(label + " must be between " + low + " and " + high + ".");
@@ -25,7 +33,15 @@ export function speech(
   function flush(mark) {
     if (!group.length) return;
     if (line.length) line.push([null, pause / Math.sqrt(speed), ""]);
-    line.push(...phrase(group, mark, { speed, pitch, expression }, timing));
+    line.push(
+      ...phrase(
+        group,
+        mark,
+        { speed, pitch, expression, rhythm },
+        timing,
+        conversational,
+      ),
+    );
     pause = mark === "," ? 0.155 : mark === "!" ? 0.35 : 0.305;
     group = [];
   }

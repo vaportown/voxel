@@ -9,8 +9,8 @@ import { wav } from "../wav.mjs";
 const dir = process.argv[2];
 const model = JSON.parse(readFileSync(join(dir, "envelope.json")));
 const line = parseScore(songs["Held-out lyrics"]);
-const dry = render(line),
-  wet = render(line, { envelope: model });
+const dry = render(line, { articulation: 0 }),
+  wet = render(line, { envelope: model, articulation: 0 });
 const power = (x) => x.reduce((sum, v) => sum + v * v, 0);
 const gain = Math.sqrt(power(dry) / power(wet));
 const both = new Float32Array(2 * dry.length + rate);

@@ -9,6 +9,7 @@ const files = new Map(
     "speech.mjs",
     "prosody.mjs",
     "timing.mjs",
+    "rhythm.mjs",
     "studio.mjs",
     "plan.mjs",
     "tract.mjs",
