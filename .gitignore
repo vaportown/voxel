@@ -1,0 +1,4 @@
+*.wav
+*.f32
+cmudict.dict
+.DS_Store

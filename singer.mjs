@@ -1,0 +1,308 @@
+import { plan } from "./plan.mjs";
+import { Tract, rate } from "./tract.mjs";
+export { rate };
+
+const tau = 2 * Math.PI,
+  hop = 60;
+const mix = (a, b, x) => a + (b - a) * x;
+function ease(x) {
+  x = Math.max(0, Math.min(1, x));
+  return x * x * (3 - 2 * x);
+}
+export const presets = {
+  lyric: {
+    breath: 0.24,
+    effort: 0.56,
+    vibrato: 27,
+    pace: 5.3,
+    scale: 1.045,
+    glide: 0.08,
+  },
+  hush: {
+    breath: 0.57,
+    effort: 0.28,
+    vibrato: 14,
+    pace: 5,
+    scale: 1,
+    glide: 0.103,
+  },
+  bright: {
+    breath: 0.12,
+    effort: 0.82,
+    vibrato: 34,
+    pace: 5.65,
+    scale: 1.09,
+    glide: 0.065,
+  },
+  low: {
+    breath: 0.19,
+    effort: 0.54,
+    vibrato: 21,
+    pace: 4.95,
+    scale: 0.9,
+    glide: 0.087,
+  },
+};
+const limits = {
+  breath: [0, 1],
+  effort: [0, 1],
+  vibrato: [0, 80],
+  pace: [3, 8],
+  scale: [0.8, 1.16],
+  glide: [0.005, 0.2],
+};
+
+function boundary(left, right) {
+  return Math.min(
+    0.047,
+    0.48 * (left.end - left.start),
+    0.48 * (right.end - right.start),
+  );
+}
+
+export class Singer {
+  tract = new Tract();
+  position = 0;
+  ni = 0;
+  pi = 0;
+  phase = 0;
+  flutter = 0;
+  variation = 0;
+  cycle = 1;
+  flow = 0;
+  lp = 0;
+  nose = 0;
+  power = 1;
+  n1 = 0;
+  n2 = 0;
+  gain = 0;
+  hiss = 0;
+  dg = 0;
+  dh = 0;
+  inc = 0;
+  df = 0;
+
+  constructor(line, { lead = 0.2, seed = 1, ...voice } = {}) {
+    this.score = plan(line, lead);
+    this.frames = Math.round(this.score.seconds * rate);
+    if (!Number.isSafeInteger(seed)) throw Error("Use an integer seed");
+    this.rng = seed | 0;
+    this.offset = this.random() * 5;
+    this.voice = { ...presets.lyric };
+    this.set(voice);
+    this.current = { ...this.voice };
+  }
+
+  set(changes) {
+    for (const [name, x] of Object.entries(changes)) {
+      if (
+        !Object.hasOwn(limits, name) ||
+        !Number.isFinite(x) ||
+        x < limits[name][0] ||
+        x > limits[name][1]
+      )
+        throw Error("Invalid voice parameter " + name);
+    }
+    Object.assign(this.voice, changes);
+  }
+
+  random() {
+    this.rng = (Math.imul(1664525, this.rng) + 1013904223) | 0;
+    return this.rng / 2147483648;
+  }
+
+  update(t) {
+    const { notes, phones } = this.score,
+      v = this.current;
+    for (const key in v) v[key] += 0.09 * (this.voice[key] - v[key]);
+    while (this.pi + 1 < phones.length && t >= phones[this.pi].end) this.pi++;
+    const p = phones[this.pi],
+      g = p.group;
+    while (this.ni + 1 < notes.length && t >= notes[this.ni].end) this.ni++;
+    const note = notes[this.ni],
+      next = notes[this.ni + 1],
+      prev = notes[this.ni - 1];
+    let pitch = note.pitch;
+    // Glide into a connected note. A detached pickup uses its own pitch.
+    if (next && (!next.group.attack || next.hold)) {
+      const w = Math.min(
+        v.glide * (next.hold ? 1.35 : 1),
+        note.end - note.start,
+        next.end - next.start,
+      );
+      pitch = mix(pitch, next.pitch, ease((t - note.end) / w + 0.6));
+    }
+    if (prev && (!note.group.attack || note.hold)) {
+      const w = Math.min(
+        v.glide * (note.hold ? 1.35 : 1),
+        note.end - note.start,
+        prev.end - prev.start,
+      );
+      if (t < note.start + 0.4 * w)
+        pitch = mix(prev.pitch, pitch, ease((t - note.start) / w + 0.6));
+    }
+    const age = t - g.start,
+      left = g.finish - t;
+    const time = t + this.offset;
+    this.flutter +=
+      (tau *
+        (v.pace + 0.11 * Math.sin(4.71 * time) + 0.06 * Math.sin(13 * time)) *
+        hop) /
+      rate;
+    const vibrato =
+      ease((age - 0.16) / 0.23) * ease(left / 0.12) * Math.sin(this.flutter);
+    const bend =
+      (g.attack ? -0.32 : -0.06) * (1 - ease(age / 0.125)) -
+      (g.release ? 0.21 : 0) * (1 - ease(left / 0.13));
+    pitch +=
+      bend +
+      0.01 * v.vibrato * vibrato +
+      0.036 * Math.sin(12 * time) +
+      0.025 * Math.sin(17 * time);
+    const hz = 440 * 2 ** ((pitch - 69) / 12);
+    if (!this.inc) this.inc = hz / rate;
+    this.df = (hz / rate - this.inc) / hop;
+
+    const before = phones[this.pi - 1],
+      after = phones[this.pi + 1];
+    let q = p,
+      blend = 0;
+    if (before && p.start - before.end < 1e-6) {
+      const w = boundary(before, p);
+      if (t < p.start + w) {
+        q = before;
+        blend = 0.5 * (1 - ease((t - p.start) / w));
+      }
+    }
+    if (after && after.start - p.end < 1e-6) {
+      const w = boundary(p, after);
+      if (t > p.end - w) {
+        q = after;
+        blend = 0.5 * (1 - ease((p.end - t) / w));
+      }
+    }
+    const wander =
+      1 + 0.007 * Math.sin(time * 6.1) + 0.004 * Math.sin(time * 16.3);
+    const scale = v.scale * wander;
+    let f1 = mix(p.formants[0], q.formants[0], blend) * scale;
+    const f2 = mix(p.formants[1], q.formants[1], blend) * scale;
+    const f3 = mix(p.formants[2], q.formants[2], blend) * scale;
+    const nasal = mix(+p.nasal, +q.nasal, blend);
+    f1 *= 0.94 + 0.11 * v.effort;
+    // Open up close vowels in head voice. Avoid pushing F1 onto F2.
+    f1 +=
+      mix(0.57, 0.91, ease((hz - 360) / 230)) *
+      Math.max(0, Math.min(f2 - 120, 1.06 * hz) - f1) *
+      (1 - nasal);
+    this.tract.tune(f1, f2, f3, scale, v.breath, hop);
+
+    const active = t >= p.start && t < p.end;
+    const attack = g.attack
+      ? ease((t - g.begin) / Math.min(0.06, (g.finish - g.begin) * 0.3))
+      : 1;
+    const release = g.release
+      ? ease(left / Math.min(0.12, (g.finish - g.begin) * 0.26))
+      : 1;
+    const env = active ? attack * release : 0;
+    const duration = g.finish - g.start;
+    // Rearticulate adjacent bare vowels without breaking tied notes.
+    const onset = !g.attack && !g.pre ? 0.62 + 0.38 * ease(age / 0.052) : 1;
+    const shape =
+      onset * (0.8 + 0.2 * Math.sin((Math.PI * Math.max(0, age)) / duration));
+    const motion =
+      1 +
+      0.043 * Math.sin(time * 9) +
+      0.025 * Math.sin(time * 21) +
+      0.046 * vibrato;
+    const level = 0.157 * (0.75 + 0.43 * v.effort) * motion;
+    const voiced = mix(p.voice, q.voice, blend);
+    const aspiration = p.symbol === "h";
+    const target = level * env * shape * (aspiration ? 0.28 : voiced);
+    this.dg = (target - this.gain) / hop;
+    this.air = aspiration ? 1 : v.breath * (1 - 0.2 * v.breath);
+    this.muffle = nasal;
+    this.head = ease((hz - 240) / 330);
+    this.closure = 0.84 - 0.23 * v.effort;
+    this.slope = 1 - Math.exp((-tau * (470 + 2200 * v.effort)) / rate);
+    let hiss = 0;
+    if (p.noise && active) {
+      const [freq, width, amp] = p.noise;
+      const r = Math.exp((-Math.PI * width) / rate);
+      this.b = 2 * r * Math.cos((tau * freq) / rate);
+      this.c = -r * r;
+      this.a = Math.sqrt(
+        (((1 - r * r) * ((1 + r * r) ** 2 - this.b * this.b)) / (1 + r * r)) *
+          3,
+      );
+      const pos = (t - p.start) / (p.end - p.start);
+      hiss =
+        level *
+        amp *
+        (p.burst ? Math.exp(-pos * 3) : ease(pos * 4) * ease((1 - pos) * 4));
+    }
+    this.dh = (hiss - this.hiss) / hop;
+  }
+
+  tick() {
+    this.phase += (this.inc += this.df) * this.cycle;
+    if (this.phase >= 1) {
+      this.phase--;
+      this.cycle = 1 + 0.0035 * this.random();
+      this.variation = 0.027 * this.random();
+    }
+    // Rosenberg flow pulse, differentiated for lip radiation. Smooth the
+    // closure at the audio rate and modulate aspiration with open area.
+    const x = this.phase / this.closure;
+    const flow =
+      x < 0.67
+        ? 0.5 - 0.5 * Math.cos((Math.PI * x) / 0.67)
+        : x < 1
+          ? Math.cos((0.5 * Math.PI * (x - 0.67)) / 0.33)
+          : 0;
+    const pulse = ((flow - this.flow) / this.inc) * 0.27;
+    this.flow = flow;
+    this.lp += this.slope * (pulse - this.lp);
+    const air = this.random();
+    // Blend a smooth opening cycle into the pulse for head voice.
+    const round = Math.sin(tau * (this.phase - 0.04));
+    const source = mix(this.lp, round, 0.17 + 0.12 * this.head);
+    const src =
+      source * (1 + this.variation) * (1 - this.air) +
+      air * this.air * (0.17 + 0.46 * flow);
+    const oral = this.tract.tick(src);
+    this.nose += 0.16 * (oral - this.nose);
+    const y = mix(oral, this.nose, this.muffle);
+    this.power += 0.0015 * (y * y - this.power);
+    this.gain += this.dg;
+    this.hiss += this.dh;
+    let noise = 0;
+    if (this.hiss > 1e-9) {
+      noise = this.a * this.random() + this.b * this.n1 + this.c * this.n2;
+      this.n2 = this.n1;
+      this.n1 = noise;
+    } else {
+      this.n1 = this.n2 = 0;
+    }
+    return Math.tanh(
+      (this.gain * y) / Math.sqrt(0.015 + this.power) + this.hiss * noise,
+    );
+  }
+
+  // Fill one block. State spans calls, regardless of the host's block size.
+  read(out) {
+    const n = Math.min(out.length, this.frames - this.position);
+    for (let i = 0; i < n; i++, this.position++) {
+      if (this.position % hop === 0) this.update(this.position / rate);
+      out[i] = this.tick();
+    }
+    out.fill(0, n);
+    return n;
+  }
+}
+
+export function render(line, options) {
+  const singer = new Singer(line, options);
+  const pcm = new Float32Array(singer.frames);
+  singer.read(pcm);
+  return pcm;
+}
