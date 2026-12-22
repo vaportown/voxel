@@ -1,4 +1,5 @@
-import { plan } from "./plan.mjs";
+import { Envelope } from "./envelope.mjs";
+import { plan, vowel } from "./plan.mjs";
 import { Tract, rate } from "./tract.mjs";
 export { rate };
 
@@ -44,6 +45,7 @@ export const presets = {
   },
 };
 const limits = {
+  detail: [0, 1],
   breath: [0, 1],
   effort: [0, 1],
   vibrato: [0, 80],
@@ -82,13 +84,14 @@ export class Singer {
   inc = 0;
   df = 0;
 
-  constructor(line, { lead = 0.2, seed = 1, ...voice } = {}) {
+  constructor(line, { lead = 0.2, seed = 1, envelope = null, ...voice } = {}) {
     this.score = plan(line, lead);
+    if (envelope) this.envelope = new Envelope(envelope, this.score.notes);
     this.frames = Math.round(this.score.seconds * rate);
     if (!Number.isSafeInteger(seed)) throw Error("Use an integer seed");
     this.rng = seed | 0;
     this.offset = this.random() * 5;
-    this.voice = { ...presets.lyric };
+    this.voice = { ...presets.lyric, detail: envelope ? 1 : 0 };
     this.set(voice);
     this.current = { ...this.voice };
   }
@@ -195,6 +198,10 @@ export class Singer {
       Math.max(0, Math.min(f2 - 120, 1.06 * hz) - f1) *
       (1 - nasal);
     this.tract.tune(f1, f2, f3, scale, v.breath, hop);
+    this.envelope?.target(
+      this.ni,
+      p.symbol in vowel && t >= p.start && t < p.end ? v.detail : 0,
+    );
 
     const active = t >= p.start && t < p.end;
     const attack = g.attack
@@ -283,9 +290,9 @@ export class Singer {
     } else {
       this.n1 = this.n2 = 0;
     }
-    return Math.tanh(
-      (this.gain * y) / Math.sqrt(0.015 + this.power) + this.hiss * noise,
-    );
+    const signal = (this.gain * y) / Math.sqrt(0.015 + this.power);
+    const shaped = this.envelope ? this.envelope.apply(signal) : signal;
+    return Math.tanh(shaped + this.hiss * noise);
   }
 
   // Fill one block. State spans calls, regardless of the host's block size.

@@ -9,6 +9,7 @@ const files = new Map(
     "plan.mjs",
     "tract.mjs",
     "singer.mjs",
+    "envelope.mjs",
     "player.mjs",
     "wav.mjs",
   ].map((file) => ["/" + file, readFileSync(new URL(file, import.meta.url))]),
