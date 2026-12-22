@@ -130,6 +130,25 @@
     .compare {
       margin-top: 16px;
       flex-wrap: wrap;
+      font-size: 14px;
+      row-gap: 6px;
+    }
+    .compare + .compare {
+      margin-top: 8px;
+    }
+    .compare label {
+      cursor: pointer;
+      gap: 8px;
+      min-height: 36px;
+    }
+    #contourHelp {
+      margin: 0;
+    }
+    #contour {
+      accent-color: var(--accent);
+      width: 18px;
+      height: 18px;
+      margin: 0;
     }
     #comparison button {
       padding: 6px 12px;
@@ -352,7 +371,19 @@
         <div id="spoken">
           <p id="guesses" role="status"></p>
           <div class="row compare">
-            <h3 id="compareLabel">Compare speech</h3>
+            <label>
+              <input
+                type="checkbox"
+                id="contour"
+                aria-describedby="contourHelp"
+                checked
+              />
+              Learned spectrum
+            </label>
+            <p id="contourHelp">Turn off to bypass the speech filter.</p>
+          </div>
+          <div class="row compare">
+            <span id="compareLabel">Rhythm and articulation</span>
             <div
               class="modes"
               id="comparison"
@@ -364,13 +395,11 @@
               <button id="contextual" aria-pressed="true">Contextual</button>
             </div>
           </div>
-          <p id="compareHelp">
-            Original sets Rhythm and Articulation to 0. Contextual sets both to 1.
-            Press Play to hear each version.
-          </p>
           <div id="prosody" class="controls"></div>
-          <p>
-            Changing speed, pitch, expression, or rhythm stops playback.
+          <p id="compareHelp">
+            Original sets rhythm and articulation to 0. Contextual sets both to
+            1. Both leave the speech filter unchanged. Changes in this panel
+            stop playback.
           </p>
           <div class="picker">
             <label class="pick"

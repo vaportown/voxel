@@ -1,6 +1,35 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The job runs on a standard public Linux runner with one CPU thread for numerical libraries. The conversation run has a five-minute timeout. The other runs have three minutes. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `trajectory` for the learned speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is eight minutes for `trajectory`, five for `conversation`, and three for the other runs. Tests on pushes do not train models.
+
+## Predict the speech spectrum
+
+On [16 new sentences](unseen.json), Whisper transcribed nine sentences exactly with the learned spectrum and one without it. Wav2Vec2 matched one sentence exactly in each of those conditions. [The run](https://github.com/vaportown/voxel/actions/runs/51182408370) scored 90 words and 472 characters. The [earlier timing test](#measure-conversational-speech) used 12 different sentences. Compare rows within each experiment.
+
+| Audio | Wav2Vec2 word edits | Wav2Vec2 character edits | Whisper word edits | Whisper character edits |
+| --- | ---: | ---: | ---: | ---: |
+| Stock Voxel with rhythm and articulation | 70 | 175 | 62 | 201 |
+| Stock Voxel with predicted spectrum | 26 | 53 | 8 | 22 |
+| Voxel with the teacher's spectrum | 7 | 4 | 3 | 9 |
+| Kokoro bf_emma | 7 | 4 | 2 | 6 |
+
+The third row is a **teacher-assisted diagnostic**. We gave Voxel the spectrum of Kokoro speaking each test sentence, aligned to Voxel's timing. This measures what the synthetic source can reproduce given the target spectrum. The second row predicts the spectrum from the planned sounds. Speech uses this prediction by default with the stock voice. Pass `--no-contour` to `node speak.mjs` to hear the first row. Singing keeps its own filters.
+
+[The trainer](experiment.py) aligns Kokoro's output to Voxel at syllable and vowel boundaries on the 64 conversational training sentences. A network with 24,664 parameters predicts 40 mel-spaced band levels every 10 ms from nearby phones, timing, voicing, and gain. After quantizing the weights to signed 8-bit integers, mean absolute error on the 9,708 training frames was 3.878 dB. [The renderer](../trajectory.mjs) adjusts Voxel's own spectrum in overlapping 30 ms windows. Playback needs no teacher audio.
+
+The [control search](search.py) made 358 renders across 105 settings. It narrowed the field on 12 training sentences, then compared two finalists with the stock voice on 16 other training sentences. Wav2Vec2 loss plus penalties for changes in duration, loudness, and pitch favored the stock settings. That is why `search` matches `baseline` and `combined` matches `predicted` in the result files.
+
+[The scorer](evaluate.py) compares normalized transcripts from [Wav2Vec2 Base 960h](recognize.py) and [Whisper tiny.en](https://huggingface.co/openai/whisper-tiny.en/tree/87c7102498dcde7456f24cfd30239ca606ed9063). Both recognizers use the same 16 kHz resampling and receive no reference text at decoding. The dictionary covers all 126 test syllables. No three-word sequence repeats from either prior corpus, but individual words overlap. The recognizers differ by 18 word edits on the predicted spectrum. This small test leaves human comprehension, naturalness, and singing quality untested.
+
+To reproduce the run locally, install the [Python dependencies](#reproduce-the-experiment) and run these commands from the repository root. The experiment downloads pinned models into the temporary directory. Review the results before running the last command, which writes `contour-profile.mjs`.
+
+```sh
+work=$(mktemp -d)
+python training/experiment.py "$work"
+cat "$work/ctc.json" "$work/whisper.json"
+cat "$work/contour-metrics.json" "$work/search-metrics.json"
+node training/install-contour.mjs "$work"
+```
 
 ## Measure conversational speech
 
@@ -29,7 +58,7 @@ The 234 fitted coefficients lowered mean absolute word duration error by 35% on 
 | Rhythm and articulation | 40 | 127 |
 | Kokoro bf_emma | 2 | 3 |
 
-Using both controls gave the smallest error of the four Voxel settings. The 66.7% word error rate is too high to rely on the speech for unattended narration.
+This earlier comparison bypassed the learned speech spectrum. Using both controls gave the smallest error of the four Voxel settings. The 66.7% word error rate is too high to rely on the speech for unattended narration.
 
 [The recognition check](recognize.py) uses [Wav2Vec2 Base 960h](https://huggingface.co/facebook/wav2vec2-base-960h/tree/22aad52d435eb6dbaf354bdad9b0da84ce7d6156) with greedy CTC decoding. It resamples each waveform to 16 kHz and decodes it without prompts or a language model. The scorer lowercases the text, drops terminal punctuation, and keeps spaces and apostrophes in character counts. It sums insertions, deletions, and substitutions over sentences. Recognition reflects one model's response to synthetic speech. Only blind transcription by people can tell us how much they understand.
 
