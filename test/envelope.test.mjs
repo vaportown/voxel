@@ -77,6 +77,7 @@ test("reject malformed weights and invalid filter amounts", () => {
     { version: 1, weights: {} },
     { version: 1, weights: { bias: [1] } },
     { version: 1, weights: { bias: Array(20).fill(Infinity) } },
+    { version: 1, weights: { bias: Array(20) } },
   ])
     assert.throws(() => new Singer(line, { envelope: model }), /weights/);
   assert.throws(() => new Singer(line, { envelope, detail: 2 }), /detail/);

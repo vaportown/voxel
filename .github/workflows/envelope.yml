@@ -1,9 +1,6 @@
 name: Build and test the vowel filter
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/learned-envelope]
-    paths: ['training/**', '.github/workflows/envelope.yml']
 permissions:
   contents: read
 jobs:

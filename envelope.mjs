@@ -56,7 +56,7 @@ export class Envelope {
         (row) =>
           Array.isArray(row) &&
           row.length === bands &&
-          row.every((x) => Number.isFinite(x) && Math.abs(x) <= 100),
+          Array.from(row).every((x) => Number.isFinite(x) && Math.abs(x) <= 100),
       )
     )
       throw Error("Invalid envelope weights");
