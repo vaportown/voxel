@@ -128,6 +128,16 @@ test("the speech CLI reports guesses, rejects invalid speed, and protects a take
   assert.equal(example.status, 0, example.stderr);
   assert.match(example.stderr, /snail/);
   const audio = readFileSync(out);
+  const { wav } = await import("../wav.mjs");
+  const { renderVoice } = await import("../voice.mjs");
+  const { line } = speech("Snail.");
+  assert.deepEqual(audio, Buffer.from(wav(renderVoice(line))));
+  const dry = join(dir, "dry.wav");
+  const bypass = spawnSync(process.execPath, [
+    cli, "Snail.", "--no-contour", "--out", dry,
+  ]);
+  assert.equal(bypass.status, 0);
+  assert.deepEqual(readFileSync(dry), Buffer.from(wav(render(line))));
   assert.equal(audio.toString("ascii", 0, 4), "RIFF");
   assert.equal(audio.readUInt32LE(24), rate);
   assert.equal(run("Hi").status, 1);

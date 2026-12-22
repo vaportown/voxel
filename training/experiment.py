@@ -6,8 +6,12 @@ from pathlib import Path
 import subprocess
 import sys
 
-from conversation import intervals
-from teacher import PINS, asset, synthesizer
+if __package__:
+    from .conversation import intervals
+    from .teacher import PINS, asset, synthesizer
+else:
+    from conversation import intervals
+    from teacher import PINS, asset, synthesizer
 
 HERE = Path(__file__).resolve().parent
 

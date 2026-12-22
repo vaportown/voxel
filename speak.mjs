@@ -2,23 +2,27 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parseDictionary } from "./english.mjs";
 import { speech } from "./speech.mjs";
-import { presets, render, rate } from "./singer.mjs";
+import { presets, rate } from "./singer.mjs";
+import { renderVoice } from "./voice.mjs";
 import { wav } from "./wav.mjs";
 
 try {
   const { values, positionals } = parseArgs({
-    options: Object.fromEntries(
-      [
-        "dictionary",
-        "speed",
-        "pitch",
-        "expression",
-        "rhythm",
-        "voice",
-        "set",
-        "out",
-      ].map((key) => [key, { type: "string" }]),
-    ),
+    options: {
+      "no-contour": { type: "boolean" },
+      ...Object.fromEntries(
+        [
+          "dictionary",
+          "speed",
+          "pitch",
+          "expression",
+          "rhythm",
+          "voice",
+          "set",
+          "out",
+        ].map((key) => [key, { type: "string" }]),
+      ),
+    },
     allowPositionals: true,
   });
   const {
@@ -49,7 +53,11 @@ try {
   });
   if (guesses.length)
     console.error("Guessed pronunciations for " + guesses.join(", "));
-  const pcm = render(line, { ...presets[voice], ...options });
+  const pcm = renderVoice(
+    line,
+    { ...presets[voice], ...options },
+    !values["no-contour"],
+  );
   writeFileSync(out, wav(pcm), { flag: "wx" });
   console.log(out, (pcm.length / rate).toFixed(3) + " s");
 } catch (error) {

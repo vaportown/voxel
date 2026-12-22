@@ -1,56 +1,77 @@
 # Voxel
 
-Speak English text or sing a phrase from a score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Audio runs locally at 24 kHz with no recordings, package install, or network access. A small model learned from synthetic speech times each syllable. Two optional filters shape the vowels.
+Speak English text or sing a phrase from a score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Speech uses models trained on synthetic speech to time syllables and shape the spectrum. Playback runs locally at 24 kHz with no recordings, package install, or network access.
 
 ```sh
-node serve.mjs
-# Open http://127.0.0.1:8080 and press Play.
-node speak.mjs "Hello, world! Can you hear me?" --out hello.wav
+node speak.mjs 'Please bring two glasses of water.' --out water.wav
 node sing.mjs '@76 F4:1.5 si G4:.5 - F4 lent D4:3 night' --out night.wav
 node --test
+node serve.mjs
+# Open http://127.0.0.1:8080 and press Play.
 ```
 
-Use Node 22 or later and a browser with AudioWorklet. The studio opens in Speech. Switch to Singing to play *Silent Night*. Each mode keeps your draft and voice controls until you reload. Change presets or move sliders while it plays. Editing the text, score, or speech delivery stops playback. Save WAV renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
+Use Node 22 or later and a browser with AudioWorklet. The studio opens in Speech. Switch to Singing to play *Silent Night*. Each mode keeps your draft and voice controls until you reload. Change presets or move the sliders under **Voice** as you listen. Editing the text, score, speech delivery, or **Learned spectrum** stops playback. **Save WAV** renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
 
-Voxel is an experimental voice synthesizer. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Human listening quality, accent control, and a perceptual improvement over other singers remain unverified.
+Voxel is experimental. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Listener comprehension, naturalness, and regional accent control remain unverified.
 
 ## Speak English offline
+
+In Speech, choose **Water glasses** and press **Play**. Turn off **Learned spectrum** and play it again. The CLI makes the same comparison with `--no-contour`. Both takes use the same pronunciations, timing, pitch targets, and vowel filter.
+
+```sh
+node speak.mjs 'Please bring two glasses of water.' --out spectrum.wav
+node speak.mjs 'Please bring two glasses of water.' --no-contour --out baseline.wav
+```
+
+**Learned spectrum** is on by default for speech. Every 10 ms, a 24,664-parameter model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing bypasses this filter. The predicted levels can reduce the effect of changes to breath, formants, or effort. Turn the filter off to hear those controls in isolation.
+
+On [16 held-out sentences](training/unseen.json) totaling 90 words, enabling the filter reduced word edits from 70 to 26 for Wav2Vec2 and from 62 to 8 for Whisper tiny.en. These [recognition results](training/README.md#predict-the-speech-spectrum) cover short sentences at the default settings. The test used dictionary pronunciations throughout and did not measure human comprehension.
+
+### Set pronunciation and delivery
 
 ```sh
 node speak.mjs "Are you coming home?" --pitch 160 --speed 1.1 --expression 1.2 --out question.wav
 node speak.mjs "Are you coming home." --pitch 160 --speed 1.1 --expression 1.2 --out statement.wav
 ```
 
-Speech uses a 367-entry American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Type one syllable at a time between slashes, such as `/hə/ /loʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
+Speech accepts up to 10,000 characters and ten minutes of planned audio. It uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Type one syllable at a time between slashes, such as `/hə/ /loʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
 
-Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center in Hz from 115 to 240. Expression scales the pitch contour from 0 (level) to 1.5. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Stress, accent, and these punctuation rules are approximations.
+Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Stress, accent, and these punctuation rules are approximations.
+
+### Stream or render speech
 
 ```js
 import { speech } from './speech.mjs'
-import { render, rate } from './singer.mjs'
+import { createVoice, renderVoice } from './voice.mjs'
 const { line, guesses } = speech("Every voice can speak and sing.", { speed: 1.1 })
-const samples = render(line) // Float32Array at rate Hz
+const voice = createVoice(line)
+const block = new Float32Array(128)
+const count = voice.read(block)
+const samples = renderVoice(line) // Full take at 24 kHz
+const baseline = renderVoice(line, {}, false) // Bypass Learned spectrum
 ```
 
-The speech planner returns a score with an extra gesture per syllable. The gesture carries onset and coda durations, three pitch targets, and a level. Use the same block API as a song. Speech ignores musical vibrato and glide.
+The speech planner returns a score with onset and coda durations, three pitch targets, and a level for each syllable. Speech ignores musical vibrato and glide. Call `read(block)` until it returns zero, or use `renderVoice` to get the whole take as a `Float32Array`.
+
+Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Passing `true` requires a speech line. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
 
 ## Compare conversational speech
 
-In Speech, choose **Held-out speech**. Select **Original** and press **Play**. Then select **Contextual** and press **Play**. Both use the same words, pitch targets, and voice. Listen to the consonants in “lock the garage” and the syllable lengths in “whistling again.”
+In Speech, turn off **Learned spectrum** and choose **Held-out speech**. Select **Original** and press **Play**. Then select **Contextual** and press **Play**. Both use the same words, pitch targets, and voice. Listen to the consonants in “lock the garage” and the syllable lengths in “whistling again.”
 
 ```sh
-node speak.mjs "Did you lock the garage?" --rhythm 0 --set '{"articulation":0}' --out original.wav
-node speak.mjs "Did you lock the garage?" --rhythm 1 --set '{"articulation":1}' --out contextual.wav
+node speak.mjs "Did you lock the garage?" --no-contour --rhythm 0 --set '{"articulation":0}' --out original.wav
+node speak.mjs "Did you lock the garage?" --no-contour --rhythm 1 --set '{"articulation":1}' --out contextual.wav
 ```
 
 - **Rhythm** blends between the original timing model and one trained on [64 conversational sentences](training/README.md#measure-conversational-speech). It uses syllable stress, position within a word, and nearby sounds to time the consonants and vowel. The slider runs from 0 to 1. Changing rhythm stops playback.
 - **Articulation** changes how the mouth moves between sounds. Compare /ki/ with /ku/ to hear how a vowel changes the preceding release. Compare /ti/ with /sti/ to hear the change in breath after the stop. Move the slider during speech or singing. Note times stay fixed.
 
-Both controls default to 1. Choose **Original** for 0 on both. The dictionary supplies the same pronunciations in both comparisons. Inspect the guesses when you compare a line of your own.
+Both controls default to 1. Choose **Original** for 0 on both. **Contextual** restores both to 1. Neither button changes **Learned spectrum**. Inspect the guesses when you compare a line of your own.
 
-On 12 test sentences, the new timing reduced mean word duration error from 59 to 38 ms. An independent recognizer needed 40 word edits for 60 words with both controls enabled, down from 52. It needed two edits for Kokoro. [See the timing and recognition results](training/README.md#measure-conversational-speech) before using Voxel for narration.
+In a [separate timing experiment](training/README.md#measure-conversational-speech) on 12 sentences, contextual timing reduced mean absolute word duration error against Kokoro from 59 to 38 ms.
 
-## Listen to the learned filter
+## Compare vowel filters
 
 In Singing, choose **Held-out lyrics** in the studio. Play the same line with **Learned vowel filter** at 0 and 1, or move the slider during a sustained note.
 

@@ -2,7 +2,8 @@ import { parseDictionary } from "./english.mjs";
 import { speech } from "./speech.mjs";
 import { parseScore } from "./score.mjs";
 import { plan } from "./plan.mjs";
-import { presets, rate, render } from "./singer.mjs";
+import { presets, rate } from "./singer.mjs";
+import { renderVoice } from "./voice.mjs";
 import { songs } from "./examples.mjs";
 import { wav } from "./wav.mjs";
 
@@ -14,6 +15,7 @@ const canvas = document.querySelector("canvas"),
 const texts = {
   "Hello, world": "Hello, world! This is Voxel. Can you hear me?",
   "Good morning": "Good morning. How did you sleep?",
+  "Water glasses": "Please bring two glasses of water.",
   "Held-out speech": "Did you lock the garage? The kettle is whistling again.",
   "The sun is shining": "The sun is shining. Where are you going?",
   "Coming home": "Are you coming home?",
@@ -109,6 +111,10 @@ function syncComparison() {
   el("original").setAttribute("aria-pressed", String(matches(0)));
   el("contextual").setAttribute("aria-pressed", String(matches(1)));
 }
+function useContour() {
+  return mode === spoken && el("contour").checked;
+}
+el("contour").onchange = refresh;
 function compare(level) {
   if (delivery.rhythm === level && spoken.voice.articulation === level) return;
   delivery.rhythm = spoken.voice.articulation = level;
@@ -367,7 +373,7 @@ el("play").onclick = async () => {
     const node = new AudioWorkletNode(context, "voxel", {
       numberOfInputs: 0,
       outputChannelCount: [1],
-      processorOptions: { line, voice: mode.voice },
+      processorOptions: { line, voice: mode.voice, contour: useContour() },
     });
     player = node;
     el("play").textContent = "■ Stop";
@@ -398,7 +404,9 @@ el("save").onclick = () => {
   try {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
-      new Blob([wav(render(line, mode.voice))], { type: "audio/wav" }),
+      new Blob([wav(renderVoice(line, mode.voice, useContour()))], {
+        type: "audio/wav",
+      }),
     );
     link.download = "voxel.wav";
     link.click();

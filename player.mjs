@@ -1,11 +1,12 @@
-import { Singer, rate } from "./singer.mjs";
+import { rate } from "./singer.mjs";
+import { createVoice } from "./voice.mjs";
 
 class Player extends AudioWorkletProcessor {
-  constructor({ processorOptions: { line, voice } }) {
+  constructor({ processorOptions: { line, voice, contour } }) {
     super();
     if (sampleRate !== rate)
       throw Error("The audio device needs a 24 kHz context");
-    this.singer = new Singer(line, voice);
+    this.singer = createVoice(line, voice, contour);
     this.port.onmessage = ({ data }) => {
       if (data === null) this.stopped = true;
       else this.singer.set(data);
