@@ -13,6 +13,8 @@ const canvas = document.querySelector("canvas"),
   preset = el("preset");
 const texts = {
   "Hello, world": "Hello, world! This is Voxel. Can you hear me?",
+  "Good morning": "Good morning. How did you sleep?",
+  "Held-out speech": "Did you lock the garage? The kettle is whistling again.",
   "The sun is shining": "The sun is shining. Where are you going?",
   "Coming home": "Are you coming home?",
   "Every voice": "Every voice can speak and sing.",
@@ -20,14 +22,20 @@ const texts = {
 const spoken = {
   examples: texts,
   preset: "lyric",
-  voice: { ...presets.lyric, detail: 1 },
+  voice: { ...presets.lyric, detail: 1, articulation: 1 },
 };
 const sung = {
   examples: songs,
   preset: "lyric",
-  voice: { ...presets.lyric, detail: 0, resonance: 0 },
+  voice: { ...presets.lyric, detail: 0, resonance: 0, articulation: 1 },
 };
-const delivery = { speed: 1, pitch: 175, expression: 1, dictionary: null };
+const delivery = {
+  speed: 1,
+  pitch: 175,
+  expression: 1,
+  rhythm: 1,
+  dictionary: null,
+};
 let mode,
   context,
   ready,
@@ -47,8 +55,7 @@ function slider(container, [key, name, min, max, step, unit], update) {
   Object.assign(input, { type: "range", id: key, min, max, step });
   input.setAttribute("aria-label", name);
   label.htmlFor = key;
-  if (["expression", "detail", "resonance"].includes(key))
-    label.className = "wide";
+  if (["glide", "detail", "resonance"].includes(key)) label.className = "wide";
   label.append(name, out, input);
   el(container).append(label);
   function display(x) {
@@ -66,22 +73,24 @@ function slider(container, [key, name, min, max, step, unit], update) {
   };
 }
 
-for (const spec of [
+const deliveryControls = [
   ["speed", "Speed", 0.65, 1.6, 0.01, "×"],
   ["pitch", "Pitch", 115, 240, 1, " Hz"],
   ["expression", "Expression", 0, 1.5, 0.01, ""],
-]) {
-  const sync = slider("prosody", spec, (value) => {
+  ["rhythm", "Rhythm", 0, 1, 0.01, ""],
+].map((spec) =>
+  slider("prosody", spec, (value) => {
     delivery[spec[0]] = value;
+    syncComparison();
     refresh();
-  });
-  sync(delivery);
-}
+  }),
+);
 
 const controls = [
   ["breath", "Breath", 0, 1, 0.01, ""],
   ["effort", "Effort", 0, 1, 0.01, ""],
   ["scale", "Formants", 0.8, 1.16, 0.005, "×"],
+  ["articulation", "Articulation", 0, 1, 0.01, ""],
   ["glide", "Glide", 0.005, 0.2, 0.001, " ms"],
   ["vibrato", "Vibrato", 0, 80, 1, " ct"],
   ["pace", "Rate", 3, 8, 0.05, " Hz"],
@@ -90,9 +99,24 @@ const controls = [
 ].map((spec) =>
   slider("voice", spec, (value) => {
     mode.voice[spec[0]] = value;
+    if (spec[0] === "articulation") syncComparison();
     player?.port.postMessage(mode.voice);
   }),
 );
+function syncComparison() {
+  const matches = (level) =>
+    delivery.rhythm === level && spoken.voice.articulation === level;
+  el("original").setAttribute("aria-pressed", String(matches(0)));
+  el("contextual").setAttribute("aria-pressed", String(matches(1)));
+}
+function compare(level) {
+  if (delivery.rhythm === level && spoken.voice.articulation === level) return;
+  delivery.rhythm = spoken.voice.articulation = level;
+  syncVoice();
+  refresh();
+}
+el("original").onclick = () => compare(0);
+el("contextual").onclick = () => compare(1);
 function syncVoice() {
   preset.value = mode.preset;
   const visible = { ...mode.voice };
@@ -100,6 +124,8 @@ function syncVoice() {
     delete visible.vibrato;
     delete visible.pace;
     delete visible.glide;
+    for (const sync of deliveryControls) sync(delivery);
+    syncComparison();
   }
   for (const sync of controls) sync(visible);
 }
@@ -298,9 +324,11 @@ song.onchange = el("reset").onclick = () => {
 
 function useDictionary(dictionary) {
   delivery.dictionary = dictionary;
-  el("fileName").textContent = dictionary
-    ? dictionary.size.toLocaleString() + " entries loaded"
-    : "Optional local dictionary";
+  el("fileName").textContent = !dictionary
+    ? "Optional local dictionary"
+    : dictionary.size === 1
+      ? "1 entry loaded"
+      : dictionary.size.toLocaleString() + " entries loaded";
   el("remove").hidden = !dictionary;
   el("fileError").textContent = "";
   if (mode === spoken) refresh();

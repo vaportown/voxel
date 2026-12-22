@@ -21,7 +21,7 @@ node speak.mjs "Are you coming home?" --pitch 160 --speed 1.1 --expression 1.2 -
 node speak.mjs "Are you coming home." --pitch 160 --speed 1.1 --expression 1.2 --out statement.wav
 ```
 
-Speech uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Type one syllable at a time between slashes, such as `/hə/ /loʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
+Speech uses a 367-entry American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Type one syllable at a time between slashes, such as `/hə/ /loʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
 
 Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center in Hz from 115 to 240. Expression scales the pitch contour from 0 (level) to 1.5. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Stress, accent, and these punctuation rules are approximations.
 
@@ -33,6 +33,22 @@ const samples = render(line) // Float32Array at rate Hz
 ```
 
 The speech planner returns a score with an extra gesture per syllable. The gesture carries onset and coda durations, three pitch targets, and a level. Use the same block API as a song. Speech ignores musical vibrato and glide.
+
+## Compare conversational speech
+
+In Speech, choose **Held-out speech**. Select **Original** and press **Play**. Then select **Contextual** and press **Play**. Both use the same words, pitch targets, and voice. Listen to the consonants in “lock the garage” and the syllable lengths in “whistling again.”
+
+```sh
+node speak.mjs "Did you lock the garage?" --rhythm 0 --set '{"articulation":0}' --out original.wav
+node speak.mjs "Did you lock the garage?" --rhythm 1 --set '{"articulation":1}' --out contextual.wav
+```
+
+- **Rhythm** blends between the original timing model and one trained on [64 conversational sentences](training/README.md#measure-conversational-speech). It uses syllable stress, position within a word, and nearby sounds to time the consonants and vowel. The slider runs from 0 to 1. Changing rhythm stops playback.
+- **Articulation** changes how the mouth moves between sounds. Compare /ki/ with /ku/ to hear how a vowel changes the preceding release. Compare /ti/ with /sti/ to hear the change in breath after the stop. Move the slider during speech or singing. Note times stay fixed.
+
+Both controls default to 1. Choose **Original** for 0 on both. The dictionary supplies the same pronunciations in both comparisons. Inspect the guesses when you compare a line of your own.
+
+On 12 test sentences, the new timing reduced mean word duration error from 59 to 38 ms. An independent recognizer needed 40 word edits for 60 words with both controls enabled, down from 52. It needed two edits for Kokoro. [See the timing and recognition results](training/README.md#measure-conversational-speech) before using Voxel for narration.
 
 ## Listen to the learned filter
 
@@ -69,6 +85,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 | --- | --- | --- |
 | detail | 0 to 1 | Blend the Kokoro-trained vowel filter into the dry signal |
 | resonance | 0 to 1 | In singing, crossfade the result toward the VocalSet filter |
+| articulation | 0 to 1 | Shape consonant releases and transitions into adjacent vowels |
 | breath | 0 to 1 | Mix aspiration into the source |
 | effort | 0 to 1 | Adjust closure speed, brightness, and level |
 | vibrato | 0 to 80 cents | Set maximum pitch excursion |

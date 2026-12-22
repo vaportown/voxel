@@ -127,6 +127,14 @@
       background: #2c3026;
       border-color: #50563e;
     }
+    .compare {
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    #comparison button {
+      padding: 6px 12px;
+      font-size: 14px;
+    }
     #play {
       color: #161612;
       background: var(--accent);
@@ -343,10 +351,26 @@
         <textarea id="score" spellcheck="false" rows="4"></textarea>
         <div id="spoken">
           <p id="guesses" role="status"></p>
+          <div class="row compare">
+            <h3 id="compareLabel">Compare speech</h3>
+            <div
+              class="modes"
+              id="comparison"
+              role="group"
+              aria-labelledby="compareLabel"
+              aria-describedby="compareHelp"
+            >
+              <button id="original" aria-pressed="false">Original</button>
+              <button id="contextual" aria-pressed="true">Contextual</button>
+            </div>
+          </div>
+          <p id="compareHelp">
+            Original sets Rhythm and Articulation to 0. Contextual sets both to 1.
+            Press Play to hear each version.
+          </p>
           <div id="prosody" class="controls"></div>
           <p>
-            Changing speed, pitch, or expression stops playback. Press Play to
-            hear the change.
+            Changing speed, pitch, expression, or rhythm stops playback.
           </p>
           <div class="picker">
             <label class="pick"
@@ -370,8 +394,9 @@
         </div>
         <div id="voice" class="controls"></div>
         <p>
-          Adjust these sliders as you listen. The learned vowel filter uses
-          synthetic speech as its reference.
+          Adjust these sliders as you listen. Articulation changes the
+          consonants. The learned vowel filter uses synthetic speech as its
+          reference.
         </p>
         <div id="sungHelp" hidden>
           <button id="study">Try measured vibrato and vowels</button>
