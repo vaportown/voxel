@@ -33,7 +33,7 @@ Using both controls gave the smallest error of the four Voxel settings. The 66.7
 
 [The recognition check](recognize.py) uses [Wav2Vec2 Base 960h](https://huggingface.co/facebook/wav2vec2-base-960h/tree/22aad52d435eb6dbaf354bdad9b0da84ce7d6156) with greedy CTC decoding. It resamples each waveform to 16 kHz and decodes it without prompts or a language model. The scorer lowercases the text, drops terminal punctuation, and keeps spaces and apostrophes in character counts. It sums insertions, deletions, and substitutions over sentences. Recognition reflects one model's response to synthetic speech. Only blind transcription by people can tell us how much they understand.
 
-To reproduce the experiment, use the [Python environment](#reproduce-the-experiment) below. Only the final install command replaces the coefficients in the source tree. A local run keeps temporary model files and generated speech in the directory you select. The workflow publishes only numeric weights, measurements, and recognition text.
+To reproduce the experiment, use the [Python environment](#reproduce-the-experiment) below. Only the final install command replaces the coefficients in the source tree. A local run keeps temporary model files and generated speech in the directory you select. The workflow exports the timing weights and numeric measurements. The first experiment also included automatic transcripts of synthetic speech in its temporary artifact.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
