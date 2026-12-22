@@ -101,11 +101,30 @@ def rollout(tune, variant, params):
     # The free run stays inside the shared singer and instrument pitch range.
     d = tune["degrees"][:3]
     for _ in range(9):
-        x = np.array([features(d, tune["beats"][:len(d)], 62, variant)], "f")
+        x = np.array([features(d, [0.5] * len(d), 62, variant)], "f")
         logits = forward(x, params)[1][0]
         allowed = [i for i in range(15) if 48 <= midi(d[-1] + i - 7, 62) <= 80]
         d.append(d[-1] + max(allowed, key=lambda i: logits[i]) - 7)
     return [midi(n, 62) for n in d]
+
+
+def export_copy(output, tunes):
+    # Project the motif feature onto a legal degree change. For candidate k,
+    # 2*k*x - k*k = x*x - (x-k)**2. The maximum is the nearest integer to x.
+    # The motif search is upstream and carries the prefix memory.
+    k = np.arange(-7, 8, dtype=np.float32)
+    path = output / "copy.f32"
+    np.stack((14 * k, -k * k)).astype("<f4").tofile(path)
+    weights, bias = np.fromfile(path, dtype="<f4").reshape(2, 15)
+    checked = 0
+    for t in tunes:
+        x = examples(t, (62,), "motif")[:, -1:]
+        steps = (x * weights + bias).argmax(axis=1) - 7
+        d = t["degrees"]
+        expected = [rules(d[:i])["copy"] for i in range(3, len(d))]
+        np.testing.assert_array_equal(steps, expected)
+        checked += len(steps)
+    return checked
 
 
 def sweep(output):
@@ -155,6 +174,7 @@ def sweep(output):
                    fixedSize=[c for c in candidates if c["width"] == winner["width"]])
     summary["matchedTest"] = {k: average([r["mean"] for r in v]) for k, v in test.items()}
     summary["repeatedRollouts"] = sum(len(set(notes[3:])) == 1 for notes in clips)
+    summary["copyPrefixes"] = export_copy(output, sum(data.values(), []))
     print(json.dumps(summary))
     report = dict(summary=summary, seeds=SEEDS, validation=candidates, models=test,
                   baselines=baseline, freeRuns=clips, exportSeed=SEEDS[0])
