@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: 4
+    timeout-minutes: 3
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -39,7 +39,12 @@ jobs:
           python -m pip install --quiet -r training/requirements.txt
       - name: Generate aligned teacher targets
         if: inputs.model != 'singing'
-        run: python training/teacher.py "$RUNNER_TEMP/pilot"
+        run: |
+          if [ "${{ inputs.model }}" = "envelope" ]; then
+            python training/teacher.py "$RUNNER_TEMP/pilot"
+          else
+            python training/teacher.py "$RUNNER_TEMP/pilot" --speech
+          fi
       - name: Fit speech durations and spectrum
         if: inputs.model == 'speech' || inputs.model == 'both'
         run: python training/durations.py "$RUNNER_TEMP/pilot"
@@ -51,7 +56,7 @@ jobs:
         run: |
           node training/listen.mjs "$RUNNER_TEMP/pilot"
       - name: Measure VocalSet and fit the singing filter
-        if: inputs.model == 'singing' || inputs.model == 'both'
+        if: "!cancelled() && (inputs.model == 'singing' || inputs.model == 'both')"
         run: python training/vowels.py "$RUNNER_TEMP/pilot"
       - uses: actions/upload-artifact@v4
         if: always()

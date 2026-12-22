@@ -40,6 +40,9 @@ def run(work):
                 u, v, f, duration = pred
                 if mode == 'dry' and split == "test":
                     errors.append([abs(end-start-baseline), abs(end-start-duration)])
+                # The JS output has an integer number of PCM frames.
+                # Compare the planned interval on that same sample grid.
+                u, v = round(u * RATE) / RATE, round(v * RATE) / RATE
                 residual = spectrum(recording,a,b) - spectrum(rendered,u,v)
                 pairs[index,j] = (split,f,residual)
         return pairs
