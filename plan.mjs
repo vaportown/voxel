@@ -29,7 +29,7 @@ const sonorant = {
 };
 // Turbulence centre, bandwidth, RMS relative to a vowel, voicing.
 const friction = {
-  s: [6900, 3100, 0.31, 0],
+  s: [6100, 3400, 0.4, 0],
   z: [6100, 2950, 0.21, 0.35],
   ʃ: [3650, 2300, 0.32, 0],
   ʒ: [3440, 2150, 0.23, 0.4],
@@ -40,9 +40,9 @@ const friction = {
 };
 const stop = { p: 1200, b: 1100, t: 5400, d: 4500, k: 2650, ɡ: 2350 };
 const length = (c) => {
-  if (c in friction) return friction[c][3] ? 0.082 : 0.112;
+  if (c in friction) return friction[c][3] ? 0.091 : 0.139;
   if (c in stop) return 0.076;
-  return c === "h" ? 0.092 : 0.083;
+  return c === "h" ? 0.101 : 0.098;
 };
 const total = (chars) => chars.reduce((sum, c) => sum + length(c), 0);
 
@@ -156,7 +156,17 @@ export function plan(line, lead = 0.2) {
     t += dur;
   }
   if (!groups.length) throw Error("The score needs a sung note");
-  groups[0].pre = Math.min(groups[0].pre, groups[0].start);
+  // With no pre-roll, spend up to one third of the opening note on
+  // consonants. Leave the pitch grid and subsequent onsets untouched.
+  const first = groups[0];
+  if (first.pre > first.start) {
+    first.pre = Math.min(
+      first.pre,
+      first.start + (notes[0].end - first.start) / 3,
+    );
+    first.start = first.pre;
+    first.final = Math.min(first.final, first.end - first.start);
+  }
   for (const [i, g] of groups.entries()) {
     const next = groups[i + 1];
     const rest = next ? next.start - g.end : Infinity;
@@ -193,7 +203,7 @@ export function plan(line, lead = 0.2) {
     };
     const [a, b] = g.nucleus;
     const end = g.finish - tail * scale;
-    const slide = b ? Math.min(0.155, (end - (g.end - g.final)) * 0.33) : 0;
+    const slide = b ? Math.min(0.19, (end - (g.end - g.final)) * 0.43) : 0;
     consonants(add, g.onset, g.begin, g.pre, vowel[a]);
     add(g.start, end - slide, a, vowel[a], 1);
     if (b) add(end - slide, end, b, vowel[b], 0.83);

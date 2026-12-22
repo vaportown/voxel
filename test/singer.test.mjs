@@ -126,3 +126,26 @@ test("WAV header and frame count", () => {
   assert.equal(pcm.length, Math.round(3.82 * rate));
   assert.throws(() => wav([NaN]));
 });
+test("a zero-time entrance keeps the consonant without moving the next note", () => {
+  const { phones, notes, seconds } = plan(
+    [
+      [60, 0.3, "saɪ"],
+      [62, 0.4, "li"],
+    ],
+    0,
+  );
+  assert.equal(phones[0].symbol, "s");
+  assert.equal(phones[0].start, 0);
+  assert.ok(phones[0].end > 0.05);
+  assert.equal(notes[1].start, 0.3);
+  assert.equal(seconds, 0.7);
+  const fast = plan(
+    [
+      [60, 0.04, "stɹɛŋθs"],
+      [63, 0.05, "kɑm"],
+    ],
+    0,
+  );
+  assert.equal(fast.phones[0].symbol, "s");
+  assert.ok(fast.phones.find((p) => p.symbol === "ɛ").end < 0.04);
+});

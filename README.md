@@ -34,7 +34,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 | scale | 0.8 to 1.16 | Shift vocal tract resonances |
 | glide | 0.005 to 0.2 s | Connect pitches, bounded by note length |
 
-Start from `lyric`, `hush`, `bright`, or `low`. The integer seed controls timing of the oscillator variations and noise. A 200 ms lead reserves time for consonants before the first beat. A note can last 40 ms to 12 s. A score can last ten minutes.
+Start from `lyric`, `hush`, `bright`, or `low`. The integer seed controls timing of the oscillator variations and noise. A 200 ms lead reserves time for consonants before the first beat. If a score starts without enough lead, consonants can take up to one third of the first note. A note can last 40 ms to 12 s. A score can last ten minutes.
 
 ## Prepare English lyrics offline
 
