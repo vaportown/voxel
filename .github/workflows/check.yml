@@ -16,3 +16,20 @@ jobs:
       - run: node sing.mjs --out demo.wav
       - run: node speak.mjs 'Hello, world! Can you hear me?' --out speech.wav
       - run: python3 -m unittest training.test_teacher
+  melody:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node training/melody/run.mjs "$RUNNER_TEMP/melody"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melody
+          retention-days: 7
+          path: ${{ runner.temp }}/melody
+          if-no-files-found: error
