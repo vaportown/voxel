@@ -1,6 +1,72 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The job runs on a standard public Linux runner with a three-minute timeout and one CPU thread for numerical libraries. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The job runs on a standard public Linux runner with one CPU thread for numerical libraries. The conversation run has a five-minute timeout. The other runs have three minutes. Tests on pushes do not train models.
+
+## Measure conversational speech
+
+[The experiment](https://github.com/vaportown/voxel/actions/runs/51178285789) uses [76 short sentences](conversation.json) written for Voxel. The fit sees 351 words in 64 sentences, with 420 syllables. The test has 60 words in 12 sentences, with 92 syllables. Of 51 distinct test words, 34 are absent from the training sentences. The split shares common words and phonetic contexts. The starter dictionary covers every word. This evaluates speech with supplied pronunciations and excludes spelling guesses.
+
+[The preparation step](conversation.mjs) preserves word boundaries, marks stress, and maps Voxel's American English syllables to approximate Kokoro inputs for bf_emma at speed 1.0. Accent differences remain. [The trainer](conversation.py) uses [Kokoro's token durations](https://github.com/hexgrad/kokoro/blob/main/kokoro/pipeline.py) at 25 ms per frame. It divides each space between the two adjacent sounds, excludes punctuation, and limits trailing silence using the last active 10 ms block. These estimated boundaries can differ from the sound a listener hears.
+
+A ridge fit predicts the lengths of the onset, vowel, and coda in seconds. [The planner](../prosody.mjs) uses the syllable's sounds, stress, neighboring stress, consonant contact, and word and phrase position. Articulation uses separate hand-tuned rules for voicing during closure, stop releases, breath, lip rounding, and vowel transitions. Pitch and loudness contours use the same rules in each condition.
+
+The 234 fitted coefficients lowered mean absolute word duration error by 35% on these sentences. Each component average excludes syllables without that component. These numbers compare planned intervals with estimated teacher intervals. The [first speech trial](#time-speech-from-kokoro) used slower reference speech, fewer sentences, and different segmentation.
+
+| Mean absolute error in ms | Original | Contextual |
+| --- | ---: | ---: |
+| Onset | 18.09 | 12.91 |
+| Vowel | 33.33 | 18.70 |
+| Coda | 38.66 | 23.57 |
+| Syllable | 44.69 | 28.01 |
+| Word | 58.83 | 38.16 |
+| Phrase | 140.24 | 89.01 |
+
+| Source | Word edits per 60 words | Character edits per 335 characters |
+| --- | ---: | ---: |
+| Original timing and consonants | 52 | 166 |
+| Articulation only | 47 | 143 |
+| Rhythm only | 44 | 136 |
+| Rhythm and articulation | 40 | 127 |
+| Kokoro bf_emma | 2 | 3 |
+
+Using both controls gave the smallest error of the four Voxel settings. The 66.7% word error rate is too high to rely on the speech for unattended narration.
+
+[The recognition check](recognize.py) uses [Wav2Vec2 Base 960h](https://huggingface.co/facebook/wav2vec2-base-960h/tree/22aad52d435eb6dbaf354bdad9b0da84ce7d6156) with greedy CTC decoding. It resamples each waveform to 16 kHz and decodes it without prompts or a language model. The scorer lowercases the text, drops terminal punctuation, and keeps spaces and apostrophes in character counts. It sums insertions, deletions, and substitutions over sentences. Recognition reflects one model's response to synthetic speech. Only blind transcription by people can tell us how much they understand.
+
+To reproduce the experiment, use the [Python environment](#reproduce-the-experiment) below. Only the final install command replaces the coefficients in the source tree. A local run keeps temporary model files and generated speech in the directory you select. The workflow exports the timing weights and numeric measurements. The first experiment also included automatic transcripts of synthetic speech in its temporary artifact.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+work=$(mktemp -d)
+python training/conversation.py "$work"
+python training/recognize.py "$work"
+cat "$work/rhythm-metrics.json" "$work/recognition.json"
+node training/install.mjs "$work" rhythm
+```
+
+## Edit timing weights directly
+
+In the training sentences, 44 of 50 final codas reached the planner's upper limit of 122 ms per consonant. [The comparison](https://github.com/vaportown/voxel/actions/runs/51179708139) tests edits to the final-position and final-stress coda weights without another fit. [Each variant](variants.mjs) uses an independent copy of the model. The experiment also checks two voice settings and one combination.
+
+```sh
+work=$(mktemp -d)
+node training/variants.mjs "$work"
+python training/recognize.py "$work" --variants
+```
+
+We rank the candidates by character edits on every fourth training sentence, breaking ties by word edits. We score the winner and the unmodified voice on the 12 test sentences. Those sentences were also used in the first comparison, so this is an exploratory check.
+
+| Candidate | Final codas at limit out of 50 | Character edits out of 412 | Word edits out of 83 |
+| --- | ---: | ---: | ---: |
+| Fitted weights at 175 Hz | 44 | 114 | 45 |
+| Zero final-position weight | 15 | 114 | 43 |
+| Halve both weights | 22 | 119 | 46 |
+| Set final position to 24 ms and final stress to zero | 3 | 115 | 48 |
+| Breath 0.12 and effort 0.75 | 44 | 124 | 50 |
+| Pitch 145 Hz | 44 | 106 | 45 |
+| 24 ms edit, firmer voice, and 145 Hz | 3 | 118 | 49 |
+
+Hitting the limit less often did not predict better recognition. On the 12 test sentences, 145 Hz produced 39 word edits and 129 character edits. The original 175 Hz setting produced 40 and 127. We kept the fitted weights and 175 Hz default. Try `--pitch 145` to compare the lower voice.
 
 ## Time speech from Kokoro
 

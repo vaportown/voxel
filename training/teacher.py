@@ -20,10 +20,10 @@ RATE = 24_000
 VOWELS = frozenset("aeiouɑɒæɔəɛɜɪʌʊɐᵻᵊAIOQWY")
 
 
-def asset(cache, name):
-    expected = PINS.get(name)
-    if not expected or not REVISION:
-        raise ValueError(f"Missing Kokoro revision or SHA-256 pin for {name}")
+def asset(cache, name, *, repo=REPO, revision=REVISION, pins=PINS, max_bytes=350000000):
+    expected = pins.get(name)
+    if not expected or not revision:
+        raise ValueError(f"Missing model revision or SHA-256 pin for {name}")
     path = cache / name
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -41,8 +41,8 @@ def asset(cache, name):
             subprocess.run([
                 "curl", "-q", "--fail", "--silent", "--show-error", "--location",
                 "--proto", "=https", "--proto-redir", "=https", "--retry", "2",
-                "--connect-timeout", "15", "--max-time", "240", "--max-filesize", "350000000",
-                "--output", str(partial), f"https://huggingface.co/{REPO}/resolve/{REVISION}/{name}",
+                "--connect-timeout", "15", "--max-time", "240", "--max-filesize", str(max_bytes),
+                "--output", str(partial), f"https://huggingface.co/{repo}/resolve/{revision}/{name}",
             ], check=True)
             verify(partial)
             partial.replace(path)
@@ -84,10 +84,7 @@ def boundaries(words, durations, seconds, speech=False):
     return spans
 
 
-def main(dest, speech=False):
-    corpus = json.loads(Path(__file__).with_name("corpus.json").read_text(encoding="utf8"))
-    if not isinstance(corpus, list) or not corpus:
-        raise ValueError("Expected a nonempty corpus array")
+def synthesizer(dest, speed):
     cache = dest / "kokoro"
     config = asset(cache, "config.json")
     checkpoint = asset(cache, "kokoro-v1_0.pth")
@@ -103,6 +100,28 @@ def main(dest, speech=False):
     torch.set_num_interop_threads(1)
     model = KModel(repo_id=REPO, config=config, model=checkpoint).cpu().eval()
     voice = torch.load(style, map_location="cpu", weights_only=True)
+
+    def synthesize(sentence):
+        unknown = set(sentence).difference(model.vocab)
+        if unknown or len(sentence) > min(510, len(voice)):
+            raise ValueError(f"Invalid Kokoro input, length {len(sentence)}, unknown {sorted(unknown)}")
+        torch.manual_seed(421)
+        with torch.inference_mode():
+            out = model(sentence, voice[len(sentence) - 1], speed, return_output=True)
+        samples = out.audio.cpu().numpy().squeeze().astype(np.float32)
+        if samples.ndim != 1 or not np.isfinite(samples).all() or not samples.any():
+            raise ValueError("Expected finite, non-silent mono Kokoro audio")
+        durations = out.pred_dur.reshape(-1).tolist()
+        return samples, durations
+
+    return synthesize
+
+
+def main(dest, speech=False):
+    corpus = json.loads(Path(__file__).with_name("corpus.json").read_text(encoding="utf8"))
+    if not isinstance(corpus, list) or not corpus:
+        raise ValueError("Expected a nonempty corpus array")
+    synthesize = synthesizer(dest, 0.83)
     rows = []
     for index, row in enumerate(corpus):
         try:
@@ -112,16 +131,7 @@ def main(dest, speech=False):
             ):
                 raise ValueError("Expected split and nonempty phoneme strings")
             sentence = " ".join(words) + "."
-            unknown = set(sentence).difference(model.vocab)
-            if unknown or len(sentence) > min(510, len(voice)):
-                raise ValueError(f"Invalid Kokoro input, length {len(sentence)}, unknown {sorted(unknown)}")
-            torch.manual_seed(421)
-            with torch.inference_mode():
-                out = model(sentence, voice[len(sentence) - 1], 0.83, return_output=True)
-            samples = out.audio.cpu().numpy().squeeze().astype(np.float32)
-            if samples.ndim != 1 or not np.isfinite(samples).all() or not samples.any():
-                raise ValueError("Expected finite, non-silent mono Kokoro audio")
-            durations = out.pred_dur.reshape(-1).tolist()
+            samples, durations = synthesize(sentence)
             rows.append(boundaries(words, durations, len(samples) / RATE, speech))
             np.save(dest / f"{index}.npy", samples, allow_pickle=False)
         except Exception as exc:

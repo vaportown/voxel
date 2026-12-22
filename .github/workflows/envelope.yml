@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both]
+        options: [envelope, speech, singing, both, conversation, variants]
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: 3
+    timeout-minutes: ${{ inputs.model == 'conversation' && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -33,13 +33,28 @@ jobs:
       - name: Install NumPy
         if: inputs.model == 'singing'
         run: python -m pip install --quiet numpy==1.26.4
+      - name: Compare weight edits and voice settings without fitting
+        if: inputs.model == 'variants'
+        run: |
+          work="$RUNNER_TEMP/pilot"
+          mkdir -p "$work"
+          python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
+          node training/variants.mjs "$work"
+          python training/recognize.py "$work" --variants
       - name: Install the CPU teacher
-        if: inputs.model != 'singing'
+        if: inputs.model != 'singing' && inputs.model != 'variants'
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
+      - name: Fit speech rhythm on conversational sentences
+        if: inputs.model == 'conversation'
+        run: python training/conversation.py "$RUNNER_TEMP/pilot"
+      - name: Transcribe held-out sentences
+        if: inputs.model == 'conversation'
+        run: python training/recognize.py "$RUNNER_TEMP/pilot"
       - name: Generate aligned teacher targets
-        if: inputs.model != 'singing'
+        if: inputs.model == 'envelope' || inputs.model == 'speech' || inputs.model == 'both'
         run: |
           if [ "$MODEL" = "envelope" ]; then
             python training/teacher.py "$RUNNER_TEMP/pilot"
@@ -74,3 +89,7 @@ jobs:
             ${{ runner.temp }}/pilot/speech-metrics.json
             ${{ runner.temp }}/pilot/singing.json
             ${{ runner.temp }}/pilot/singing-metrics.json
+            ${{ runner.temp }}/pilot/rhythm.json
+            ${{ runner.temp }}/pilot/rhythm-metrics.json
+            ${{ runner.temp }}/pilot/recognition.json
+            ${{ runner.temp }}/pilot/variants-metrics.json

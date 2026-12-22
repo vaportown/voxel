@@ -225,6 +225,46 @@ const starter = {
   lent: "lɛnt", moth: "mɔθ", mother: "mʌð ɚ0", silent: "saɪ lənt0",
   holy: "hoʊ li0", bright: "bɹaɪt", calm: "kɑm", sleep: "slip", peace: "pis",
 
+  "there's": "ðɛɹz0", "they're": "ðɛɹ0", than: "ðən0", some: "səm0",
+  too: "tu", let: "lɛt", about: "ə0 baʊt", any: "ɛ ni0", anyone: "ɛ ni0 wʌn2",
+  everyone: "ɛv ɹi0 wʌn2", somebody: "sʌm bɑ2 di0", something: "sʌm θɪŋ0",
+  else: "ɛls", another: "ə0 nʌð ɚ0", own: "oʊn", mine: "maɪn",
+  after: "æf tɚ0", before: "bɪ0 fɔɹ", instead: "ɪn0 stɛd", enough: "ɪ0 nʌf",
+  usually: "ju ʒu0 ə0 li0", almost: "ɔl moʊst2", just: "dʒʌst", much: "mʌtʃ",
+
+  dream: "dɹim", ocean: "oʊ ʃən0", tea: "ti", coffee: "kɔ fi0", fresh: "fɹɛʃ",
+  milk: "mɪlk", fridge: "fɹɪdʒ", breakfast: "bɹɛk fəst0", slice: "slaɪs",
+  toast: "toʊst", pass: "pæs", orange: "ɔɹ ɪndʒ0", juice: "dʒus",
+  leave: "liv", glasses: "ɡlæs ɪz0", table: "teɪ bəl0", phone: "foʊn",
+  minutes: "mɪn ɪts0", forget: "fɚ0 ɡɛt", lunch: "lʌntʃ", bus: "bʌs",
+  goes: "ɡoʊz", downtown: "daʊn2 taʊn", train: "tɹeɪn", leaves: "livz",
+  right: "ɹaɪt", platform: "plæt fɔɹm2", next: "nɛkst", stop: "stɑp",
+  central: "sɛn tɹəl0", park: "pɑɹk", nice: "naɪs", weekend: "wik ɛnd2",
+  took: "tʊk", kids: "kɪdz", beach: "bitʃ", sister: "sɪs tɚ0", taught: "tɔt",
+  swim: "swɪm", water: "wɔ tɚ0", cold: "koʊld", felt: "fɛlt", great: "ɡɹeɪt",
+  came: "keɪm", fun: "fʌn", keeps: "kips", cutting: "kʌt ɪŋ0", try: "tɹaɪ",
+  different: "dɪf ɹənt0", room: "ɹum", better: "bɛt ɚ0", slower: "sloʊ ɚ0",
+  spell: "spɛl", taking: "teɪ kɪŋ0", call: "kɔl", sent: "sɛnt",
+  message: "mɛs ɪdʒ0", check: "tʃɛk", address: "æd ɹɛs2", package: "pæk ɪdʒ0",
+  get: "ɡɛt", noon: "nun", door: "dɔɹ", open: "oʊ pən0", sign: "saɪn",
+  front: "fɹʌnt", porch: "pɔɹtʃ", noise: "nɔɪz", upstairs: "ʌp2 stɛɹz",
+  neighbors: "neɪ bɚz0", playing: "pleɪ ɪŋ0", sings: "sɪŋz", plays: "pleɪz",
+  guitar: "ɡɪ0 tɑɹ", writes: "ɹaɪts", songs: "sɔŋz", show: "ʃoʊ",
+  tonight: "tə0 naɪt", join: "dʒɔɪn", need: "nid", bigger: "bɪɡ ɚ0",
+  box: "bɑks", move: "muv", chair: "tʃɛɹ", measure: "mɛʒ ɚ0", space: "speɪs",
+  mind: "maɪnd", fingers: "fɪŋ ɡɚz0", stairs: "stɛɹz", feels: "filz",
+  lighter: "laɪ tɚ0", thought: "θɔt", change: "tʃeɪndʒ", lights: "laɪts",
+  think: "θɪŋk", looks: "lʊks", dinner: "dɪn ɚ0", soup: "sup", bread: "bɹɛd",
+  left: "lɛft", order: "ɔɹ dɚ0", pizza: "pit sə0", mushrooms: "mʌʃ ɹumz2",
+  save: "seɪv", piece: "pis", watch: "wɑtʃ", movie: "mu vi0", kettle: "kɛt əl0",
+  whistling: "wɪs lɪŋ0", lock: "lɑk", garage: "ɡə0 ɹɑʒ", meeting: "mi tɪŋ0",
+  outside: "aʊt2 saɪd", museum: "mju0 zi əm0", cushion: "kʊ ʃən0", wet: "wɛt",
+  put: "pʊt", towels: "taʊ əlz0", balcony: "bæl kə0 ni0", borrow: "bɑ ɹoʊ0",
+  bicycle: "baɪ sɪ0 kəl0", broke: "bɹoʊk", kitchen: "kɪtʃ ən0", window: "wɪn doʊ0",
+  battery: "bæt ɚ0 i0", empty: "ɛmp ti0", happened: "hæ pənd0", umbrella: "ʌm0 bɹɛ lə0",
+  fixed: "fɪkst", elevator: "ɛ lə0 veɪ2 tɚ0", missed: "mɪst", "daughter's": "dɔ tɚz0",
+  birthday: "bɝθ deɪ2", puppy: "pʌ pi0", sneezed: "snizd",
+
   zero: "zɪ ɹoʊ0", one: "wʌn", two: "tu", three: "θɹi", four: "fɔɹ",
   five: "faɪv", six: "sɪks", seven: "sɛv ən0", eight: "eɪt", nine: "naɪn",
   ten: "tɛn", eleven: "ɪ0 lɛv ən0", twelve: "twɛlv", thirteen: "θɝ2 tin",
@@ -300,7 +340,6 @@ function guess(word) {
 
 function lookup(word, dictionary) {
   if (dictionary?.has(word)) return splitWord(word, dictionary.get(word));
-  if (word.includes("-")) return word.split("-").flatMap((w) => lookup(w, dictionary));
   if (word.startsWith("'") && !Object.hasOwn(starter, word)) return lookup(word.slice(1), dictionary);
   if (Object.hasOwn(starter, word)) {
     return starter[word].split(" ").map((part) => ({
@@ -325,6 +364,16 @@ export function tokenize(text, dictionary = null) {
   if (/\d[.,:]\d|[a-z]\d|\d[a-z]/.test(source))
     throw Error("Spell out mixed letters and digits, decimals, and times.");
   const result = [];
+  function addWord(word) {
+    const pieces = dictionary?.has(word) ? [word] : word.split("-");
+    for (const piece of pieces) {
+      const parts = lookup(piece, dictionary);
+      for (const [i, part] of parts.entries()) {
+        if (i > 0 && parts[i - 1].word === part.word) part.continuation = true;
+        result.push(part);
+      }
+    }
+  }
   for (const [token] of source.matchAll(lexeme)) {
     if (Object.hasOwn(pauses, token)) {
       const pause = pauses[token];
@@ -333,9 +382,9 @@ export function tokenize(text, dictionary = null) {
         if (pause !== "," && last.pause !== "?") last.pause = pause;
       } else if (last) result.push({ pause });
     } else if (/^[a-z']/.test(token) && token !== "'") {
-      result.push(...lookup(token, dictionary));
+      addWord(token);
     } else if (/^\d/.test(token)) {
-      for (const word of numberWords(token)) result.push(...lookup(word, dictionary));
+      for (const word of numberWords(token)) addWord(word);
     } else if (token.startsWith("/") && token.length > 2) {
       const value = token.slice(1, -1);
       syllable(value);

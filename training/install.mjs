@@ -2,13 +2,19 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const [, , dir, ...names] = process.argv;
-const modules = { durations: "timing.mjs", singing: "singing-profile.mjs" };
+const modules = {
+  durations: "timing.mjs",
+  rhythm: "rhythm.mjs",
+  singing: "singing-profile.mjs",
+};
 if (!dir || !names.length)
-  throw Error("Supply an artifact directory and durations or singing.");
+  throw Error(
+    "Supply an artifact directory and durations, rhythm, or singing.",
+  );
 const files = names.map((name) => {
   if (!Object.hasOwn(modules, name)) throw Error("Unknown model");
   const data = JSON.parse(readFileSync(join(dir, name + ".json")));
-  const duration = name === "durations";
+  const duration = name !== "singing";
   const weights = duration ? data : data.weights;
   if (!duration && data.version !== 1) throw Error("Invalid model version");
   if (

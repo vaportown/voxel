@@ -36,6 +36,7 @@ if (pass === "features") {
       timing,
     );
     const singer = new Singer(line, {
+      articulation: 0,
       detail: pass === "dry" ? 0 : 1,
       envelope: pass === "speech" ? read("speech") : original,
     });

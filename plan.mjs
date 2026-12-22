@@ -92,6 +92,37 @@ function consonants(add, chars, start, duration, adjacent) {
   }
 }
 
+// Keep the score's rest boundary even if a sung pickup occupies the gap.
+// Lip rounding may start in the preceding consonant cluster, across a
+// syllable boundary, but cannot reach back through an intervening vowel.
+function contacts(phones) {
+  let roundAt;
+  for (let i = phones.length - 1; i >= 0; i--) {
+    const p = phones[i],
+      next = phones[i + 1];
+    p.linked = !!next && (p.group === next.group || !next.group.attack);
+    if (!p.linked) roundAt = undefined;
+    if (p.symbol in vowel || p.symbol === "w")
+      roundAt = "uoʊɔɒw".includes(p.symbol) ? p.start : undefined;
+    else if (roundAt !== undefined) p.roundAt = roundAt;
+  }
+  for (const [i, p] of phones.entries()) {
+    if (!p.burst || !p.linked) continue;
+    const next = phones[i + 1],
+      prior = phones[i - 2]; // skip the closure
+    const opens = next.symbol in vowel || "ɹlwj".includes(next.symbol);
+    p.damped = !opens;
+    p.aspirated =
+      opens &&
+      "ptk".includes(p.symbol) &&
+      !(prior?.linked && prior.symbol === "s");
+    // A front vowel brings the tongue contact forward, leaving a shorter
+    // cavity in front of a velar stop. Use the vowel's F2 as a proxy.
+    if (opens && "kɡ".includes(p.symbol))
+      p.releaseHz = 1250 + 0.84 * next.formants[1];
+  }
+}
+
 // Seconds are absolute. The lead puts the first nucleus on beat zero.
 // Pitch knots and articulation are independent so a tie has one release.
 export function plan(line, lead = 0.2) {
@@ -242,5 +273,6 @@ export function plan(line, lead = 0.2) {
     if (b) add(end - slide, end, b, vowel[b], 0.83);
     consonants(add, g.coda, end, tail * scale, vowel[b || a]);
   }
+  contacts(phones);
   return { notes, phones, seconds: t, lead };
 }
