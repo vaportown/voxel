@@ -1,34 +1,72 @@
-// Speech uses the same carrier as singing. The optional postfilter consumes
-// the planned phones and keeps at most one 30 ms analysis window ahead.
-import { Singer } from "./singer.mjs";
+// The postfilter consumes the same timed phones as the singer. It reads
+// ahead by at most the 30 ms analysis window and preserves score length.
+import { Singer, rate } from "./singer.mjs";
+import { vowel } from "./plan.mjs";
 import { frames, predictor } from "./contour.mjs";
 import model from "./contour-profile.mjs";
 import { SpectralStream } from "./trajectory.mjs";
 
-let predict;
-function* envelopes(source, line) {
-  predict ??= predictor(model);
+const predictors = new WeakMap();
+function* envelopes(source, line, profile) {
+  if (!predictors.has(profile)) predictors.set(profile, predictor(profile));
+  const predict = predictors.get(profile);
   for (const x of frames(
     line,
     Math.ceil(source.frames / 240),
     source.score.lead,
     source.score,
+    profile.version,
   ))
     yield predict(x);
 }
-export function createVoice(line, voice = {}, contour) {
-  const source = new Singer(line, voice);
-  if (!(contour ?? source.spoken)) return source;
-  if (!source.spoken)
-    throw Error("The learned spectrum requires a speech line.");
-  const stream = new SpectralStream(source, envelopes(source, line));
+
+// Learn consonants and the edges of vowels from speech. Fade back to
+// the unmodified singer in the middle of a sustain. A pitch change on
+// a tied note does not re-trigger the start of the syllable.
+function sungMix({ phones }) {
+  let i = 0;
+  return (sample) => {
+    const t = sample / rate;
+    while (i < phones.length && phones[i].end <= t) i++;
+    const p = phones[i];
+    if (!p || t < p.start) return 1;
+    if (!(p.symbol in vowel)) return 1;
+    const next = phones[i + 1];
+    const end =
+      next?.group === p.group && next.symbol in vowel ? next.end : p.end;
+    const distance = Math.min(t - p.group.start, end - t);
+    const u = Math.max(0, Math.min(1, (distance - 0.09) / 0.18));
+    return 1 - u * u * (3 - 2 * u);
+  };
+}
+
+function filtered(source, line, profile) {
+  const stream = new SpectralStream(
+    source,
+    envelopes(source, line, profile),
+    source.spoken ? undefined : sungMix(source.score),
+  );
   stream.set = (changes) => source.set(changes);
   return stream;
 }
 
-export function renderVoice(line, voice = {}, contour) {
-  const source = createVoice(line, voice, contour);
+export function createVoice(line, voice = {}, contour) {
+  const source = new Singer(line, voice);
+  return (contour ?? source.spoken) ? filtered(source, line, model) : source;
+}
+
+function collect(source) {
   const out = new Float32Array(source.frames);
   source.read(out);
   return out;
+}
+
+export function renderVoice(line, voice = {}, contour) {
+  return collect(createVoice(line, voice, contour));
+}
+
+// The training comparison uses the streaming implementation with frozen
+// candidate weights before installing a profile.
+export function renderWithProfile(line, voice, profile) {
+  return collect(filtered(new Singer(line, voice), line, profile));
 }

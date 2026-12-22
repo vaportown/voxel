@@ -141,10 +141,10 @@
       gap: 8px;
       min-height: 36px;
     }
-    #contourHelp {
+    .compare p {
       margin: 0;
     }
-    #contour {
+    .compare input[type="checkbox"] {
       accent-color: var(--accent);
       width: 18px;
       height: 18px;
@@ -411,10 +411,26 @@
           </div>
           <p id="fileError" role="status"></p>
         </div>
-        <p id="notation" hidden>
-          Pair a note with a syllable or IPA like /saɪ/. Use @86 for tempo, F4:2
-          for two beats, a dash to hold a vowel, and R for a rest.
-        </p>
+        <div id="notation" hidden>
+          <div class="row compare">
+            <label>
+              <input
+                type="checkbox"
+                id="sungContour"
+                aria-describedby="sungContourHelp"
+              />
+              Learned spectrum
+            </label>
+            <p id="sungContourHelp">
+              Shape consonants and vowel edges using the speech model.
+              Switching the filter stops playback.
+            </p>
+          </div>
+          <p>
+            Pair a note with a syllable or IPA like /saɪ/. Use @86 for tempo,
+            F4:2 for two beats, a dash to hold a vowel, and R for a rest.
+          </p>
+        </div>
       </div>
       <div>
         <div class="row">

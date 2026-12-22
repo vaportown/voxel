@@ -23,9 +23,9 @@ node speak.mjs 'Please bring two glasses of water.' --out spectrum.wav
 node speak.mjs 'Please bring two glasses of water.' --no-contour --out baseline.wav
 ```
 
-**Learned spectrum** is on by default for speech. Every 10 ms, a 24,664-parameter model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing bypasses this filter. The predicted levels can reduce the effect of changes to breath, formants, or effort. Turn the filter off to hear those controls in isolation.
+**Learned spectrum** is on by default for speech. Every 10 ms, a 32,824-parameter model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing uses it on request. The predicted levels can reduce the effect of changes to breath, formants, or effort. Turn the filter off to hear those controls in isolation.
 
-On [16 held-out sentences](training/unseen.json) totaling 90 words, enabling the filter reduced word edits from 70 to 26 for Wav2Vec2 and from 62 to 8 for Whisper tiny.en. These [recognition results](training/README.md#predict-the-speech-spectrum) cover short sentences at the default settings. The test used dictionary pronunciations throughout and did not measure human comprehension.
+The model learned from 240 synthetic Kokoro sentences. It uses neighboring sounds and the release of each stop consonant. On [16 fresh sentences](training/novel.json) totaling 85 words, Wav2Vec2 word edits fell from 30 to 13 and Whisper tiny.en edits fell from 10 to 2 compared with the 64-sentence model. The [comparison](training/README.md#compare-consonant-context-and-sung-lyrics) used dictionary pronunciations throughout.
 
 ### Set pronunciation and delivery
 
@@ -53,7 +53,7 @@ const baseline = renderVoice(line, {}, false) // Bypass Learned spectrum
 
 The speech planner returns a score with onset and coda durations, three pitch targets, and a level for each syllable. Speech ignores musical vibrato and glide. Call `read(block)` until it returns zero, or use `renderVoice` to get the whole take as a `Float32Array`.
 
-Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Passing `true` requires a speech line. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
+Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Pass `true` to apply it to speech or singing. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
 
 ## Compare conversational speech
 
@@ -70,6 +70,20 @@ node speak.mjs "Did you lock the garage?" --no-contour --rhythm 1 --set '{"artic
 Both controls default to 1. Choose **Original** for 0 on both. **Contextual** restores both to 1. Neither button changes **Learned spectrum**. Inspect the guesses when you compare a line of your own.
 
 In a [separate timing experiment](training/README.md#measure-conversational-speech) on 12 sentences, contextual timing reduced mean absolute word duration error against Kokoro from 59 to 38 ms.
+
+## Shape sung consonants
+
+In Singing, choose **Can you hear me sing?** and press **Play**. Enable **Learned spectrum** and listen for the start of “can” and the held vowel in “sing.” Speech and singing remember their settings separately.
+
+```sh
+score='@108 G3:.5 can A3:.5 you D4 hear C4 me B3 sing G3:2 -'
+node sing.mjs "$score" --out song.wav
+node sing.mjs "$score" --contour --out lyrics.wav
+```
+
+The filter uses the planned sung sounds and keeps the note lengths and pitch controls. It shapes consonants and the first and last 90 ms of each vowel. Over the next 180 ms from each edge it fades toward the original singer. Long vowels retain their original sound in the center, even across a tied note. The model learned from speech. Leave it off to hear the singer alone.
+
+On the same 85 words set to a melody, the filter reduced word edits from 65 to 54 for Wav2Vec2 and from 67 to 8 for Whisper tiny.en. The large difference between recognizers makes a listening test particularly useful. [Render both comparisons](training/README.md#compare-consonant-context-and-sung-lyrics) to hear each pair at matched volume.
 
 ## Compare vowel filters
 

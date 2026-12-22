@@ -1,6 +1,8 @@
 export const songs = {
   "Silent night":
     "@86 F4:1.5 si G4:.5 - F4 lent D4:2.7 night R:.3 |\nF4:1.5 ho G4:.5 - F4 ly D4:2.7 night R:.3 |\nC5:2 all C5 is A4:2.7 calm R:.3 | Bb4:2 all Bb4 is F4:3 bright",
+  "Can you hear me sing?":
+    "@108 G3:.5 can A3:.5 you D4 hear C4 me B3 sing G3:2 -",
   "Held-out lyrics":
     "@98 G3 /bɹɪŋ/ B3 that D4 /lɑst/ E4 light D4:2 home R |\nD4 /stɑz/ F4 shine A4 bright E4 at D4:2 night R |\nD4 calm F4 /weɪvz/ E4 /ɹɒk/ D4 /sɪks/ C4 /smɔl/ G3:2 /boʊts/",
   "Light / home": "@60 C4:.55 light F4:.85 - R:.72 C4:1.5 home",

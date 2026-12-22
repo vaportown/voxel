@@ -112,9 +112,9 @@ function syncComparison() {
   el("contextual").setAttribute("aria-pressed", String(matches(1)));
 }
 function useContour() {
-  return mode === spoken && el("contour").checked;
+  return el(mode === spoken ? "contour" : "sungContour").checked;
 }
-el("contour").onchange = refresh;
+el("contour").onchange = el("sungContour").onchange = refresh;
 function compare(level) {
   if (delivery.rhythm === level && spoken.voice.articulation === level) return;
   delivery.rhythm = spoken.voice.articulation = level;
