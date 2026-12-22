@@ -19,6 +19,7 @@ jobs:
       OMP_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
       PYTHONUNBUFFERED: '1'
+      MODEL: ${{ inputs.model }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +41,7 @@ jobs:
       - name: Generate aligned teacher targets
         if: inputs.model != 'singing'
         run: |
-          if [ "${{ inputs.model }}" = "envelope" ]; then
+          if [ "$MODEL" = "envelope" ]; then
             python training/teacher.py "$RUNNER_TEMP/pilot"
           else
             python training/teacher.py "$RUNNER_TEMP/pilot" --speech

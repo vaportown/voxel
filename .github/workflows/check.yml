@@ -14,3 +14,5 @@ jobs:
           node-version: '22'
       - run: node --test
       - run: node sing.mjs --out demo.wav
+      - run: node speak.mjs 'Hello, world! Can you hear me?' --out speech.wav
+      - run: python3 -m unittest training.test_teacher

@@ -1,4 +1,5 @@
 import profile from "./profile.mjs";
+import sungProfile from "./singing-profile.mjs";
 import { Envelope } from "./envelope.mjs";
 import { plan, vowel } from "./plan.mjs";
 import { Tract, rate } from "./tract.mjs";
@@ -47,7 +48,7 @@ export const presets = {
 };
 const limits = {
   detail: [0, 1],
-  resonance: [0,1],
+  resonance: [0, 1],
   breath: [0, 1],
   effort: [0, 1],
   vibrato: [0, 80],
@@ -88,13 +89,19 @@ export class Singer {
 
   constructor(line, { lead = 0.2, seed = 1, envelope = null, ...voice } = {}) {
     this.score = plan(line, lead);
-    if (envelope || voice.detail !== undefined)
-      this.envelope = new Envelope(envelope ?? profile, this.score.notes);
+    this.spoken = Boolean(this.score.notes[0].speech);
+    this.profile = envelope ?? profile;
+    if (envelope || voice.detail !== undefined || this.spoken)
+      this.envelope = new Envelope(this.profile, this.score.notes);
     this.frames = Math.round(this.score.seconds * rate);
     if (!Number.isSafeInteger(seed)) throw Error("Use an integer seed");
     this.rng = seed | 0;
     this.offset = this.random() * 5;
-    this.voice = { ...presets.lyric, detail: envelope ? 1 : 0, resonance:0 };
+    this.voice = {
+      ...presets.lyric,
+      detail: envelope || this.spoken ? 1 : 0,
+      resonance: 0,
+    };
     this.set(voice);
     this.current = { ...this.voice };
   }
@@ -110,7 +117,9 @@ export class Singer {
         throw Error("Invalid voice parameter " + name);
     }
     if (changes.detail && !this.envelope)
-      this.envelope = new Envelope(profile, this.score.notes);
+      this.envelope = new Envelope(this.profile, this.score.notes);
+    if (changes.resonance && !this.sung && !this.spoken)
+      this.sung = new Envelope(sungProfile, this.score.notes);
     Object.assign(this.voice, changes);
   }
 
@@ -157,8 +166,9 @@ export class Singer {
         (v.pace + 0.11 * Math.sin(4.71 * time) + 0.06 * Math.sin(13 * time)) *
         hop) /
       rate;
-    const vibrato = note.speech?0:
-      ease((age - 0.16) / 0.23) * ease(left / 0.12) * Math.sin(this.flutter);
+    const vibrato = note.speech
+      ? 0
+      : ease((age - 0.16) / 0.23) * ease(left / 0.12) * Math.sin(this.flutter);
     const bend =
       (g.attack ? -0.32 : -0.06) * (1 - ease(age / 0.125)) -
       (g.release ? 0.21 : 0) * (1 - ease(left / 0.13));
@@ -167,10 +177,10 @@ export class Singer {
       0.01 * v.vibrato * vibrato +
       0.036 * Math.sin(12 * time) +
       0.025 * Math.sin(17 * time);
-    if(note.speech){
-      const u=2*(t-note.start)/(note.end-note.start);
-      const [a,b,c]=note.speech.pitch;
-      pitch=u<1?mix(a,b,ease(u)):mix(b,c,ease(u-1));
+    if (note.speech) {
+      const u = (2 * (t - note.start)) / (note.end - note.start);
+      const [a, b, c] = note.speech.pitch;
+      pitch = u < 1 ? mix(a, b, ease(u)) : mix(b, c, ease(u - 1));
     }
     const hz = 440 * 2 ** ((pitch - 69) / 12);
     if (!this.inc) this.inc = hz / rate;
@@ -214,11 +224,18 @@ export class Singer {
     );
 
     const active = t >= p.start && t < p.end;
+    this.sung?.target(this.ni, active && p.symbol in vowel ? 1 : 0);
     const attack = g.attack
-      ? ease((t - g.begin) / Math.min(note.speech?.018:.06, (g.finish - g.begin) * 0.3))
+      ? ease(
+          (t - g.begin) /
+            Math.min(note.speech ? 0.018 : 0.06, (g.finish - g.begin) * 0.3),
+        )
       : 1;
     const release = g.release
-      ? ease(left / Math.min(note.speech?.036:.12, (g.finish - g.begin) * 0.26))
+      ? ease(
+          left /
+            Math.min(note.speech ? 0.036 : 0.12, (g.finish - g.begin) * 0.26),
+        )
       : 1;
     const env = active ? attack * release : 0;
     const duration = g.finish - g.start;
@@ -231,7 +248,8 @@ export class Singer {
       0.043 * Math.sin(time * 9) +
       0.025 * Math.sin(time * 21) +
       0.046 * vibrato;
-    const level = 0.157 * (0.75 + 0.43 * v.effort) * motion * (note.speech?.gain ?? 1);
+    const level =
+      0.157 * (0.75 + 0.43 * v.effort) * motion * (note.speech?.gain ?? 1);
     const voiced = mix(p.voice, q.voice, blend);
     const aspiration = p.symbol === "h";
     const target = level * env * shape * (aspiration ? 0.28 : voiced);
@@ -302,7 +320,10 @@ export class Singer {
     }
     const signal = (this.gain * y) / Math.sqrt(0.015 + this.power);
     const shaped = this.envelope ? this.envelope.apply(signal) : signal;
-    return Math.tanh(shaped + this.hiss * noise);
+    const sound = this.sung
+      ? mix(shaped, this.sung.apply(signal), this.current.resonance)
+      : shaped;
+    return Math.tanh(sound + this.hiss * noise);
   }
 
   // Fill one block. State spans calls, regardless of the host's block size.

@@ -107,7 +107,7 @@ export function plan(line, lead = 0.2) {
   const groups = [],
     notes = [],
     phones = [];
-  const spoken = line.some(row=>Array.isArray(row)&&row.length===4);
+  const spoken = line.some((row) => Array.isArray(row) && row.length === 4);
   let t = lead,
     last;
   for (const row of line) {
@@ -116,7 +116,7 @@ export function plan(line, lead = 0.2) {
     const [pitch, dur, text, speech] = row;
     if (!Number.isFinite(dur) || dur <= 0 || t + dur > lead + 600.00001)
       throw Error("Invalid duration or score over ten minutes");
-    if (pitch === null && text === "" && row.length===3) {
+    if (pitch === null && text === "" && row.length === 3) {
       last = undefined;
       t += dur;
       continue;
@@ -125,16 +125,28 @@ export function plan(line, lead = 0.2) {
       !Number.isFinite(pitch) ||
       pitch < 36 ||
       pitch > 84 ||
-      dur < (spoken?.025:.04) ||
+      dur < (spoken ? 0.025 : 0.04) ||
       dur > 12 ||
       typeof text !== "string" ||
       text.length > 40
     )
       throw Error("Invalid sung note");
-    if(spoken && (text==="-"||!speech||!Array.isArray(speech.pitch)||speech.pitch.length!==3||
-      !Array.from(speech.pitch).every(x=>Number.isFinite(x)&&x>=36&&x<=84)||
-      ![speech.onset,speech.coda,speech.gain].every(x=>Number.isFinite(x)&&x>=0)||
-      speech.onset+speech.coda>dur-.015||speech.gain>2)) throw Error("Invalid speech gesture");
+    if (
+      spoken &&
+      (text === "-" ||
+        !speech ||
+        !Array.isArray(speech.pitch) ||
+        speech.pitch.length !== 3 ||
+        !Array.from(speech.pitch).every(
+          (x) => Number.isFinite(x) && x >= 36 && x <= 84,
+        ) ||
+        ![speech.onset, speech.coda, speech.gain].every(
+          (x) => Number.isFinite(x) && x >= 0,
+        ) ||
+        speech.onset + speech.coda > dur - 0.015 ||
+        speech.gain > 2)
+    )
+      throw Error("Invalid speech gesture");
     if (text === "-") {
       if (!last) throw Error("A hold needs a preceding vowel");
       last.end = t + dur;
@@ -147,10 +159,14 @@ export function plan(line, lead = 0.2) {
         final: dur,
         attack: !last,
       };
-      if(spoken && (Boolean(g.onset.length)!==Boolean(speech.onset)||Boolean(g.coda.length)!==Boolean(speech.coda)))
+      if (
+        spoken &&
+        (Boolean(g.onset.length) !== Boolean(speech.onset) ||
+          Boolean(g.coda.length) !== Boolean(speech.coda))
+      )
         throw Error("Speech boundaries disagree with IPA");
-      g.pre = spoken?0:Math.min(0.18, total(g.onset));
-      if(spoken)g.speech=speech;
+      g.pre = spoken ? 0 : Math.min(0.18, total(g.onset));
+      if (spoken) g.speech = speech;
       groups.push(g);
       last = g;
     }
@@ -160,7 +176,7 @@ export function plan(line, lead = 0.2) {
       end: t + dur,
       hold: text === "-",
       group: last,
-      ...(spoken?{speech}:{}),
+      ...(spoken ? { speech } : {}),
     });
     t += dur;
   }
@@ -180,15 +196,15 @@ export function plan(line, lead = 0.2) {
     const next = groups[i + 1];
     const rest = next ? next.start - g.end : Infinity;
     const available = 0.63 * g.final;
-    const tail = spoken?g.speech.coda:total(g.coda);
+    const tail = spoken ? g.speech.coda : total(g.coda);
     const overlap = next ? Math.max(0, next.pre - rest) : 0;
-    const scale = spoken?1:Math.min(1, available / (tail + overlap || 1));
+    const scale = spoken ? 1 : Math.min(1, available / (tail + overlap || 1));
     if (next && overlap > 0) next.pre = rest + overlap * scale;
     g.begin = g.start - g.pre;
     g.finish = g.end - overlap * scale;
-    if(spoken){
-      g.pre=g.speech.onset;
-      g.start+=g.pre;
+    if (spoken) {
+      g.pre = g.speech.onset;
+      g.start += g.pre;
     }
     g.release = !next || next.attack;
     const add = (
@@ -216,7 +232,11 @@ export function plan(line, lead = 0.2) {
     };
     const [a, b] = g.nucleus;
     const end = g.finish - tail * scale;
-    const slide = !b ? 0 : spoken ? (end-g.start)*.42 : Math.min(0.19,(end-(g.end-g.final))*.43);
+    const slide = !b
+      ? 0
+      : spoken
+        ? (end - g.start) * 0.42
+        : Math.min(0.19, (end - (g.end - g.final)) * 0.43);
     consonants(add, g.onset, g.begin, g.pre, vowel[a]);
     add(g.start, end - slide, a, vowel[a], 1);
     if (b) add(end - slide, end, b, vowel[b], 0.83);

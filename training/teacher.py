@@ -76,7 +76,7 @@ def boundaries(words, durations, seconds, speech=False):
         # A sentence-final period can carry a long pause. Exclude it
         # when supervising speech durations. Keep the original vowel
         # experiment reproducible.
-        stop = times[end] if speech and end==count-1 else (times[end]+times[end+1])/2
+        stop = times[end] if speech and end == count - 1 else (times[end] + times[end + 1]) / 2
         if not 0 <= start <= times[first] < times[last] <= stop <= seconds:
             raise ValueError(f"Invalid vowel timing in {word!r}")
         spans.append([start, times[first], times[last], stop])
@@ -126,7 +126,8 @@ def main(dest, speech=False):
             np.save(dest / f"{index}.npy", samples, allow_pickle=False)
         except Exception as exc:
             raise RuntimeError(f"Kokoro corpus row {index} failed: {exc}") from exc
-    (dest / "times.json").write_text(json.dumps(rows, allow_nan=False), encoding="utf8")
+    filename = "speech-times.json" if speech else "times.json"
+    (dest / filename).write_text(json.dumps(rows, allow_nan=False), encoding="utf8")
     print(f"Prepared {len(rows)} bf_emma phrases at {RATE} Hz")
 
 
@@ -134,6 +135,6 @@ if __name__ == "__main__":
     if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == "--speech"):
         sys.exit("Usage: python training/teacher.py OUTPUT_DIRECTORY [--speech]")
     try:
-        main(Path(sys.argv[1]), len(sys.argv)==3)
+        main(Path(sys.argv[1]), len(sys.argv) == 3)
     except Exception as exc:
         sys.exit(f"Kokoro teacher failed: {exc}")

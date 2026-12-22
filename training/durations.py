@@ -10,7 +10,7 @@ from fit import HERE, RATE, check_split, fit, spectrum
 def run(work):
     corpus = json.loads((HERE / "corpus.json").read_text())
     check_split(corpus)
-    times = json.loads((work / "times.json").read_text())
+    times = json.loads((work / "speech-times.json").read_text())
 
     def probe(mode):
         subprocess.run(["node", str(HERE / "utterances.mjs"), str(work), mode], check=True)
