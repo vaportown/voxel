@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: 8
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
