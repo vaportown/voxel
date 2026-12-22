@@ -94,6 +94,6 @@ export class Envelope {
     this.outputPower += 0.002 * (y * y - this.outputPower);
     y *= Math.sqrt((0.00001 + this.inputPower) / (0.00001 + this.outputPower));
     this.wet += 0.007 * (this.amount - this.wet);
-    return x + this.wet * (y - x);
+    return this.wet === 0 ? x : x + this.wet * (y - x);
   }
 }
