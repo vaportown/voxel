@@ -17,8 +17,12 @@ jobs:
       - run: node speak.mjs 'Hello, world! Can you hear me?' --out speech.wav
       - run: python3 -m unittest training.test_teacher
   melody:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +31,13 @@ jobs:
         with:
           node-version: '22'
       - run: node training/melody/run.mjs "$RUNNER_TEMP/melody"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4
+      - run: python -m unittest training.melody.test_features training.melody.test_sweep
+      - run: python -m training.melody.sweep "$RUNNER_TEMP/melody"
+      - run: node training/melody/listen.mjs "$RUNNER_TEMP/melody"
       - uses: actions/upload-artifact@v4
         with:
           name: melody
