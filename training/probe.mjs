@@ -15,7 +15,7 @@ for (const [index, row] of corpus.entries()) {
   if (envelope && row.split !== "test") continue;
   for (const pitch of [55, 62, 69]) {
     const line = row.words.map((w) => [pitch, 0.55, w.ipa]);
-    const singer = new Singer(line, { envelope, seed: index + 1 });
+    const singer = new Singer(line, { articulation: 0, envelope, seed: index + 1 });
     const pcm = new Float32Array(singer.frames);
     singer.read(pcm);
     if (!pcm.every(Number.isFinite)) throw Error("Non-finite audio");

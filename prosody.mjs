@@ -39,12 +39,17 @@ export function timingFeatures(ipa, index, count) {
   return x;
 }
 
-export function timing(x, weights) {
+function predict(x, weights) {
   const y = [0, 0, 0];
   for (const [key, value] of Object.entries(x)) {
     if (weights[key])
       for (let k = 0; k < 3; k++) y[k] += weights[key][k] * value;
   }
+  return y;
+}
+
+export function timing(x, weights) {
+  const y = predict(x, weights);
   return [
     x.left ? clamp(y[0], 0.029 * x.left, 0.088 * x.left) : 0,
     clamp(y[1], 0.072, 0.245),
@@ -52,7 +57,56 @@ export function timing(x, weights) {
   ];
 }
 
-export function phrase(tokens, mark, { pitch, speed, expression }, weights) {
+// Use local stress and sound classes. Repeated words count separately.
+// Fit the same features that the browser computes for each syllable.
+export function rhythmFeatures(tokens, i) {
+  const { ipa, stress, continuation } = tokens[i];
+  const x = timingFeatures(ipa, i, tokens.length);
+  const { onset, coda } = syllable(ipa);
+  for (const [side, phones] of [
+    ["begin", onset],
+    ["end", coda],
+  ]) {
+    for (const phone of phones) {
+      const key = side + ":" + phone;
+      x[key] = (x[key] ?? 0) + 0.55;
+    }
+  }
+  const left = tokens[i - 1],
+    right = tokens[i + 1];
+  return {
+    ...x,
+    stressed: +(stress === 1),
+    secondary: +(stress === 2),
+    inside: +!!continuation,
+    continues: +!!right?.continuation,
+    afterStress: +(left?.stress === 1),
+    beforeStress: +(right?.stress === 1),
+    contactLeft: +!!(left && onset.length && syllable(left.ipa).coda.length),
+    contactRight: +!!(right && coda.length && syllable(right.ipa).onset.length),
+    lastStress: +(stress === 1 && !right),
+    beforeLast: +(i === tokens.length - 2),
+    voicedEnd: +!!(coda.length && "bɡdvzðʒmnŋlɹ".includes(coda[0])),
+  };
+}
+
+function contextualTiming(tokens, i, weights) {
+  const x = rhythmFeatures(tokens, i);
+  const [start, vowel, end] = predict(x, weights);
+  return [
+    clamp(start, 0.025 * x.left, 0.115 * x.left),
+    clamp(vowel, 0.052, x.last ? 0.32 : 0.24),
+    clamp(end, 0.021 * x.right, 0.122 * x.right),
+  ];
+}
+
+export function phrase(
+  tokens,
+  mark,
+  { pitch, speed, expression, rhythm = 0 },
+  weights,
+  contextual,
+) {
   const base = 69 + 12 * Math.log2(pitch / 440);
   const n = tokens.length;
   const accent = tokens.map(({ stress, word }, i) =>
@@ -96,9 +150,15 @@ export function phrase(tokens, mark, { pitch, speed, expression }, weights) {
     const x = timingFeatures(ipa, i, n);
     const [a, b, c] = timing(x, weights);
     const strength = accent[i];
-    const onset = a / speed,
-      coda = c / speed;
-    const duration = (a + c + b * (0.65 + 0.35 * strength)) / speed;
+    const original = [a, b * (0.65 + 0.35 * strength), c];
+    let parts = original;
+    if (rhythm) {
+      const target = contextualTiming(tokens, i, contextual);
+      parts = original.map((x, j) => x + (target[j] - x) * rhythm);
+    }
+    const onset = parts[0] / speed,
+      coda = parts[2] / speed;
+    const duration = (parts[0] + parts[2] + parts[1]) / speed;
     const curve = [edges[i], centers[i], edges[i + 1]].map(contour);
     return [
       curve[1],

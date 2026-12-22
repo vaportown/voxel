@@ -31,7 +31,7 @@ test("the starter phrases resolve without spelling guesses or a dictionary", () 
   }
   assert.deepEqual(tokenize("Hello, world!"), [
     { word: "hello", ipa: "hə", stress: 0 },
-    { word: "hello", ipa: "loʊ", stress: 1 },
+    { word: "hello", ipa: "loʊ", stress: 1, continuation: true },
     { pause: "," },
     { word: "world", ipa: "wɝld", stress: 1 },
     { pause: "!" },

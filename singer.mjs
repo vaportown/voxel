@@ -47,6 +47,7 @@ export const presets = {
   },
 };
 const limits = {
+  articulation: [0, 1],
   detail: [0, 1],
   resonance: [0, 1],
   breath: [0, 1],
@@ -82,6 +83,8 @@ export class Singer {
   n2 = 0;
   gain = 0;
   hiss = 0;
+  pressure = 1;
+  dp = 0;
   dg = 0;
   dh = 0;
   inc = 0;
@@ -101,6 +104,7 @@ export class Singer {
       ...presets.lyric,
       detail: envelope || this.spoken ? 1 : 0,
       resonance: 0,
+      articulation: 1,
     };
     this.set(voice);
     this.current = { ...this.voice };
@@ -204,6 +208,27 @@ export class Singer {
         blend = 0.5 * (1 - ease((p.end - t) / w));
       }
     }
+    const amount = v.articulation;
+    if (q !== p && !(q === before ? before : p).linked) blend *= 1 - amount;
+    let voiced = mix(p.voice, q.voice, blend);
+    const pos = (t - p.start) / (p.end - p.start);
+    // Air pressure behind a closed stop reduces the voicing drive.
+    if (p.linked && after.burst) voiced *= 1 - amount * 0.83 * ease(pos);
+    // Tongue and lip motion extend into the vowel even after a short
+    // release. Leave source voicing on the shorter acoustic boundary.
+    if (amount && p.symbol in vowel) {
+      const entering = pos < 0.5;
+      const contact = entering ? before : after;
+      if (
+        (entering ? before?.linked : p.linked) &&
+        !(contact.symbol in vowel)
+      ) {
+        const width = Math.min(0.062, 0.48 * (p.end - p.start));
+        const distance = entering ? t - p.start : p.end - t;
+        q = contact;
+        blend = mix(blend, 0.5 * ease(1 - distance / width), amount);
+      }
+    }
     const wander =
       1 + 0.007 * Math.sin(time * 6.1) + 0.004 * Math.sin(time * 16.3);
     const scale = v.scale * wander;
@@ -250,18 +275,41 @@ export class Singer {
       0.046 * vibrato;
     const level =
       0.157 * (0.75 + 0.43 * v.effort) * motion * (note.speech?.gain ?? 1);
-    const voiced = mix(p.voice, q.voice, blend);
-    const aspiration = p.symbol === "h";
-    const target = level * env * shape * (aspiration ? 0.28 : voiced);
+    // Feed the short breath after an unvoiced release through the tract.
+    const aspiration =
+      p.symbol === "h"
+        ? 1
+        : p.aspirated
+          ? amount * ease(pos * 4) * ease((1 - pos) * 2)
+          : 0;
+    const target = level * env * shape * mix(voiced, 0.28, aspiration);
     this.dg = (target - this.gain) / hop;
-    this.air = aspiration ? 1 : v.breath * (1 - 0.2 * v.breath);
+    this.air = mix(v.breath * (1 - 0.2 * v.breath), 1, aspiration);
     this.muffle = nasal;
     this.head = ease((hz - 240) / 330);
     this.closure = 0.84 - 0.23 * v.effort;
     this.slope = 1 - Math.exp((-tau * (470 + 2200 * v.effort)) / rate);
-    let hiss = 0;
+    let hiss = 0,
+      pressure = 1;
     if (p.noise && active) {
-      const [freq, width, amp] = p.noise;
+      const [center, bandwidth, amp] = p.noise;
+      let freq = center,
+        width = bandwidth;
+      const jet = p.burst
+        ? Math.exp(-pos * 3)
+        : ease(pos * 4) * ease((1 - pos) * 4);
+      if (p.burst) {
+        freq = mix(center, p.releaseHz ?? center, amount);
+        // Release into another constriction, as in /tʃ/, vents less air.
+        const peak = p.damped ? 0.26 : 1.18;
+        pressure = mix(1, peak * Math.exp(-2 * pos), amount);
+      } else {
+        // Protruding lips lengthen the cavity downstream of the constriction.
+        const round =
+          p.roundAt === undefined ? 0 : ease(1 + (t - p.roundAt) / 0.115);
+        freq *= 1 - amount * (0.18 * round + 0.06 * (1 - jet));
+        if ("szʃʒ".includes(p.symbol)) width *= 1 - amount * 0.24 * jet;
+      }
       const r = Math.exp((-Math.PI * width) / rate);
       this.b = 2 * r * Math.cos((tau * freq) / rate);
       this.c = -r * r;
@@ -269,12 +317,11 @@ export class Singer {
         (((1 - r * r) * ((1 + r * r) ** 2 - this.b * this.b)) / (1 + r * r)) *
           3,
       );
-      const pos = (t - p.start) / (p.end - p.start);
-      hiss =
-        level *
-        amp *
-        (p.burst ? Math.exp(-pos * 3) : ease(pos * 4) * ease((1 - pos) * 4));
+      hiss = level * amp * jet;
     }
+    // Keeping the noise gate independent of pressure preserves the random
+    // sequence driving glottal jitter while the gesture amount changes.
+    this.dp = (pressure - this.pressure) / hop;
     this.dh = (hiss - this.hiss) / hop;
   }
 
@@ -310,6 +357,7 @@ export class Singer {
     this.power += 0.0015 * (y * y - this.power);
     this.gain += this.dg;
     this.hiss += this.dh;
+    this.pressure += this.dp;
     let noise = 0;
     if (this.hiss > 1e-9) {
       noise = this.a * this.random() + this.b * this.n1 + this.c * this.n2;
@@ -323,7 +371,7 @@ export class Singer {
     const sound = this.sung
       ? mix(shaped, this.sung.apply(signal), this.current.resonance)
       : shaped;
-    return Math.tanh(sound + this.hiss * noise);
+    return Math.tanh(sound + this.hiss * noise * this.pressure);
   }
 
   // Fill one block. State spans calls, regardless of the host's block size.
