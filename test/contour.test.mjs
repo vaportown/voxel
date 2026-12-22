@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frames, predictor, dimensions, shapeSpeech } from "../contour.mjs";
+import {
+  frames,
+  predictor,
+  dimensions,
+  contextDimensions,
+  shapeSpeech,
+} from "../contour.mjs";
 import { speech } from "../speech.mjs";
 import { render, rate } from "../singer.mjs";
 import { createVoice, renderVoice } from "../voice.mjs";
@@ -8,11 +14,14 @@ import model from "../contour-profile.mjs";
 
 test("acoustic controls use 10 ms frames and leave a silent lead", () => {
   const line = speech("Good morning.").line;
-  const data = Array.from(frames(line, 70));
+  const data = Array.from(frames(line, 70, 0.2, undefined, model.version));
   const predict = predictor(model);
   assert.equal(data.length, 70);
   assert.ok(data.slice(0, 20).every((f) => f === null));
-  assert.equal(data[20].length, dimensions);
+  assert.equal(
+    data[20].length,
+    model.version === 2 ? contextDimensions : dimensions,
+  );
   assert.ok(data[20].every(Number.isFinite));
   assert.ok(predict(null).every((x) => x === -120));
   const bands = predict(data[20]);
@@ -33,7 +42,6 @@ test("bad matrix dimensions or unsafe values fail before playback", () => {
     update(broken);
     assert.throws(() => predictor(broken));
   }
-  assert.throws(() => createVoice([[60, 0.3, "si"]], {}, true), /speech/);
 });
 
 test("the browser block stream matches measured whole-utterance inference", () => {

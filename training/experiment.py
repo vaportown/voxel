@@ -39,7 +39,7 @@ def labels(work, part):
             print(f"Worker {part} aligned {index//2+1} examples")
 
 
-def fit(work):
+def fit(work, expanded=False):
     import torch
     import numpy as np
     torch.manual_seed(917)
@@ -49,8 +49,15 @@ def fit(work):
     rows = torch.from_numpy(np.fromfile(work / "examples.f32", dtype="<f4").reshape(-1, n+m))
     if len(rows) < 1000 or not torch.isfinite(rows).all():
         raise ValueError("Expected a nonempty finite training set")
+    version = shape.get("version", 1)
+    name = "contour"
+    if expanded:
+        # Same examples, targets, seed, and schedule with the original inputs.
+        n = shape["prefix"]
+        version = 1
+        name = "expanded"
     x = rows[:, :n]
-    y = (rows[:, n:].clamp(-105, 0) + 60) / 20
+    y = (rows[:, -m:].clamp(-105, 0) + 60) / 20
     net = torch.nn.Sequential(torch.nn.Linear(n, 80), torch.nn.SiLU(),
                               torch.nn.Linear(80, 64), torch.nn.SiLU(), torch.nn.Linear(64, m))
     optimizer = torch.optim.AdamW(net.parameters(), lr=.004)
@@ -76,19 +83,21 @@ def fit(work):
     stats = dict(parameters=sum(p.numel() for p in net.parameters()), frames=len(x),
                  train_mae_db=round(error, 3))
     print(stats)
-    (work / "contour-metrics.json").write_text(json.dumps(stats, allow_nan=False))
-    (work / "contour.json").write_text(json.dumps(dict(version=1, layers=layers),
+    (work / f"{name}-metrics.json").write_text(json.dumps(stats, allow_nan=False))
+    (work / f"{name}.json").write_text(json.dumps(dict(version=version, layers=layers),
                                                 separators=(",", ":"), allow_nan=False))
 
 
-def run(work):
+def run(work, context=False):
     work.mkdir(parents=True, exist_ok=True)
 
     def command(*args):
         subprocess.run(args, check=True, cwd=HERE)
 
+    flags = ["--context"] if context else []
+
     def render(stage):
-        command("node", "trajectory.mjs", work, stage)
+        command("node", "trajectory.mjs", work, stage, *flags)
 
     def distill():
         for name in PINS:
@@ -99,16 +108,26 @@ def run(work):
             for job in jobs:
                 job.result()
         render("features")
-        fit(work)
+        if context:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                baseline = pool.submit(command, sys.executable, "experiment.py", work, "--expanded")
+                fit(work)
+                baseline.result()
+        else:
+            fit(work)
 
     render("prepare")
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        search = pool.submit(command, sys.executable, "search.py", work)
+    if context:
         distill()
-        search.result()
+        command("node", "compare.mjs", work)
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            search = pool.submit(command, sys.executable, "search.py", work)
+            distill()
+            search.result()
     render("bench")
     with ThreadPoolExecutor(max_workers=2) as pool:
-        jobs = [pool.submit(command, sys.executable, "evaluate.py", work, engine)
+        jobs = [pool.submit(command, sys.executable, "evaluate.py", work, engine, *flags)
                 for engine in ("ctc", "whisper")]
         for job in jobs:
             job.result()
@@ -118,7 +137,11 @@ if __name__ == "__main__":
     work = Path(sys.argv[1]).resolve()
     os.environ.update(OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", OMP_NUM_THREADS="1",
                       TOKENIZERS_PARALLELISM="false")
-    if len(sys.argv) == 3:
+    if sys.argv[2:] == ["--expanded"]:
+        fit(work, expanded=True)
+    elif sys.argv[2:] in (["0"], ["1"]):
         labels(work, int(sys.argv[2]))
+    elif sys.argv[2:] in ([], ["--context"]):
+        run(work, context=bool(sys.argv[2:]))
     else:
-        run(work)
+        sys.exit("Expected an output directory and optional --context")

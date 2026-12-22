@@ -27,7 +27,10 @@ const spoken = {
   voice: { ...presets.lyric, detail: 1, articulation: 1 },
 };
 const sung = {
-  examples: songs,
+  examples: {
+    ...songs,
+    "Sung speech": "@108 G3:.5 can A3:.5 you D4 hear C4 me B3 sing G3:2 -",
+  },
   preset: "lyric",
   voice: { ...presets.lyric, detail: 0, resonance: 0, articulation: 1 },
 };
@@ -112,9 +115,9 @@ function syncComparison() {
   el("contextual").setAttribute("aria-pressed", String(matches(1)));
 }
 function useContour() {
-  return mode === spoken && el("contour").checked;
+  return el(mode === spoken ? "contour" : "sungContour").checked;
 }
-el("contour").onchange = refresh;
+el("contour").onchange = el("sungContour").onchange = refresh;
 function compare(level) {
   if (delivery.rhythm === level && spoken.voice.articulation === level) return;
   delivery.rhythm = spoken.voice.articulation = level;

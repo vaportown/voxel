@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context]
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: ${{ inputs.model == 'trajectory' && 8 || inputs.model == 'conversation' && 5 || 3 }}
+    timeout-minutes: ${{ inputs.model == 'context' && 10 || inputs.model == 'trajectory' && 8 || inputs.model == 'conversation' && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -47,6 +47,9 @@ jobs:
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
+      - name: Compare corpus size and consonant context in speech and singing
+        if: inputs.model == 'context'
+        run: python training/experiment.py "$RUNNER_TEMP/pilot" --context
       - name: Search controls, distill spectral envelopes, and measure unseen sentences
         if: inputs.model == 'trajectory'
         run: python training/experiment.py "$RUNNER_TEMP/pilot"
@@ -102,3 +105,6 @@ jobs:
             ${{ runner.temp }}/pilot/search-metrics.json
             ${{ runner.temp }}/pilot/contour.json
             ${{ runner.temp }}/pilot/contour-metrics.json
+            ${{ runner.temp }}/pilot/expanded.json
+            ${{ runner.temp }}/pilot/expanded-metrics.json
+            ${{ runner.temp }}/pilot/transitions.json

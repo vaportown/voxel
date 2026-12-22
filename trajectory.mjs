@@ -192,7 +192,7 @@ export class SpectralStream {
   im = new Float64Array(size);
   db = new Float64Array(bands);
 
-  constructor(source, targets) {
+  constructor(source, targets, mix) {
     if (
       !Number.isSafeInteger(source?.frames) ||
       source.frames < 0 ||
@@ -203,11 +203,14 @@ export class SpectralStream {
     this.frames = source.frames;
     this.source = source;
     this.targets = targets;
+    this.mix = mix;
+    if (mix) this.dry = new Float32Array(width);
   }
 
   advance() {
     const { input, sum, norm } = this;
     this.start += hop;
+    this.dry?.copyWithin(0, hop);
     input.copyWithin(0, hop).fill(0, width - hop);
     sum.copyWithin(0, hop).fill(0, width - hop);
     norm.copyWithin(0, hop).fill(0, width - hop);
@@ -225,6 +228,7 @@ export class SpectralStream {
       for (let i = 0; i < length; i++) {
         const x = this.ended ? 0 : block[i];
         if (!Number.isFinite(x)) throw Error("Expected finite PCM");
+        if (this.dry) this.dry[begin + i] = x;
         block[i] = this.floor.add(x, 1);
       }
       this.loaded += length;
@@ -254,7 +258,11 @@ export class SpectralStream {
     for (let i = 0; i < n; i++, this.position++) {
       while (this.position >= this.ready) this.advance();
       const k = this.position - this.start;
-      out[i] = limit(this.sum[k] / this.norm[k]);
+      const wet = limit(this.sum[k] / this.norm[k]);
+      if (this.mix) {
+        const a = this.mix(this.position);
+        out[i] = a * wet + (1 - a) * this.dry[k];
+      } else out[i] = wet;
     }
     out.fill(0, n);
     return n;

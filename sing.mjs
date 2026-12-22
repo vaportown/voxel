@@ -1,18 +1,22 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fromAlbum, parseScore } from "./score.mjs";
-import { presets, rate, render } from "./singer.mjs";
+import { presets, rate } from "./singer.mjs";
+import { renderVoice } from "./voice.mjs";
 import { songs } from "./examples.mjs";
 import { wav } from "./wav.mjs";
 
 try {
   const { values, positionals } = parseArgs({
-    options: Object.fromEntries(
-      ["album", "part", "voice", "out", "set"].map((key) => [
-        key,
-        { type: "string" },
-      ]),
-    ),
+    options: {
+      contour: { type: "boolean", default: false },
+      ...Object.fromEntries(
+        ["album", "part", "voice", "out", "set"].map((key) => [
+          key,
+          { type: "string" },
+        ]),
+      ),
+    },
     allowPositionals: true,
   });
   const {
@@ -37,11 +41,11 @@ try {
     ? fromAlbum(JSON.parse(readFileSync(album, "utf8")), Number(part ?? 0))
     : parseScore(positionals[0] ?? songs["Silent night"]);
   const start = performance.now();
-  const pcm = render(line, {
-    ...presets[voice],
-    lead: album ? 0 : 0.2,
-    ...overrides,
-  });
+  const pcm = renderVoice(
+    line,
+    { ...presets[voice], lead: album ? 0 : 0.2, ...overrides },
+    values.contour,
+  );
   const elapsed = (performance.now() - start) / 1000;
   writeFileSync(out, wav(pcm), { flag: "wx" });
   console.log(

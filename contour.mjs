@@ -1,6 +1,6 @@
 // Predict the spectral envelope from the same timed phones used by the
 // oscillator. No recording, word ID, or teacher feature enters inference.
-import { plan } from "./plan.mjs";
+import { plan, vowel } from "./plan.mjs";
 import { reconstruct } from "./trajectory.mjs";
 const alphabet = [..."aeiouɑæɒɔəɚɛɝɪʊʌbdfhɡjklmnŋpɹstvwzðʃʒθ"];
 const width = alphabet.length + 2;
@@ -8,12 +8,75 @@ const offsets = [-0.06, -0.025, 0, 0.025, 0.06];
 const extra = 10;
 export const dimensions = offsets.length * width + extra;
 
-export function* frames(line, count, lead = 0.2, score = plan(line, lead)) {
+const side = alphabet.length + 1;
+const stops = "ptkbdɡ";
+export const contextDimensions = dimensions + 2 * side + 18 + stops.length;
+
+// Each stop consists of a closure and release with one place of articulation.
+// Look through equal symbols in linear time, stopping at every scored rest.
+function neighbors(phones, step) {
+  const result = new Array(phones.length);
+  for (let i = step < 0 ? 0 : phones.length - 1; phones[i]; i -= step) {
+    const p = phones[i],
+      adjacent = phones[i + step];
+    if (!(step < 0 ? adjacent : p)?.linked) continue;
+    result[i] = adjacent.symbol === p.symbol ? result[i + step] : adjacent;
+  }
+  return result;
+}
+
+const near = (distance) => Math.max(0, 1 - distance / 0.075);
+function context(x, p, left, right, t) {
+  const g = p.group;
+  const entry = near(t - p.start),
+    exit = near(p.end - t);
+  // A distant neighbour contributes less during a long sustained vowel.
+  x[dimensions + alphabet.indexOf(left?.symbol) + 1] = 0.2 + entry;
+  x[dimensions + side + alphabet.indexOf(right?.symbol) + 1] = 0.2 + exit;
+  const consonant = !(p.symbol in vowel);
+  x.set(
+    [
+      entry ** 2,
+      exit ** 2,
+      near(t - g.begin),
+      near(g.finish - t),
+      +(t < g.start),
+      +(consonant && t >= g.start),
+      Math.min(1, g.onset.length / 3),
+      Math.min(1, g.coda.length / 3),
+      +(!!left && left.group !== g),
+      +(!!right && right.group !== g),
+      +(consonant && !!left && !(left.symbol in vowel)),
+      +(consonant && !!right && !(right.symbol in vowel)),
+      +p.nasal,
+      +!!p.aspirated,
+      +!!p.damped,
+      p.roundAt === undefined ? 0 : near(p.roundAt - t),
+      (p.releaseHz ?? p.noise?.[0] ?? 0) / 6000,
+      (p.noise?.[2] ?? 0) * 2,
+    ],
+    dimensions + 2 * side,
+  );
+  // The v1 prefix represents every release by one shared burst channel.
+  if (p.burst)
+    x[contextDimensions - stops.length + stops.indexOf(p.symbol)] = 2;
+}
+
+export function* frames(
+  line,
+  count,
+  lead = 0.2,
+  score = plan(line, lead),
+  version = 1,
+) {
+  if (version !== 1 && version !== 2) throw Error("Unknown contour version");
   const { phones } = score;
+  const left = version === 2 && neighbors(phones, -1);
+  const right = version === 2 && neighbors(phones, 1);
   const cursor = offsets.map(() => 0);
   for (let frame = 0; frame < count; frame++) {
     const t = frame * 0.01;
-    const x = new Float32Array(dimensions);
+    const x = new Float32Array(version === 2 ? contextDimensions : dimensions);
     let current;
     for (const [j, offset] of offsets.entries()) {
       const time = t + offset;
@@ -44,24 +107,27 @@ export function* frames(line, count, lead = 0.2, score = plan(line, lead)) {
         Math.min(2, (end - start) / 0.1),
         +!!burst,
         voice,
-        g.speech.gain,
+        g.speech?.gain ?? 1,
         +g.attack,
         +g.release,
       ],
       dimensions - extra,
     );
+    if (version === 2)
+      context(x, current, left[cursor[2]], right[cursor[2]], t);
     yield x;
   }
 }
 
 export function predictor(model) {
   if (
-    model?.version !== 1 ||
+    (model?.version !== 1 && model?.version !== 2) ||
     !Array.isArray(model.layers) ||
     model.layers.length !== 3
   )
     throw Error("Expected a three-layer speech model");
-  let input = dimensions;
+  const expected = model.version === 2 ? contextDimensions : dimensions;
+  let input = expected;
   const layers = model.layers.map(({ w, b, s }, i) => {
     if (
       !Array.isArray(b) ||
@@ -82,6 +148,8 @@ export function predictor(model) {
   });
   return (features) => {
     if (features === null) return new Float32Array(40).fill(-120);
+    if (features?.length !== expected)
+      throw Error("Wrong contour feature count");
     let x = features;
     for (const [layer, { weights, bias }] of layers.entries()) {
       const y = new Float32Array(bias.length);
@@ -103,7 +171,7 @@ export function predictor(model) {
 export function shapeSpeech(line, pcm, model, amount = 1, lead = 0.2) {
   const predict = predictor(model);
   const spectra = Array.from(
-    frames(line, Math.ceil(pcm.length / 240), lead),
+    frames(line, Math.ceil(pcm.length / 240), lead, undefined, model.version),
     predict,
   );
   return reconstruct(pcm, spectra, amount);
