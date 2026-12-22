@@ -66,7 +66,9 @@ export class Envelope {
       if (!cache.has(key)) cache.set(key, filter(model, note));
       return cache.get(key);
     });
-    this.h = this.filters[0];
+    this.h = this.previous = this.filters[0];
+    this.fade = 1;
+    this.amount = 0;
   }
 
   target(i, amount) {

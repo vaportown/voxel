@@ -69,10 +69,10 @@ def compare(work, corpus, trained=None):
     return pairs
 
 
-def fit(pairs):
+def fit(pairs, shared=False):
     # Ridge regression shrinks sparse phonetic contexts toward the shared bias.
     train = [(f, y) for split, f, y in pairs.values() if split == "train"]
-    keys = sorted({k for f, _ in train for k in f})
+    keys = ["bias"] if shared else sorted({k for f, _ in train for k in f})
     x = np.array([[f.get(k, 0) for k in keys] for f, _ in train])
     y = np.stack([target for _, target in train])
     weights = np.linalg.solve(x.T @ x + 5 * np.eye(len(keys)), x.T @ y)
@@ -87,9 +87,12 @@ def run(work):
     model = fit(dry)
     encoded = json.dumps(model, separators=(",", ":"), allow_nan=False)
     trained.write_text(encoded)
+    shared = work / "shared.json"
+    shared.write_text(json.dumps(fit(dry, shared=True), allow_nan=False))
+    eq = compare(work, corpus, shared)
     wet = compare(work, corpus, trained)
     expected = {k for k, v in dry.items() if v[0] == "test"}
-    if set(wet) != expected:
+    if set(wet) != expected or set(eq) != expected:
         raise ValueError("Test rows changed on replay")
     report = {"parameters": len(model["weights"]) * BANDS, "bytes": len(encoded),
               "train_pairs": len(dry) - len(wet), "test_pairs": len(wet)}
@@ -97,8 +100,9 @@ def run(work):
         keys = [k for k in wet if pitch == "all" or k[2] == pitch]
         def distance(rows):
             return np.mean([np.abs(rows[k][2]) for k in keys])
-        before, after = distance(dry), distance(wet)
+        before, fixed, after = distance(dry), distance(eq), distance(wet)
         report[str(pitch)] = {"dry_mae_db": round(float(before), 4),
+                              "fixed_mae_db": round(float(fixed), 4),
                               "wet_mae_db": round(float(after), 4)}
     result = json.dumps(report, indent=2, allow_nan=False)
     print(result)

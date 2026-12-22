@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: 5
+    timeout-minutes: 3
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -34,6 +34,9 @@ jobs:
         run: python training/teacher.py "$RUNNER_TEMP/pilot"
       - name: Fit and measure the JavaScript singer
         run: python training/fit.py "$RUNNER_TEMP/pilot"
+      - name: Render matched test scores
+        run: |
+          node training/listen.mjs "$RUNNER_TEMP/pilot"
       - uses: actions/upload-artifact@v4
         with:
           name: vowel-filter
@@ -42,3 +45,4 @@ jobs:
           path: |
             ${{ runner.temp }}/pilot/envelope.json
             ${{ runner.temp }}/pilot/metrics.json
+            ${{ runner.temp }}/pilot/compare.wav

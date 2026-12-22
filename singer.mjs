@@ -1,3 +1,4 @@
+import profile from "./profile.mjs";
 import { Envelope } from "./envelope.mjs";
 import { plan, vowel } from "./plan.mjs";
 import { Tract, rate } from "./tract.mjs";
@@ -86,7 +87,8 @@ export class Singer {
 
   constructor(line, { lead = 0.2, seed = 1, envelope = null, ...voice } = {}) {
     this.score = plan(line, lead);
-    if (envelope) this.envelope = new Envelope(envelope, this.score.notes);
+    if (envelope || voice.detail !== undefined)
+      this.envelope = new Envelope(envelope ?? profile, this.score.notes);
     this.frames = Math.round(this.score.seconds * rate);
     if (!Number.isSafeInteger(seed)) throw Error("Use an integer seed");
     this.rng = seed | 0;
@@ -106,6 +108,8 @@ export class Singer {
       )
         throw Error("Invalid voice parameter " + name);
     }
+    if (changes.detail && !this.envelope)
+      this.envelope = new Envelope(profile, this.score.notes);
     Object.assign(this.voice, changes);
   }
 

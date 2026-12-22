@@ -27,6 +27,7 @@ const controls = [
   ["pace", "Rate", 3, 8, 0.05, " Hz"],
   ["scale", "Formants", 0.8, 1.16, 0.005, "×"],
   ["glide", "Glide", 0.005, 0.2, 0.001, " ms"],
+  ["detail", "Learned vowel filter", 0, 1, 0.01, ""],
 ];
 for (const [key, name, min, max, step, unit] of controls) {
   const label = document.createElement("label"),
@@ -43,7 +44,7 @@ for (const [key, name, min, max, step, unit] of controls) {
   document.querySelector(".controls").append(label);
 }
 preset.onchange = () => {
-  voice = { ...presets[preset.value] };
+  voice = { ...presets[preset.value], detail: voice?.detail ?? 0 };
   for (const [key] of controls) {
     el(key).value = voice[key];
     el(key).oninput();
