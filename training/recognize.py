@@ -51,14 +51,29 @@ def recognizer(work):
     kernel /= kernel.sum()
 
     @torch.inference_mode()
-    def recognize(path):
+    def forward(path):
         pcm = np.fromfile(path, dtype="<f4")
         filtered = np.convolve(pcm, kernel, mode="same")
         x = np.interp(np.arange(0, len(pcm), 1.5), np.arange(len(pcm)), filtered)
         x = (x - x.mean()) / np.sqrt(x.var()+1e-7)
-        logits = model(torch.tensor(x, dtype=torch.float32)[None, :]).logits
-        return decode(logits.argmax(-1)[0].tolist(), symbols)
+        return model(torch.tensor(x, dtype=torch.float32)[None, :]).logits
 
+    def recognize(path):
+        return decode(forward(path).argmax(-1)[0].tolist(), symbols)
+
+    vocab = {symbol: index for index, symbol in symbols.items()}
+
+    @torch.inference_mode()
+    def loss(path, reference):
+        ids = [vocab[c] for c in reference.upper().replace(" ", "|")]
+        if not ids:
+            raise ValueError("Empty recognition target")
+        logits = forward(path).log_softmax(-1).transpose(0, 1)
+        return torch.nn.functional.ctc_loss(
+            logits, torch.tensor(ids), [len(logits)], [len(ids)], blank=vocab["<pad>"]
+        ).item()
+
+    recognize.loss = loss
     return recognize
 
 

@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory]
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: ${{ inputs.model == 'conversation' && 5 || 3 }}
+    timeout-minutes: ${{ inputs.model == 'trajectory' && 8 || inputs.model == 'conversation' && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -47,6 +47,9 @@ jobs:
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
+      - name: Search controls, distill spectral envelopes, and measure unseen sentences
+        if: inputs.model == 'trajectory'
+        run: python training/experiment.py "$RUNNER_TEMP/pilot"
       - name: Fit speech rhythm on conversational sentences
         if: inputs.model == 'conversation'
         run: python training/conversation.py "$RUNNER_TEMP/pilot"
@@ -93,3 +96,9 @@ jobs:
             ${{ runner.temp }}/pilot/rhythm-metrics.json
             ${{ runner.temp }}/pilot/recognition.json
             ${{ runner.temp }}/pilot/variants-metrics.json
+            ${{ runner.temp }}/pilot/ctc.json
+            ${{ runner.temp }}/pilot/whisper.json
+            ${{ runner.temp }}/pilot/search.json
+            ${{ runner.temp }}/pilot/search-metrics.json
+            ${{ runner.temp }}/pilot/contour.json
+            ${{ runner.temp }}/pilot/contour-metrics.json
