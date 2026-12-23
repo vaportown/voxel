@@ -56,6 +56,16 @@ Choose `phase-periodicity` to fit the [four-band predictor](cycle_fit.py) on a p
 
 The [48 new sentences](cycle-lines.json) contain 307 words. The paired 95% intervals for both word error differences include zero. Predicted quality fell by 0.032 points, with a paired interval from −0.046 to −0.017. Keep `sm2` as the reference. These results motivate testing which voiced frames benefit from the extra aspiration.
 
+## Test low harmonics in voiced fricatives
+
+Use `phase-fricatives` to compare the [four settings](bar.mjs) with `sm2` and Kokoro. For eligible /v/, /z/, and /ð/ onsets, measure the following vowel or approximant's first two harmonics against the oscillator phase. Extend them back up to 50 ms after the spectral filters. Preserve higher frequencies, protect silent intervals, and skip a segment when its low-frequency energy already exceeds the target. Compare two strengths and restrict each to a preceding obstruent in a second condition.
+
+The [48 sentences](bar-lines.json) cross two voicing directions with vowel and stop contexts. Each four-clip block shares a worker. Report the results descriptively because the 24 contrasts use nine lexical pairs, including only *thigh* and *thy* for the dental fricatives. The carrier words also change across contexts. The regression run uses the stronger unrestricted setting `vb1` regardless of the contrast scores.
+
+[The comparison](https://github.com/vaportown/voxel/actions/runs/51374195020) found 22 of 24 correct CTC choices after vowels and 15 of 24 after stops for all five Voxel settings, including the reference. Kokoro scored 20 of 24 in each context. The stronger unrestricted setting changed the RMS level in 19 of 24 voiced cases, including all 12 after stops. The unvoiced control recordings kept their levels.
+
+On 96 sentences, Wav2Vec2 and Whisper edits increased from 62 and 20 to 65 and 21. Across 194 prompts, total edits increased from 381 to 385. The five singing settings reproduced all 240 reference renders. Keep the low-frequency edit experimental.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
