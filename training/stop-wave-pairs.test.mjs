@@ -8,6 +8,7 @@ import { speech } from "../speech.mjs";
 import { trainingRows } from "./labial-cache.mjs";
 import { prepare } from "./phones.mjs";
 import { history, read, words } from "./place-history.mjs";
+import { drills } from "./stop-wave-data.mjs";
 import { stops } from "./stop-wave.mjs";
 
 const { frames, pairs, stops: labels } = read("stop-wave-pairs");
@@ -67,6 +68,37 @@ test("all 80 targets exclude cached training spellings and dictionary pronunciat
   for (const word of selected) {
     assert.ok(!vocabulary.has(word), word);
     assert.ok(phones(word) && !prior.has(phones(word)), word);
+  }
+});
+
+// Include IPA-only drills, which have no spelling to look up in CMUdict.
+function pronunciations(row) {
+  const { tokens, input } = prepare(row);
+  const planned = [];
+  for (const token of tokens) {
+    if (!token.continuation) planned.push("");
+    planned[planned.length-1] += token.ipa.replace(/[ˈˌ]/gu, "");
+  }
+  return { planned, teacher: input.slice(0, -1).split(" ") };
+}
+
+test("check whole-word phone strings against training, including the control overlap", {
+  skip: !process.env.CMUDICT || !process.env.PLAN,
+}, () => {
+  const dictionary = parseDictionary(readFileSync(process.env.CMUDICT, "utf8"));
+  const panel = read("stop-wave-lines");
+  const words = [...targets, ...Object.values(panel).flat().map(row => row.target)];
+  const probes = words.map(w => pronunciations({ text: w + ".", lexicon: [[w, dictionary.get(w)]] }));
+  const old = trainingRows(dirname(process.env.CMUDICT)).map(pronunciations);
+  const current = drills().map(pronunciations);
+  assert.ok(panel.control.some(row => row.target === "egg"));
+  for (const name of ["planned", "teacher"]) {
+    const overlaps = corpus => {
+      const prior = new Set(corpus.flatMap(r => r[name]));
+      return words.filter((_, i) => prior.has(probes[i][name][0]));
+    };
+    assert.deepEqual(overlaps(current), []);
+    assert.deepEqual(overlaps(old), ["egg"]);
   }
 });
 
