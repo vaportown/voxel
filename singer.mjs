@@ -8,6 +8,17 @@ export { rate };
 const tau = 2 * Math.PI,
   hop = 60;
 const mix = (a, b, x) => a + (b - a) * x;
+// Approximate the cancellation from the nasal side branch with a notch.
+// A closed oral cavity puts the zero higher as the contact moves back.
+const nosePole = Math.exp((-tau * 190) / rate);
+const noseGain = (1 + nosePole) / 2;
+function nasalZero(p) {
+  if (!p.nasal) return 0;
+  if (p.syllabic)
+    return p.symbol === "m" ? 850 : p.symbol === "n" ? 1750 : 2500;
+  return p.symbol in vowel ? p.formants[0] + 210 : 0;
+}
+
 function ease(x) {
   x = Math.max(0, Math.min(1, x));
   return x * x * (3 - 2 * x);
@@ -123,6 +134,8 @@ export class Singer {
   flow = 0;
   lp = 0;
   nose = 0;
+  z1 = 0;
+  z2 = 0;
   power = 1;
   n1 = 0;
   n2 = 0;
@@ -269,16 +282,22 @@ export class Singer {
     if (q !== p && !(q === before ? before : p).linked) blend *= 1 - amount;
     let voiced = mix(p.voice, q.voice, blend);
     const pos = (t - p.start) / (p.end - p.start);
+    const edge = Math.min(pos, 1 - pos);
+    // A tap interrupts the oral flow for only a few milliseconds. A
+    // glottal stop shuts off the source, including aspirated air.
+    if (p.symbol === "ɾ") voiced *= 1 - 0.84 * ease(3 * edge);
+    const shut = p.symbol === "ʔ" ? ease(3.5 * edge) : 0;
+    voiced *= 1 - shut;
     // Air pressure behind a closed stop reduces the voicing drive.
     if (p.linked && after.burst) voiced *= 1 - amount * 0.83 * ease(pos);
     // Tongue and lip motion extend into the vowel even after a short
     // release. Leave source voicing on the shorter acoustic boundary.
-    if (amount && p.symbol in vowel) {
+    if (amount && (p.symbol in vowel || p.syllabic)) {
       const entering = pos < 0.5;
       const contact = entering ? before : after;
       if (
         (entering ? before?.linked : p.linked) &&
-        !(contact.symbol in vowel)
+        !(contact.symbol in vowel || contact.syllabic)
       ) {
         const width = Math.min(0.062, 0.48 * (p.end - p.start));
         const distance = entering ? t - p.start : p.end - t;
@@ -343,9 +362,17 @@ export class Singer {
     const target = level * env * shape * mix(voiced, 0.28, aspiration);
     this.dg = (target - this.gain) / hop;
     this.air = mix(v.breath * (1 - 0.2 * v.breath), 1, aspiration);
-    this.muffle = nasal;
+    const a = nasalZero(p),
+      b = nasalZero(q);
+    this.port = mix(+!!a, +!!b, blend);
+    this.muffle = nasal - 0.55 * this.port;
+    if (this.port) {
+      const zero = mix(a || b, b || a, blend) * scale;
+      this.zero = (1 + nosePole) * Math.cos((tau * zero) / rate);
+    } else this.z1 = this.z2 = 0;
     this.head = ease((hz - 240) / 330);
-    this.closure = 0.84 - 0.23 * v.effort;
+    this.drive = 1 - shut;
+    this.closure = (0.84 - 0.23 * v.effort) * (1 - 0.45 * shut);
     this.slope = 1 - Math.exp((-tau * (470 + 2200 * v.effort)) / rate);
     let hiss = 0,
       pressure = 1;
@@ -401,7 +428,13 @@ export class Singer {
     const src =
       source * (1 + this.variation) * (1 - this.air) +
       air * this.air * (0.17 + 0.46 * flow);
-    const oral = this.tract.tick(src);
+    let oral = this.tract.tick(src * this.drive);
+    if (this.port) {
+      const filtered = noseGain * oral + this.z1;
+      this.z1 = this.z2 + this.zero * (filtered - oral);
+      this.z2 = noseGain * oral - nosePole * filtered;
+      oral = mix(oral, filtered, 0.8 * this.port);
+    }
     this.nose += 0.16 * (oral - this.nose);
     const y = mix(oral, this.nose, this.muffle);
     this.power += 0.0015 * (y * y - this.power);

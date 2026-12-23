@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs]
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: ${{ (inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || inputs.model == 'conversation' && 5 || 3 }}
+    timeout-minutes: ${{ (inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -42,8 +42,16 @@ jobs:
           python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
           node training/variants.mjs "$work"
           python training/recognize.py "$work" --variants
+      - name: Compare minimal pairs with the listening page settings
+        if: inputs.model == 'pairs'
+        run: |
+          work="$RUNNER_TEMP/pilot"
+          python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
+          node training/pairs.mjs "$work"
+          python training/pairs.py "$work"
       - name: Install the CPU teacher
-        if: inputs.model != 'singing' && inputs.model != 'variants'
+        if: inputs.model != 'singing' && inputs.model != 'variants' && inputs.model != 'pairs'
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
@@ -115,3 +123,4 @@ jobs:
             ${{ runner.temp }}/pilot/song-metrics.json
             ${{ runner.temp }}/pilot/song-ctc.json
             ${{ runner.temp }}/pilot/song-whisper.json
+            ${{ runner.temp }}/pilot/pairs-metrics.json

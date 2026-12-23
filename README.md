@@ -12,7 +12,7 @@ node serve.mjs
 
 Use Node 22 or later and a browser with AudioWorklet. The studio opens in Speech. Switch to Singing to play *Silent Night*. Each mode keeps your draft and voice controls until you reload. Change presets or move the sliders under **Voice** as you listen. Editing the text, score, speech delivery, or **Learned spectrum** stops playback. **Save WAV** renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
 
-Voxel is experimental. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Listener comprehension, naturalness, and regional accent control remain unverified.
+Voxel is experimental. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Listener comprehension, naturalness, and accent fidelity remain unverified.
 
 ## Speak English offline
 
@@ -36,11 +36,29 @@ node speak.mjs "Are you coming home." --pitch 160 --speed 1.1 --expression 1.2 -
 
 Speech accepts up to 10,000 characters and ten minutes of planned audio. It uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Write a pronunciation between slashes, such as `/hə.ˈloʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
 
-Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Choose **Intonation** or pass `--intonation auto`, `rise`, `fall`, `level`, or `fall-rise`. Automatic uses punctuation. Level holds pitch throughout. The other settings change the ending of each sentence. You can pass the same value as `intonation` to `speech()`. These are pitch rules. They do not model regional accents or emotions.
+Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Choose **Intonation** or pass `--intonation auto`, `rise`, `fall`, `level`, or `fall-rise`. Automatic uses punctuation. Level holds pitch throughout. The other settings change the ending of each sentence. You can pass the same value as `intonation` to `speech()`. Intonation changes pitch. Choose pronunciation separately.
+
+### Choose a pronunciation
+
+Select the **Pronunciation** example. Switch between **Dictionary**, **US English**, and **British English** below the editor. Watch the IPA labels on the pitch plot. Speech and singing keep separate choices.
+
+```sh
+node speak.mjs 'Water is better. My dog is at the park.' --accent us --out taps.wav
+node speak.mjs 'Water is better. My dog is at the park.' --accent gb --out park.wav
+node sing.mjs '@90 G3 let A3 it B3 be C4 star D4 - C4 is B3 on G3:2 earth' --accent gb --sung --out earth.wav
+```
+
+Pass `{ accent: "default" }`, `{ accent: "us" }`, or `{ accent: "gb" }` to `speech` or `parseScore`. The [pronunciation rules](accents.mjs) approximate a few English patterns. They leave explicit IPA untouched. Album files supply their own IPA and cannot take `--accent`.
+
+- **Dictionary** uses the original pronunciation and is the default.
+- **US English** taps eligible /t/ and /d/ before an unstressed vowel, as in “water” or “let it.” It nasalizes single vowels before /m n ŋ/ in the same syllable.
+- **British English** drops many final r sounds, keeps a linking r before a vowel, and changes selected vowels. Compare “star” alone with “star is” or try “world,” “dog,” and “last.”
+
+These rules use speech stress and a short list of weak words in songs. They preserve the note grid. The spelling fallback can produce an incorrect pronunciation before the rules run. Use IPA for dialect details, names, and exceptions. The presets change pronunciation only. They cannot reproduce an individual speaker or emotional delivery.
 
 ### Hear an English IPA sound
 
-Open **Listen to IPA sounds** below the editor. Click a symbol to hear your voice settings in Speech or on C4 in Singing. Switch **Consonant position** to compare the start of /tʃɑ/ with the end of /ɑtʃ/. A preview stops the current take and keeps the draft.
+Open **Listen to IPA sounds** below the editor. Click a symbol to hear your voice settings in Speech or on C4 in Singing. Switch **Consonant position** to compare the start of /tʃɑ/ with the end of /ɑtʃ/. Choose **Nasalize vowels** to hear the same vowels with nasal resonance. A preview stops the current take and keeps the draft.
 
 ```sh
 node speak.mjs '/hə.ˈloʊ/ /ˌɪn.tə.ˈneɪ.ʃən/.' --intonation fall-rise --out hello.wav
@@ -49,15 +67,26 @@ node sing.mjs '@96 C4 /t͡ʃɛə/ D4 - F4 /d͡ʒɔɪ/' --sung --out pair.wav
 
 | Sound | Supported IPA |
 | --- | --- |
-| Single vowels | i ɪ e ɛ æ a ɑ ɒ ɔ o ʊ u ʌ ə ɝ ɚ |
+| Single vowels | i ɪ e ɛ æ a ɑ ɒ ɔ o ʊ u ʌ ə ɜ ɝ ɚ |
 | Diphthongs | aɪ eɪ aʊ oʊ ɔɪ ɪə ɛə ʊə |
-| Stops and affricates | p b t d k ɡ tʃ dʒ |
+| Stops, tap, and affricates | p b t d k ɡ ʔ ɾ tʃ dʒ |
 | Fricatives | f v θ ð s z ʃ ʒ h |
 | Nasals and approximants | m n ŋ l ɹ w j |
+| Syllabic consonants | n̩ m̩ l̩ ŋ̍ |
 
 In speech, dots divide syllables in one word. Mark primary stress with ˈ and secondary stress with ˌ. With a stress mark present, the other syllables in that word are unstressed. A stress mark can start a syllable without a dot, as in `/həˈloʊ/`. Write ˑ or ː after a vowel to multiply its duration by 1.25 or 1.5. Singing takes one syllable per note and uses the score for duration and pitch.
 
-[The parser](plan.mjs) accepts t͡ʃ and d͡ʒ with or without the tie bar. It reads g as ɡ, r as ɹ, ɜɹ and ɜ˞ as ɝ, ə˞ as ɚ, əʊ as oʊ, and eə as ɛə. These spellings share sounds. The inventory covers an English subset of IPA. It lacks a separate tap /ɾ/, glottal stop /ʔ/, nonrhotic /ɜː/, syllabic consonants, and nasalized vowels. [Check training coverage and render each sound](training/README.md#check-english-sound-coverage).
+[The parser](plan.mjs) accepts t͡ʃ and d͡ʒ with or without the tie bar. It reads g as ɡ, r as ɹ, ɜɹ and ɜ˞ as ɝ, ə˞ as ɚ, əʊ as oʊ, and eə as ɛə. These spellings share sounds. The inventory covers an English subset of IPA. For other phonetic symbols, see the [IPA chart](https://www.internationalphoneticassociation.org/content/ipa-chart). [Check training coverage and render each sound](training/README.md#check-english-sound-coverage).
+
+Compare `/ˈwɔ.ɾɚ/` with `/ˈwɔ.tɚ/` and `/bɜːd/` with `/bɝd/`. In `/ˈbʌ.ʔn̩/`, a glottal stop leads into a syllabic /n/. The consonant carries the pitch without an extra vowel. Write a tilde on a vowel, as in `/ɑ̃/` or `/ãɪ/`, to nasalize the whole nucleus. In Singing, try `C4 /ʔn̩/ E4 -`.
+
+### Compare words by ear
+
+Run `node serve.mjs`, then open [Listening lab](http://127.0.0.1:8080/listen.html) from **Try the listening test**. Pick **Core words** for pairs like “ship” and “sheep” or **New gestures** for isolated IPA. Choose Speech or Singing and a filter. Singing offers C4 and G4.
+
+Press **Play**, then choose the sound you hear. A round plays one side of each of 12 pairs. To compare two voices, restart with the same seed and sound set before reviewing answers. The seed repeats the choices and targets. After both rounds, expand **Review answers by contrast** to replay either sound. Repetition can affect your answers.
+
+**Save JSON** writes settings, targets, answers, and replay counts for completed rounds. Results stay in the tab until you leave or reload. [The automated comparison](training/README.md#compare-minimal-pairs) scores both sides separately.
 
 ### Stream or render speech
 
@@ -137,7 +166,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 
 - Write a tempo in beats per minute with `@98`. The default is 90. Pair each pitch from C2 through C6 with one syllable. Use `Bb4`, `F#4`, or a natural note. Durations follow the pitch in beats and default to one. A bar line separated by spaces is optional.
 - `R:.5` rests for half a beat. `G4 -` carries the preceding vowel to G4. In “home” the singer saves the second vowel sound and the final /m/ for the last note.
-- Pick words from [the small dictionary](score.mjs), split words like `si` and `lent`, or give one syllable in IPA such as `/naɪt/` with a supported nucleus. The default “home” is `/hoʊm/`. Use one [single vowel or diphthong](#hear-an-english-ipa-sound) in each syllable.
+- Pick words from [the small dictionary](score.mjs), split words like `si` and `lent`, or give one syllable in IPA such as `/naɪt/` with a supported nucleus. The default “home” is `/hoʊm/`. Use one [vowel, diphthong, or syllabic consonant](#hear-an-english-ipa-sound) per syllable.
 - For a model, request a single score line and a preset. Supply unknown syllables in IPA. Express a changed rendition with a small JSON object. The controls are independent of the lyrics.
 
 | Control | Range | Effect |
@@ -166,7 +195,7 @@ node tools/english.mjs ../cmudict.dict 'Silent night, holy night'
 node tools/english.mjs --json ../cmudict.dict 'read(2)'
 ```
 
-Pair the resulting syllables with pitches. Inspect stress with `--json`. Choose alternate readings by number. The heuristic can split a word in the wrong place and leaves unknown names to the author. The singing score leaves stress, context, and dialect to the author.
+Pair the resulting syllables with pitches. Inspect stress with `--json`. Choose alternate readings by number. The heuristic can split a word in the wrong place and leaves unknown names to the author. Explicit IPA in a score takes precedence over the pronunciation setting.
 
 ## Drive the singer
 

@@ -1,8 +1,52 @@
 // Predict the spectral envelope from the same timed phones used by the
 // oscillator. No recording, word ID, or teacher feature enters inference.
 import { plan, vowel } from "./plan.mjs";
+import { rate } from "./tract.mjs";
 import { reconstruct } from "./trajectory.mjs";
 const alphabet = [..."aeiouɑæɒɔəɚɛɝɪʊʌbdfhɡjklmnŋpɹstvwzðʃʒθ"];
+// Keep the trained input columns and their order. These channels give
+// neighboring frames a related contact or vowel instead of the rest token.
+// The renderer keeps the actual gesture for the phone itself.
+const proxies = { ɾ: "d", ʔ: "t", ɜ: "ə" };
+function channel(symbol) {
+  if (symbol === undefined) return 0;
+  const index = alphabet.indexOf(proxies[symbol] ?? symbol);
+  if (index < 0) throw Error("Missing spectrum channel for " + symbol);
+  return index + 1;
+}
+
+// The models never saw taps, glottal closures, syllabic consonants, open
+// mid /ɜ/, or nasalized vowels. Keep the physical source through closures
+// and most of the source through resonant gestures. Fade in adjacent phones
+// for 12 ms. Group abutting gestures to avoid a wet spike at the boundary.
+export function gestureMix(phones) {
+  const spans = [];
+  for (const p of phones) {
+    if (!(p.symbol in proxies || p.syllabic || (p.nasal && p.symbol in vowel)))
+      continue;
+    const last = spans.at(-1);
+    const begin = p.start * rate,
+      end = p.end * rate;
+    const depth = p.symbol === "ɾ" || p.symbol === "ʔ" ? 1 : 0.8;
+    if (last && begin <= last.end + 1e-6 && depth === last.depth)
+      last.end = end;
+    else spans.push({ begin, end, depth });
+  }
+  if (!spans.length) return;
+  const fade = 0.012 * rate;
+  let i = 0;
+  return (sample) => {
+    while (i < spans.length && sample >= spans[i].end + fade) i++;
+    let blend = 0;
+    for (let j = i; j < spans.length && sample > spans[j].begin - fade; j++) {
+      const { begin, end, depth } = spans[j];
+      const u = Math.max(0, begin - sample, sample - end) / fade;
+      blend = Math.max(blend, depth * (1 - u * u * (3 - 2 * u)));
+    }
+    return 1 - blend;
+  };
+}
+
 const width = alphabet.length + 2;
 const offsets = [-0.06, -0.025, 0, 0.025, 0.06];
 const extra = 10;
@@ -69,9 +113,9 @@ function context(x, p, left, right, t) {
   const entry = near(t - p.start),
     exit = near(p.end - t);
   // A distant neighbour contributes less during a long sustained vowel.
-  x[dimensions + alphabet.indexOf(left?.symbol) + 1] = 0.2 + entry;
-  x[dimensions + side + alphabet.indexOf(right?.symbol) + 1] = 0.2 + exit;
-  const consonant = !(p.symbol in vowel);
+  x[dimensions + channel(left?.symbol)] = 0.2 + entry;
+  x[dimensions + side + channel(right?.symbol)] = 0.2 + exit;
+  const consonant = !p.syllabic && !(p.symbol in vowel);
   x.set(
     [
       entry ** 2,
@@ -84,8 +128,8 @@ function context(x, p, left, right, t) {
       Math.min(1, g.coda.length / 3),
       +(!!left && left.group !== g),
       +(!!right && right.group !== g),
-      +(consonant && !!left && !(left.symbol in vowel)),
-      +(consonant && !!right && !(right.symbol in vowel)),
+      +(consonant && !!left && !left.syllabic && !(left.symbol in vowel)),
+      +(consonant && !!right && !right.syllabic && !(right.symbol in vowel)),
       +p.nasal,
       +!!p.aspirated,
       +!!p.damped,
@@ -129,11 +173,7 @@ export function* frames(
         cursor[j]++;
       const p = phones[cursor[j]];
       const active = p && time >= p.start;
-      const index = active
-        ? p.burst
-          ? width - 1
-          : alphabet.indexOf(p.symbol) + 1
-        : 0;
+      const index = active ? (p.burst ? width - 1 : channel(p.symbol)) : 0;
       x[j * width + index] = j === 2 ? 2 : 1;
       if (active && j === 2) current = p;
     }
@@ -220,9 +260,10 @@ export function predictor(model) {
 
 export function shapeSpeech(line, pcm, model, amount = 1, lead = 0.2) {
   const predict = predictor(model);
+  const score = plan(line, lead);
   const spectra = Array.from(
-    frames(line, Math.ceil(pcm.length / 240), lead, undefined, model.version),
+    frames(line, Math.ceil(pcm.length / 240), lead, score, model.version),
     predict,
   );
-  return reconstruct(pcm, spectra, amount);
+  return reconstruct(pcm, spectra, amount, gestureMix(score.phones));
 }

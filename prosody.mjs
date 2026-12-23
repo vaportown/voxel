@@ -1,4 +1,4 @@
-import { syllable } from "./plan.mjs";
+import { consonantDuration, syllabics, syllable } from "./plan.mjs";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const weak = new Set(
@@ -11,12 +11,19 @@ const weak = new Set(
 // in seconds. Prefixes distinguish the two sides of the vowel.
 export function timingFeatures(ipa, index, count) {
   const { onset, nucleus, coda } = syllable(ipa);
+  // The duration models predate these nuclei. Borrow a schwa's timing
+  // for syllabic consonants and the stressed rhotic vowel's for /ɜ/.
+  const key = syllabics.includes(nucleus)
+    ? "ə"
+    : nucleus === "ɜ"
+      ? "ɝ"
+      : nucleus;
   const x = {
     bias: 1,
     first: +(index === 0),
     last: +(index === count - 1),
-    long: +(nucleus.length === 2 || "iuɑɔɝ".includes(nucleus)),
-    ["v:" + nucleus]: 0.6,
+    long: +(key.length === 2 || "iuɑɔɝ".includes(key)),
+    ["v:" + key]: 0.6,
     left: onset.length,
     right: coda.length,
   };
@@ -30,7 +37,7 @@ export function timingFeatures(ipa, index, count) {
         ":" +
         ("sʃvfzθðʒ".includes(c)
           ? "air"
-          : "ptkbdɡ".includes(c)
+          : "ptkbdɡɾʔ".includes(c)
             ? "stop"
             : "sonorant");
       x[name] = (x[name] || 0) + 1;
@@ -86,7 +93,7 @@ export function rhythmFeatures(tokens, i) {
     contactRight: +!!(right && coda.length && syllable(right.ipa).onset.length),
     lastStress: +(stress === 1 && !right),
     beforeLast: +(i === tokens.length - 2),
-    voicedEnd: +!!(coda.length && "bɡdvzðʒmnŋlɹ".includes(coda[0])),
+    voicedEnd: +!!(coda.length && "bɡdvzðʒmnŋlɹɾ".includes(coda[0])),
   };
 }
 
@@ -98,6 +105,17 @@ function contextualTiming(tokens, i, weights) {
     clamp(vowel, 0.052, x.last ? 0.32 : 0.24),
     clamp(end, 0.021 * x.right, 0.122 * x.right),
   ];
+}
+
+// Match the short gestures in the sung planner. Other phones retain
+// their share of the predicted duration when a cluster contains one.
+function shortGestures(phones, seconds) {
+  let total = 0;
+  for (const phone of phones)
+    total += "ɾʔ".includes(phone)
+      ? consonantDuration(phone)
+      : seconds / phones.length;
+  return total;
 }
 
 export function phrase(
@@ -159,6 +177,11 @@ export function phrase(
     if (rhythm) {
       const target = contextualTiming(tokens, i, contextual);
       parts = original.map((x, j) => x + (target[j] - x) * rhythm);
+    }
+    if (/[ɾʔ]/u.test(ipa)) {
+      const { onset, coda } = syllable(ipa);
+      parts[0] = shortGestures(onset, parts[0]);
+      parts[2] = shortGestures(coda, parts[2]);
     }
     // An explicit length mark affects only the vowel. A sung score
     // supplies its own durations and never passes through this planner.

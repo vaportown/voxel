@@ -1,6 +1,6 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `song` and `context`, eight for `trajectory`, five for `conversation`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `song` and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Check English sound coverage
 
@@ -9,9 +9,46 @@ node training/phonetic-audit.mjs
 node training/phonetic-audit.mjs --render
 ```
 
-The first command counts vowel nuclei, initial consonants, and final consonants in the training text. Each pair shows the count in 240 conversational sentences and the count in [36 practice sequences](practice.json). The conversation set lacks standalone /a e o ɒ/, /ɪə ɛə ʊə/, and final /b/, among other gaps. The 216 practice syllables include each of the 24 nuclei and all 24 consonants in both positions. Some combinations are uncommon in English. The speech model used conversation alone. The singing model used both sets.
+The first command counts vowel nuclei, initial consonants, and final consonants in the training text. Each pair shows the count in 240 conversational sentences and the count in [36 practice sequences](practice.json). The conversation set lacks standalone /a e o ɒ/, /ɪə ɛə ʊə/, and final /b/, among other gaps. The 216 practice syllables include the original 24 nuclei and all 24 original consonants in both positions. Some combinations are uncommon in English. The speech model used conversation alone. The singing model used both sets.
 
-The second command renders 360 probes. Each of 72 inputs runs through two speech settings and three singing settings. Consonants occur before or after /ɑ/. The checks detect silence, nonfinite samples, duplicate signals within a group, and filters with no effect. A difference in a waveform cannot establish that people hear two different sounds. [The teacher transcription](phones.mjs) also approximates some vowels, including /a/ with /ɑ/ and /ɚ/ with /ə/.
+The second command renders 530 probes. Each of 106 inputs runs through two speech settings and three singing settings. The inputs are 25 vowel nuclei, their 25 nasalized forms, four syllabic consonants, and 26 consonants in each position. Consonants occur before or after /ɑ/. The checks detect silence, nonfinite samples, duplicate signals within a group, and filters with no effect. A difference in a waveform cannot establish that people hear two different sounds. [The teacher transcription](phones.mjs) also approximates some vowels, including /a/ with /ɑ/ and /ɚ/ with /ə/.
+
+### Keep untrained gestures audible
+
+The [planner](../plan.mjs) assigns 26 ms to an isolated tap and 58 ms to a glottal closure before speed changes or limits on note length. [The singer](../singer.mjs) briefly attenuates a tap and stops the source during glottal closure. A notch and partial nasal coupling change the resonances of nasalized vowels and syllabic nasals. The timing and filter frequencies are design estimates.
+
+The models have no dedicated training examples for these gestures or /ɜ/. [The feature extractor](../contour.mjs) uses the /d/, /t/, and /ə/ columns for /ɾ/, /ʔ/, and /ɜ/ in neighboring frames. It preserves each syllabic consonant’s own channel. The spectrum filter passes the source through taps and glottal closures. For /ɜ/, syllabic consonants, and nasalized vowels, it keeps at least 80% of the source. Transitions last up to 12 ms on either side. The learned vowel filter can also affect the source.
+
+## Compare minimal pairs
+
+Choose `pairs` in the manual workflow, or run these commands after installing the CPU dependencies [below](#reproduce-the-experiment).
+
+```sh
+work=$(mktemp -d)
+node training/pairs.mjs "$work"
+python training/pairs.py "$work"
+cat "$work/pairs-metrics.json"
+```
+
+[The run](https://github.com/vaportown/voxel/actions/runs/51212728578) rendered both sides of the [12 core pairs](../contrasts.mjs) for each setting. That gives 24 clips per setting and 22 distinct words because “cap” and “sin” each appear twice. The recognizer receives isolated audio. These comparisons bypass dictionary lookup and cover the core words only.
+
+| Voice | Filter | Correct choices / 24 | Both correct / 12 | Matched / 12 | Exact transcripts / 24 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Speech | Dry | 15 | 4 | 8 | 1 |
+| Speech | Speech | 14 | 2 | 11 | 3 |
+| Singing C4 | Dry | 15 | 3 | 11 | 2 |
+| Singing C4 | Speech | 13 | 1 | 9 | 2 |
+| Singing C4 | Singing | 15 | 3 | 12 | 2 |
+| Singing G4 | Dry | 16 | 4 | 9 | 0 |
+| Singing G4 | Speech | 15 | 4 | 8 | 0 |
+| Singing G4 | Singing | 15 | 3 | 10 | 3 |
+
+- **Correct choices** counts clips where Wav2Vec2 assigned a lower CTC loss to the intended spelling than to the alternative. We score the whole sequence without dividing by word length.
+- **Both correct** counts pairs where each clip won its own choice. The recognizer chose the same word twice in 70 of the 96 comparisons.
+- **Matched** compares the joint loss for the two correct labels with the loss after swapping them. A fixed preference for one spelling cancels because both assignments use both words. We computed this additional diagnostic from the saved margins after the run. Ties earn no credit.
+- **Exact transcripts** counts greedy decodes that matched the word without supplying either choice.
+
+For “light” and “right,” both choices were correct in seven settings. For “full” and “fool,” the recognizer never got both right. Joint matching succeeded in five of eight settings for that pair. Speech switches both the learned vowel filter and spectrum together. Singing uses the same 750 ms note and keeps the learned vowel filter off. These repeated measurements cannot predict a listener’s score, comprehension in sentences, or accent fidelity.
 
 ## Compare singing across pitch and note length
 

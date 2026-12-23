@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diphthongs, plan, syllable, vowel } from "../plan.mjs";
+import {
+  consonant,
+  diphthongs,
+  plan,
+  syllabics,
+  syllable,
+  vowel,
+} from "../plan.mjs";
 import { frames } from "../contour.mjs";
 import { Envelope } from "../envelope.mjs";
 import spoken from "../profile.mjs";
 import sung from "../singing-profile.mjs";
 
 test("the English inventory reaches the planned phones on either side of a vowel", () => {
-  const singles = [..."aeiouɑæɒɔəɚɛɝɪʊʌ"];
+  const singles = [..."aeiouɑæɒɔəɚɛɜɝɪʊʌ"];
   assert.deepEqual(Object.keys(vowel).sort(), singles.sort());
   assert.deepEqual(diphthongs, [
     "aɪ",
@@ -27,7 +34,9 @@ test("the English inventory reaches the planned phones on either side of a vowel
     );
     for (const p of phones) assert.equal(p.formants, vowel[p.symbol]);
   }
-  for (const symbol of "bdfhɡjklmnŋpɹstvwzðʃʒθ") {
+  const consonants = [..."bdfhɡjklmnŋpɹstvwzðʃʒθɾʔ"];
+  assert.deepEqual([...consonant].sort(), consonants.sort());
+  for (const symbol of consonants) {
     const text = symbol + "ɑ" + symbol;
     assert.deepEqual(syllable(text), {
       onset: [symbol],
@@ -55,6 +64,8 @@ test("IPA aliases preserve canonical timing, contacts, and targets", () => {
     ["həʊ̯m", "hoʊm"],
     ["ɡə͡ʊt", "ɡoʊt"],
     ["bɜːrd", "bɝd"],
+    ["bɜːd", "bɜd"],
+    ["bɜɹd", "bɝd"],
     ["nɜ˞s", "nɝs"],
     ["wɜ:ɹld", "wɝld"],
     ["ðə˞", "ðɚ"],
@@ -151,6 +162,55 @@ test("centering vowels keep the first sound through a tie and fit both envelope 
   }
 });
 
+test("nasalization applies to the whole nucleus and survives a pitch change", () => {
+  for (const v of Object.keys(vowel)) {
+    const nasal = v + "\u0303";
+    const expected = { ...syllable(v), nasal: true };
+    assert.deepEqual(syllable(nasal), expected);
+    assert.deepEqual(syllable(nasal.normalize("NFC") + "ː"), expected);
+    const { phones } = plan([[60, 0.3, nasal]]);
+    assert.ok(phones[0].nasal);
+  }
+  for (const [first, last] of diphthongs) {
+    const expected = { ...syllable(first + last), nasal: true };
+    assert.deepEqual(syllable(first + "̃" + last), expected);
+    assert.deepEqual(syllable(first + last + "̃"), expected);
+  }
+  const { phones } = plan([
+    [52, 0.2, "sã͡ɪ̯̃z"],
+    [55, 0.25, "-"],
+  ]);
+  assert.equal(phones[1].group.nucleus, "aɪ");
+  assert.ok(phones[1].group.nasal);
+  assert.deepEqual(phones.map((p) => p.nasal), [false, true, true, false]);
+  assert.ok(phones[1].end > 0.4);
+});
+
+test("syllabic consonants take the entire sustain between clusters", () => {
+  assert.deepEqual(syllabics, ["n̩", "m̩", "l̩", "ŋ̍"]);
+  assert.deepEqual(syllable("ŋ̩"), syllable("ŋ̍"));
+  for (const nucleus of syllabics) {
+    const text = "stˈ" + nucleus + "dz";
+    assert.deepEqual(syllable(text), {
+      onset: ["s", "t"],
+      nucleus,
+      coda: ["d", "z"],
+    });
+    const { phones, notes } = plan([
+      [60, 0.2, text],
+      [64, 0.3, "-"],
+    ]);
+    assert.equal(phones.filter((p) => p.syllabic).length, 1);
+    assert.ok(phones.every((p) => !(p.symbol in vowel)));
+    const p = phones.find((p) => p.syllabic);
+    assert.equal(p.symbol, nucleus[0]);
+    assert.equal(p.nasal, p.symbol !== "l");
+    assert.equal(p.start, notes[0].start);
+    assert.ok(p.end > notes[1].start);
+    assert.equal(p.group, notes[1].group);
+  }
+});
+
 test("reject unmodelled phones and malformed ties without dropping diacritics", () => {
   for (const bad of [
     "",
@@ -163,12 +223,23 @@ test("reject unmodelled phones and malformed ties without dropping diacritics", 
     "iɛ",
     "aɑ",
     "aɪə",
-    "ɜː",
+    "ɜːː",
     "həloʊ",
     "ba.t",
-    "ŋ̍",
-    "ʔi",
-    "fɔ̃",
+    "n̍",
+    "ŋ̩̍",
+    "nˈ̩",
+    "l̩̩",
+    "n̩l̩",
+    "n̩ɪ",
+    "ən̩",
+    "m̩̃",
+    "ɾ̩",
+    "ʔ",
+    "̃ɔ",
+    "f̃ɔ",
+    "fɔ̃̃",
+    "ɔs̃",
     "iʰ",
     "ɯ",
     "çɑ",

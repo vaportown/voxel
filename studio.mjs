@@ -1,7 +1,7 @@
 import { parseDictionary } from "./english.mjs";
 import { speech } from "./speech.mjs";
 import { parseScore } from "./score.mjs";
-import { diphthongs, plan, vowel } from "./plan.mjs";
+import { diphthongs, plan, syllabics, vowel } from "./plan.mjs";
 import { presets, rate } from "./singer.mjs";
 import { renderVoice } from "./voice.mjs";
 import { songs } from "./examples.mjs";
@@ -20,15 +20,20 @@ const texts = {
   "The sun is shining": "The sun is shining. Where are you going?",
   "Coming home": "Are you coming home?",
   "IPA stress": "/hə.ˈloʊ/ /ˌɪn.tə.ˈneɪ.ʃən/.",
+  Pronunciation: "Water is better. My dog is at the park. Hear her voice.",
+  "Taps and closures": "/ˈwɔ.ɾɚ/ /ˈwɔ.tɚ/ /ˈbʌ.ʔn̩/ /ˈbʌ.tən/.",
+  "Vowel contrasts": "/bɜːd/ /bɝd/ /bɛd/ /bɛ̃d/.",
   "Every voice": "Every voice can speak and sing.",
 };
 const spoken = {
   examples: texts,
+  accent: "default",
   preset: "lyric",
   voice: { ...presets.lyric, detail: 1, articulation: 1 },
 };
 const sung = {
   examples: songs,
+  accent: "default",
   preset: "lyric",
   voice: { ...presets.lyric, detail: 0, resonance: 0, articulation: 1 },
 };
@@ -120,6 +125,10 @@ function useContour() {
   return value === "sung" ? "sung" : value === "speech";
 }
 el("contour").onchange = el("sungContour").onchange = refresh;
+el("accent").onchange = (event) => {
+  mode.accent = event.target.value;
+  refresh();
+};
 el("intonation").onchange = (event) => {
   delivery.intonation = event.target.value;
   refresh();
@@ -143,7 +152,9 @@ function sounds(container, name, symbols) {
 }
 sounds("ipaVowels", "Vowels", Object.keys(vowel));
 sounds("ipaVowels", "Diphthongs", diphthongs);
-sounds("ipaConsonants", "Stops", "pbtdkɡ");
+sounds("ipaSyllabics", "Syllabic consonants", syllabics);
+sounds("ipaConsonants", "Stops", "pbtdkɡʔ");
+sounds("ipaConsonants", "Tap", "ɾ");
 sounds("ipaConsonants", "Fricatives", "fvθðszʃʒh");
 sounds("ipaConsonants", "Affricates", ["tʃ", "dʒ"]);
 sounds("ipaConsonants", "Nasals", "mnŋ");
@@ -153,18 +164,20 @@ function labelSounds() {
   const before = el("ipaPosition").value === "before";
   for (const button of el("ipa").querySelectorAll("button")) {
     const sound = button.dataset.ipa;
-    const syllable = el("ipaVowels").contains(button)
-      ? sound
-      : before
-        ? sound + "ɑ"
-        : "ɑ" + sound;
+    let syllable = sound;
+    if (el("ipaConsonants").contains(button)) {
+      syllable = before ? sound + "ɑ" : "ɑ" + sound;
+    } else if (el("ipaVowels").contains(button)) {
+      if (el("nasal").checked) syllable = sound[0] + "\u0303" + sound.slice(1);
+      button.textContent = syllable;
+    }
     button.dataset.syllable = syllable;
     button.title = "Play /" + syllable + "/";
     button.setAttribute("aria-label", button.title);
   }
 }
 labelSounds();
-el("ipaPosition").onchange = () => {
+el("nasal").onchange = el("ipaPosition").onchange = () => {
   if (preview) stop();
   labelSounds();
 };
@@ -346,7 +359,7 @@ function refresh() {
   el("guesses").textContent = "";
   try {
     if (mode === spoken) {
-      const result = speech(score.value, delivery);
+      const result = speech(score.value, { ...delivery, accent: mode.accent });
       line = result.line;
       if (result.guesses.length)
         el("guesses").textContent =
@@ -354,7 +367,7 @@ function refresh() {
           result.guesses.join(", ") +
           ".";
     } else {
-      line = parseScore(score.value);
+      line = parseScore(score.value, { accent: mode.accent });
     }
     chart = plan(line);
     chart.lyrics = line.filter((a) => a[0] !== null).map((a) => a[2]);
@@ -378,6 +391,7 @@ function selectMode(next) {
     mode.choice = song.value;
   }
   mode = next;
+  el("accent").value = mode.accent;
   const speaking = mode === spoken;
   el("speech").setAttribute("aria-pressed", String(speaking));
   el("singing").setAttribute("aria-pressed", String(!speaking));
