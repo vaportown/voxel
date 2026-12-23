@@ -348,7 +348,7 @@ The [follow-up](https://github.com/vaportown/voxel/actions/runs/51250992340) app
 | Equal blend | 128 / 45 | 2,535 | 1,342 | 1,190.6 cents | 717.1 cents |
 | Speech | 136 / 34 | 2,540 | 1,337 | 1,189.9 cents | 715.5 cents |
 | Singing with comb | 148 / 57 | 2,554 | 379 | 5.1 cents | 259.2 cents |
-| Speech with comb | 145 / 33 | 2,571 | 307 | 4.9 cents | 205.0 cents |
+| Speech with comb | 145 / 33 | 2,571 | 307 | 4.9 cents | 204.9 cents |
 
 Word edits list Wav2Vec2 first and Whisper second. Count large errors over all voiced windows for each condition. The last two columns compare only the 2,427 windows voiced in every condition. Long notes supplied 2,354 of the 2,572 windows. The speech filter with the comb reduced the median F4 half-harmonic ratio to −42.6 dB. Its 307 large errors all occurred in F4 takes. Pitch estimates can follow subharmonics and do not establish perceived pitch.
 
