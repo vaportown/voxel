@@ -6,23 +6,24 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit
+    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit
+    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit
 
 
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-FIXED = {"transferplace": "clock", "clockpairs": "clock", "clockcheck": "clock",
+FIXED = {"labialtext": "labial", "labialpairs": "labial", "labialcheck": "labial",
+         "transferplace": "clock", "clockpairs": "clock", "clockcheck": "clock",
          "placetext": "place", "placepairs": "place", "placecheck": "place",
          "shared": "shared", "barpairs": "bar", "barcheck": "bar", "jetpairs": "jet", "jetcheck": "jet"}
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
-PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs")
-FRESH = (*PAIRS, "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs", "labialpairs")
+FRESH = (*PAIRS, "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -40,12 +41,15 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
     if flow in FIXED:
         # Set the regression candidate before measuring the contextual contrasts.
         first = {"jet": JET_NAMES, "bar": BAR_NAMES, "shared": flow_audit.SHARED,
-                 "place": place_audit.NAMES, "clock": place_audit.REPEAT}[FIXED[flow]][0]
+                 "place": place_audit.NAMES, "clock": place_audit.REPEAT,
+                 "labial": labial_audit.NAMES}[FIXED[flow]][0]
         if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
                 sha256((work / "out/broad-net.json").read_bytes()).hexdigest() != phone_select.BROAD):
             raise ValueError("Unexpected speech models for fixed comparison")
         lock = dict(winner=first, comparison="sm2", run="fixed-" + FIXED[flow],
                     sha256={**pins, "broad-net": phone_select.BROAD})
+        if FIXED[flow] == "labial":
+            lock["labial"] = labial_audit.verify()
         if flow == "shared":
             if sha256((t.HERE / "cycle-net.json").read_bytes()).hexdigest() != flow_select.NET:
                 raise ValueError("Wrong periodicity model")
@@ -91,6 +95,10 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow == "labialtext":
+        return labial_audit.sentences()
+    if flow == "labialpairs":
+        return labial_audit.pairs()
     if flow in ("placetext", "transferplace"):
         return place_audit.sentences(repeat=flow == "transferplace")
     if flow in ("placepairs", "clockpairs"):
@@ -140,6 +148,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
     if flow in PAIRS:
         if flow in ("placepairs", "clockpairs"):
             report.update(audit=contrasts, anchorRows=anchors)
+        elif flow == "labialpairs":
+            report["audit"] = labial_audit.contrasts(rows)
         elif flow == "jetpairs":
             report["audit"] = jet_audit.summarize(rows, JET_NAMES)
         elif flow == "barpairs":
@@ -150,6 +160,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
+    elif flow == "labialtext":
+        report["audit"] = labial_audit.summarize(report)
     elif flow in ("placetext", "transferplace"):
         report["audit"] = place_audit.summarize(report, repeat=flow == "transferplace")
     elif flow == "shared":

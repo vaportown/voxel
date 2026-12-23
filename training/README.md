@@ -156,6 +156,39 @@ With matched phone boundaries, all five settings assigned 16 of 16 pairs correct
 
 On the 96-sentence benchmark, `pc3` reduced edits from 62 / 20 to 61 / 18. The 50 rare sentences improved from 131 / 114 to 125 / 104. The 24 probes rose from 21 / 4 to 21 / 5, and the 24 phrases from 24 / 5 to 24 / 6. Whisper changed “stop” to “start” and “tap” to “tab.” These two increases failed the [regression criteria](https://github.com/vaportown/voxel/pull/32). Keep `sm2` as the experimental reference. All 240 singing waveforms matched the reference samples.
 
+## Learn /p/ transitions from aligned teacher speech
+
+Run `gh workflow run envelope.yml -f model=phase-labial-fit -f runners=1` to fit the transition table. Run `gh workflow run envelope.yml -f model=phase-labial -f runners=6` to evaluate the [pinned table](labial-model.json) with both recognizers and check singing. The second command uses the committed weights. The fit exports a new table and report for comparison.
+
+[Generate two nonce words per prompt](labial-data.mjs), one with /p/ before a stressed vowel and one with /p/ after it. The [fit](https://github.com/vaportown/voxel/actions/runs/51388467399) uses 12 examples per side for each of 15 vowels. Four sentence frames vary the position of the words. The surrounding consonants are /n/, /l/, and /s/. Reserve /m/ for 120 validation transitions in the same frames.
+
+[Align the teacher spectrum](align-contacts.mjs) to Voxel's phone boundaries and locate the release inside each stop. Measure the difference between Kokoro bf_emma and `sm2` relative to their difference farther inside the vowel. [Fit eight points](labial-fit.mjs) spanning closure, release, and up to 45 ms of vowel. Give each example equal weight per point and shrink each vowel's estimate toward the pooled estimate with the weight of six examples. [Apply the correction](labial.mjs) to single /p/ onsets and codas adjacent to a vowel. This leaves phone durations and the excitation source intact.
+
+The [fit report](labial-report.json) measures mean absolute error in the predicted spectral change relative to the vowel interior. It compares 40 smoothed log-power bands before waveform synthesis. Score each edge separately to keep the reference inside the vowel fixed. This matters for one cached utterance with /pæp/. The renderer applies both edges together. In the [775 cached utterances](labial-cache.mjs), 110 initial and 58 final transitions qualified. Those utterances trained the base predictor and serve as a transfer check for the table.
+
+| Spectral error in dB | Held-out onset | Held-out coda | Cached onset | Cached coda |
+| --- | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 5.77 | 4.70 | 4.56 | 4.45 |
+| Pooled by position `pv0` | 5.40 | 4.67 | 4.30 | 4.40 |
+| Vowel and position `pv1` | 5.12 | 4.44 | 4.26 | 4.32 |
+| Vowel, position, and level `pv2` | 5.09 | 4.43 | 4.26 | 4.32 |
+
+The [speech comparison](https://github.com/vaportown/voxel/actions/runs/51389745001) fixes `pv1` as primary. It preserves frame power and uses the two spectra that `sm2` predicts for the original sentence. The [48 sentences](labial-lines.json) contain 16 initial /p/ targets, 16 final /p/ targets, and 16 controls without /p/. The [16 pairs](labial-pairs.json) contrast /p/ with /b/, /t/, and /k/ at each word's own timing. The 80 distinct target spellings are absent from Voxel's 775 cached training texts.
+
+| Voice | Wav2Vec2 / Whisper edits on 296 words | Misses on 48 target words | Mean UTMOS | Correct choices out of 32 |
+| --- | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 61 / 37 | 19 / 16 | 2.810 | 28 |
+| Pooled `pv0` | 59 / 35 | 19 / 15 | 2.805 | 28 |
+| Vowel and position `pv1` | 60 / 35 | 17 / 15 | 2.804 | 29 |
+| With level `pv2` | 61 / 35 | 17 / 15 | 2.796 | 28 |
+| Kokoro bf_emma | 21 / 14 | 7 / 6 | 4.294 | 32 |
+
+Conditioning on the vowel lowered held-out spectral error by about 5% relative to pooling in both positions. The sentence test gives little evidence of an intelligibility advantage over pooling. The paired 95% intervals for word error rate and predicted quality include zero against both `pv0` and `sm2`. Both recognizers recovered “paddle” with `pv1`. Whisper lost “pudding,” and Wav2Vec2 changed “nap” to “nat.”
+
+All voices assigned the two recordings to the correct words in all 16 pairs. In [individual forced choices](labial_audit.py), `pv1` gained “pod” over “cod.” Its /p/ score margin increased on 11 of 16 words relative to `sm2`. In open transcription, exact /p/ hits fell from 5 / 6 to 4 / 5. Six pairs contain a spelling in [earlier evaluation or drill vocabulary](place-history.mjs). Excluding the pairs for pearl, pile, heap, grip, snap, and gap leaves ten pairs and changes the choice comparison from 28 versus 29 to 17 versus 18.
+
+Keep `sm2` as the experimental reference. On the 96-sentence benchmark, `pv1` changed edits from 62 / 20 to 65 / 18. On 50 rare sentences the counts fell from 131 / 114 to 129 / 111. The 24 probes went from 21 / 4 to 19 / 5, and the 24 phrases from 24 / 5 to 24 / 6. Whisper heard “start” for “stop” and “tab” for “tap.” These increases fail the [criteria for adoption](https://github.com/vaportown/voxel/pull/33). The [singing check](flow-song.mjs) matched all 240 waveform hashes across 48 scores and five settings.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

@@ -22,6 +22,7 @@ import { smooth, correctBroad } from "./phone-broad.mjs";
 import { boundary, applyBoundary } from "./word-boundary.mjs";
 import { vowels, restoreVowels } from "./word-vowels.mjs";
 import { dispersion, selective } from "./dispersion.mjs";
+import { applyLabial, labial, transitions, validateLabial } from "./labial.mjs";
 import { distinguish, place } from "./place.mjs";
 import { jets } from "./jet.mjs";
 import { bars } from "./bar.mjs";
@@ -77,7 +78,7 @@ const diction = {
   wv0: { ...boundary.wb2, ...vowels.vv0 },
   wv1: { ...boundary.wb2, ...vowels.vv2 },
 };
-export const families = { place, jets, dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { labial, place, jets, dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
@@ -86,7 +87,7 @@ for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) set
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
 // The joint condition changes the two excitation paths on the same clock.
 settings.fx0 = settings.st0;
-for (const id of Object.keys(place)) settings[id] = settings.sm2;
+for (const id of Object.keys({ ...place, ...labial })) settings[id] = settings.sm2;
 for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...jets, ...families.dispersion })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
@@ -103,7 +104,7 @@ export function renderer(work) {
   const model = load("out/source"), d2 = load("out/sources").d2;
   const nets = { wide: predictWide(load("out/context-net")) };
   const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide, "broad-net": predictWide };
-  let phoneMap, vowelMap;
+  let phoneMap, vowelMap, labialModel;
   const original = phase(work);
   const candidate = lab(work, (name, source, inputs, baseline, line) => {
     const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode, unvoiced } = settings[name] ?? {};
@@ -126,12 +127,16 @@ export function renderer(work) {
     const carrier = name === "fx0" ? flow.ft2 : flow[name];
     const bar = bars[name], jet = jets[name], phaseShift = dispersion[name];
     const excitation = carrier && (state => excite(state, carrier));
-    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] ? smooth.sm2 : smooth[name];
+    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] || labial[name] ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
       shapeSource(source, secondary, inputs, model, { ...d2, amount });
       rows = correctBroad(rows, contrast(inputs, secondary, details.m4), inputs, broad);
+      if (labial[name]) {
+        labialModel ??= validateLabial(JSON.parse(readFileSync(new URL("labial-model.json", import.meta.url))));
+        rows = applyLabial(transitions(source.score), rows, labialModel, labial[name]);
+      }
       if (place[name]) {
         // Recompute both sm2 spectra on the foil. Keep the original
         // oscillator, accent track, and all synthesis state untouched.
