@@ -50,10 +50,10 @@ try {
   } = values;
   if (!positionals.length)
     throw Error('Usage: node speak.mjs "Hello, world!" --out hello.wav');
-  if (!["classic", "contacts"].includes(model))
-    throw Error("Choose classic or contacts for --model.");
-  if (model === "contacts" && (values["no-contour"] || clarity !== "off"))
-    throw Error("For Contacts, omit --no-contour and --clarity.");
+  if (!["classic", "contacts", "source"].includes(model))
+    throw Error("Choose classic, contacts, or source for --model.");
+  if (model !== "classic" && (values["no-contour"] || clarity !== "off"))
+    throw Error("For Contacts or Source, omit --no-contour and --clarity.");
   if (!["off", "formants", "attacks", "combined"].includes(clarity))
     throw Error("Clarity must be off, formants, attacks, or combined.");
   if (values["no-contour"] && clarity !== "off")
@@ -112,8 +112,8 @@ try {
     const pcm = renderVoice(
       line,
       settings,
-      model === "contacts"
-        ? "contacts"
+      model !== "classic"
+        ? model
         : clarity === "off"
           ? !values["no-contour"]
           : clarity,

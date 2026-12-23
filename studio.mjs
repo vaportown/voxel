@@ -12,11 +12,13 @@ const el = (id) => document.getElementById(id);
 const canvas = document.querySelector("canvas"),
   score = el("score"),
   song = el("song"),
+  voicePreview = el("voicePreview"),
   preset = el("preset");
 const texts = {
   "Hello, world": "Hello, world! This is Voxel. Can you hear me?",
   "Good morning": "Good morning. How did you sleep?",
   "Consonant transitions": "The puppy took my toast. Please pass the soup.",
+  "Sustained vowels": "/ɑː/ /iː/ /uː/.",
   "Water glasses": "Please bring two glasses of water.",
   "Held-out speech": "Did you lock the garage? The kettle is whistling again.",
   "The sun is shining": "The sun is shining. Where are you going?",
@@ -61,6 +63,13 @@ let mode,
 for (const name in presets)
   preset.add(new Option(name[0].toUpperCase() + name.slice(1), name));
 
+const voiceHints = {
+  breath: "Adds audible airflow.",
+  effort: "Makes the tone firmer.",
+  scale: "Shifts vowel resonances.",
+  roughness: "Adds a raspy texture.",
+};
+
 function slider(container, [key, name, min, max, step, unit], update) {
   const label = document.createElement("label"),
     input = document.createElement("input"),
@@ -68,8 +77,17 @@ function slider(container, [key, name, min, max, step, unit], update) {
   Object.assign(input, { type: "range", id: key, min, max, step });
   input.setAttribute("aria-label", name);
   label.htmlFor = key;
-  if (["glide", "detail", "resonance"].includes(key)) label.className = "wide";
+  if (["articulation", "glide", "detail", "resonance"].includes(key))
+    label.className = "wide";
   label.append(name, out, input);
+  if (voiceHints[key]) {
+    const hint = document.createElement("span");
+    hint.className = "hint";
+    hint.id = key + "Hint";
+    hint.textContent = voiceHints[key];
+    input.setAttribute("aria-describedby", hint.id);
+    label.append(hint);
+  }
   el(container).append(label);
   function display(x) {
     input.value = x;
@@ -103,6 +121,7 @@ const controls = [
   ["breath", "Breath", 0, 1, 0.01, ""],
   ["effort", "Effort", 0, 1, 0.01, ""],
   ["scale", "Formants", 0.8, 1.16, 0.005, "×"],
+  ["roughness", "Roughness", 0, 1, 0.01, ""],
   ["articulation", "Articulation", 0, 1, 0.01, ""],
   ["glide", "Glide", 0.005, 0.2, 0.001, " ms"],
   ["vibrato", "Vibrato", 0, 80, 1, " ct"],
@@ -111,13 +130,31 @@ const controls = [
   ["resonance", "Sung vowels", 0, 1, 0.01, ""],
 ].map((spec) =>
   slider("voice", spec, (value) => {
-    mode.voice[spec[0]] = value;
+    changeVoice({ [spec[0]]: value });
     if (spec[0] === "articulation") syncComparison();
-    if (softEnding() && !preview && ["breath", "effort"].includes(spec[0]))
-      stop();
-    else player?.port.postMessage({ [spec[0]]: value });
   }),
 );
+function changeVoice(changes) {
+  Object.assign(mode.voice, changes);
+  if (softEnding() && !preview && ("breath" in changes || "effort" in changes))
+    stop();
+  else player?.port.postMessage(changes);
+}
+el("voiceReset").onclick = () => {
+  const defaults = {};
+  for (const key of Object.keys(voiceHints)) defaults[key] = presets.lyric[key];
+  changeVoice(defaults);
+  syncVoice();
+};
+voicePreview.onclick = () => {
+  if (preview === voicePreview) return stop();
+  const notes =
+    mode === spoken
+      ? retime(speech("/ɑː/", { ...delivery, intonation: "level" }).line, 4.2)
+      : [[60, 4, "ɑ"]];
+  play(notes, plan(notes).seconds, voicePreview);
+};
+
 function syncComparison() {
   const matches = (level) =>
     delivery.rhythm === level && spoken.voice.articulation === level;
@@ -220,11 +257,11 @@ function labelSounds() {
 }
 labelSounds();
 el("nasal").onchange = el("ipaPosition").onchange = () => {
-  if (preview) stop();
+  if (preview && preview !== voicePreview) stop();
   labelSounds();
 };
 el("ipa").ontoggle = () => {
-  if (!el("ipa").open && preview) stop();
+  if (!el("ipa").open && preview && preview !== voicePreview) stop();
 };
 function audition(button) {
   const ipa = button.dataset.syllable;
@@ -267,10 +304,8 @@ el("study").onclick = () => {
 };
 preset.onchange = () => {
   mode.preset = preset.value;
-  Object.assign(mode.voice, presets[mode.preset]);
+  changeVoice(presets[mode.preset]);
   syncVoice();
-  if (softEnding() && !preview) stop();
-  else player?.port.postMessage(mode.voice);
 };
 
 function draw() {
@@ -383,9 +418,11 @@ function stop() {
   playback++;
   if (preview) {
     preview.removeAttribute("data-playing");
+    if (preview === voicePreview) voicePreview.textContent = "▶ Play /ɑ/";
     preview = null;
   }
   el("ipaStatus").textContent = "";
+  el("voiceStatus").textContent = "";
   if (player) {
     player.port.postMessage(null);
     player.disconnect();
@@ -509,7 +546,9 @@ el("play").onclick = () => {
 async function play(notes, seconds, button) {
   stop();
   const take = playback;
-  const status = el(button ? "ipaStatus" : "info");
+  const status = el(
+    button === voicePreview ? "voiceStatus" : button ? "ipaStatus" : "info",
+  );
   preview = button;
   if (!button) el("play").disabled = true;
   try {
@@ -534,7 +573,8 @@ async function play(notes, seconds, button) {
     player = node;
     if (button) {
       button.dataset.playing = "";
-      status.textContent = "Playing /" + button.dataset.syllable + "/";
+      if (button === voicePreview) button.textContent = "■ Stop /ɑ/";
+      else status.textContent = "Playing /" + button.dataset.syllable + "/";
     } else {
       el("play").textContent = "■ Stop";
       el("play").disabled = false;

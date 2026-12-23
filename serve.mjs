@@ -30,6 +30,7 @@ const files = new Map(
     "song-profile.mjs",
     "trajectory.mjs",
     "voice.mjs",
+    "quality.mjs",
     "clarity.mjs",
     "player.mjs",
     "wav.mjs",
