@@ -67,12 +67,21 @@ def confirmation(first, second, dictionary_path):
     for report, lane in zip((first, second), PANELS, strict=True):
         if report.get("selectionRun") != "fixed-nuclei" or report.get("winner") != "nj1":
             raise ValueError("Unexpected source model")
+        if len(report["rows"]) != 48:
+            raise ValueError("Expected 48 sentences in each panel")
         rows.extend(report["rows"])
         prompts.extend(sentences(lane))
     if len(rows) != 96 or len({r["text"] for r in rows}) != 96:
         raise ValueError("Expected 96 distinct sentences")
     result = field_audit.measure(dict(winner="nj1", rows=rows), NAMES, prompts)
     combined = result["combined"]
+    # Score the same sentence draws with each diagnostic as the first
+    # voice. Keep these comparisons separate from the primary nj1 vs pr1.
+    combined["diagnostics"] = {}
+    for candidate, baseline in (("nj0", "fd1"), ("njv", "pr1"), ("njw", "pr1")):
+        order = (candidate, *(n for n in NAMES if n != candidate))
+        trial = field_audit.measure(dict(winner=candidate, rows=rows), order, prompts)
+        combined["diagnostics"][candidate] = dict(baseline=baseline, paired=trial["combined"]["paired"][baseline])
     combined["lexical"] = join_audit.measure(rows, NAMES, dictionary_path)
     keys = ("ms", "vocoderMs", "correctionMs")
     combined["timing"] = {}

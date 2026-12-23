@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from . import nuclei, vocoder
+from . import nuclei, phase_audit, vocoder
 
 
 class Nuclei(unittest.TestCase):
@@ -19,6 +19,34 @@ class Nuclei(unittest.TestCase):
             nuclei.confirmation(report, report, None)
         with self.assertRaisesRegex(ValueError, "source"):
             nuclei.confirmation(report, dict(report, winner="njv"), None)
+
+    @patch.object(phase_audit, "DRAWS", 80)
+    @patch.object(nuclei.join_audit, "measure", return_value={})
+    def test_estimates_separate_dry_and_reconstructed_changes(self, _):
+        reports = []
+        for lane in nuclei.PANELS:
+            rows = nuclei.sentences(lane)
+            for row in rows:
+                row["heard"], row["audio"], row["quality"] = {}, {}, {}
+                for n in row.pop("names"):
+                    ref = row["text"][:-1].lower()
+                    row["heard"][n] = dict(whisper="" if n == "pr1" else ref, ctc=ref)
+                    value = dict(nj0=2., fd1=2.5, njv=3.5, nj1=3.25).get(n, 3.)
+                    row["quality"][n] = dict(utmos=value, equalEdges=value)
+                    if n in nuclei.SOURCES:
+                        row["audio"][n] = dict(seconds=2., ms=120., vocoderMs=50., correctionMs=1.)
+            reports.append(dict(run="1", commit="x", parents=["a"], winner="nj1",
+                                selectionRun="fixed-nuclei", rows=rows))
+        result = nuclei.confirmation(*reports, None)["combined"]
+        self.assertEqual(result["paired"]["pr1"]["utmos"]["delta"], .25)
+        self.assertEqual(result["paired"]["pr1"]["whisper"]["delta"], -1.)
+        self.assertEqual(result["diagnostics"]["nj0"]["paired"]["utmos"]["ci95"], [-.5, -.5])
+        self.assertEqual(result["diagnostics"]["njv"]["paired"]["equalEdges"]["delta"], .5)
+        self.assertEqual(result["diagnostics"]["njw"]["paired"]["whisper"]["delta"], -1.)
+        self.assertEqual(result["timing"]["pr1"]["ms"], 60.)
+        reports[0]["rows"].pop()
+        with self.assertRaisesRegex(ValueError, "48 sentences"):
+            nuclei.confirmation(*reports, None)
 
     @unittest.skipUnless(find_spec("numpy"), "CPU evaluation")
     def test_one_frozen_decoder_and_protection_per_source(self):
