@@ -69,6 +69,63 @@ const limits = {
   glide: [0.005, 0.2],
 };
 
+function curve(name, points, count) {
+  if (!Array.isArray(points) || !points.length || points.length > 10000)
+    throw Error("Use 1 to 10,000 points for the " + name + " curve");
+  const knots = [];
+  for (const pair of points) {
+    if (!Array.isArray(pair) || pair.length !== 2)
+      throw Error("Use [syllable position, value] for each " + name + " point");
+    const [position, value] = pair;
+    if (
+      !Number.isFinite(position) ||
+      position < 0 ||
+      position > count ||
+      (knots.length && position <= knots.at(-1)[0])
+    )
+      throw Error("Curve positions must increase from 0 through " + count);
+    if (!Number.isFinite(value) || value < 0 || value > 1)
+      throw Error("Use " + name + " curve values from 0 to 1");
+    knots.push([position, value]);
+  }
+  let i = 0;
+  return (x) => {
+    while (i + 1 < knots.length && x >= knots[i + 1][0]) i++;
+    const a = knots[i],
+      b = knots[i + 1];
+    if (!b || x <= a[0]) return a[1];
+    return mix(a[1], b[1], (x - a[0]) / (b[0] - a[0]));
+  };
+}
+
+function voiceCurves(notes, curves) {
+  if (
+    !curves ||
+    typeof curves !== "object" ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(curves))
+  )
+    throw Error("Expected a voice curves object");
+  const keys = Reflect.ownKeys(curves);
+  if (!keys.length || keys.some((key) => key !== "breath" && key !== "effort"))
+    throw Error("Specify curves for breath, effort, or both");
+  // A tie extends its group. Use the actual consonant onset and final
+  // release so a pickup advances the curve and a gap holds its value.
+  const groups = notes.filter((note) => !note.hold).map((note) => note.group);
+  const tracks = {};
+  for (const key of keys) tracks[key] = curve(key, curves[key], groups.length);
+  let i = 0;
+  return {
+    ...tracks,
+    apply(t, v) {
+      while (i + 1 < groups.length && t >= groups[i].finish) i++;
+      const { begin, finish } = groups[i];
+      const x = i + Math.max(0, Math.min(1, (t - begin) / (finish - begin)));
+      if (this.breath) v.breath = this.breath(x);
+      if (this.effort) v.effort = this.effort(x);
+    },
+  };
+}
+
 function boundary(left, right) {
   return Math.min(
     0.047,
@@ -148,7 +205,10 @@ export class Singer {
   inc = 0;
   df = 0;
 
-  constructor(line, { lead = 0.2, seed = 1, envelope = null, ...voice } = {}) {
+  constructor(
+    line,
+    { lead = 0.2, seed = 1, envelope = null, curves, ...voice } = {},
+  ) {
     this.score = plan(line, lead);
     this.bursts = shortBursts(this.score.phones);
     this.spoken = Boolean(this.score.notes[0].speech);
@@ -167,6 +227,10 @@ export class Singer {
     };
     this.set(voice);
     this.current = { ...this.voice };
+    if (curves !== undefined) {
+      this.curves = voiceCurves(this.score.notes, curves);
+      this.curves.apply(0, this.current);
+    }
   }
 
   set(changes) {
@@ -184,6 +248,13 @@ export class Singer {
     if (changes.resonance && !this.sung && !this.spoken)
       this.sung = new Envelope(sungProfile, this.score.notes);
     Object.assign(this.voice, changes);
+    // Live edits take over only the controls they name. The usual smoothing
+    // resumes from the last curve value for the rest of this performance.
+    if (this.curves) {
+      if (Object.hasOwn(changes, "breath")) this.curves.breath = null;
+      if (Object.hasOwn(changes, "effort")) this.curves.effort = null;
+      if (!this.curves.breath && !this.curves.effort) this.curves = null;
+    }
   }
 
   random() {
@@ -195,6 +266,7 @@ export class Singer {
     const { notes, phones } = this.score,
       v = this.current;
     for (const key in v) v[key] += 0.09 * (this.voice[key] - v[key]);
+    this.curves?.apply(t, v);
     while (this.pi + 1 < phones.length && t >= phones[this.pi].end) this.pi++;
     const p = phones[this.pi],
       g = p.group;

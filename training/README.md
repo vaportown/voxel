@@ -1,6 +1,51 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+
+## Train consonant transitions
+
+```sh
+gh workflow run envelope.yml -f model=contacts
+```
+
+Two CPU jobs generate acoustic features in parallel. A third job restores the original order, fits the model, and runs the comparison. Each job has a ten-minute limit. The temporary feature files contain band levels and phonetic inputs. The teacher recordings stay on the generating runner.
+
+[Generate 72 more sentences and 98 IPA sequences](coverage.mjs) alongside the 240 Classic sentences. The sequences place eight voicing pairs before, between, and after vowels and cover 30 initial clusters and 30 final clusters. [Align the consonants](align-contacts.mjs) inside each cluster to Kokoro token boundaries. Estimate stop releases from local increases in high frequency energy. A single affricate token covers both parts of /tʃ/ or /dʒ/. Interpolate the 40 band levels onto the Voxel timeline.
+
+[Start from the Classic weights](contacts.py) and add [64 inputs](../contacts.mjs) for neighboring phone features, vowel targets, clusters, and release shape. Give more weight to consonants and the first or last 30 ms of vowels next to consonants. Train for 40 passes on band levels and changes between adjacent frames. Keep the two sides of a pause separate. Quantize weights to eight bits before scoring. Recognizers only transcribe the final audio.
+
+[Measure the model](benchmark96.py) on the same 32 test sentences from each of [challenge](challenge.json), [confirm](confirm.json), and [generalization](generalization.json). These sentences have appeared in previous evaluations. No benchmark sentence enters training. Classic and Contacts use the same pronunciation, pitch, timing, and physical source. Kokoro bf_emma reads the text through its British English pipeline at speed 1.
+
+[The acoustic run](https://github.com/vaportown/voxel/actions/runs/51225475309) fit 56,952 parameters on 60,586 active frames from 2,659 syllables. For example, the number of final /b/ sounds in the training text rose from 0 to 18 and final /p/ from 16 to 54. [Audit the counts](#check-english-sound-coverage) to see which sounds remain absent.
+
+The acoustic check uses [16 sentences](unseen.json) and [16 further sentences](novel.json) held out of training and separate from the 96-sentence benchmark. It compares band predictions with aligned teacher targets before playback. Both models use the same target alignment and a −105 dB target floor. These errors measure the acoustic prediction only. The fit changes coverage, alignment, features, network size, and training loss together, so it cannot establish which change caused the difference.
+
+| Frames | Count | Classic mean absolute error | Contacts mean absolute error |
+| --- | ---: | ---: | ---: |
+| All | 5,402 | 4.96 dB | 4.37 dB |
+| Consonants and neighboring vowel edges | 4,023 | 5.34 dB | 4.57 dB |
+| Stop closures | 532 | 7.73 dB | 5.94 dB |
+| Stop releases | 276 | 7.95 dB | 6.34 dB |
+| Other consonants | 1,897 | 4.94 dB | 4.12 dB |
+| Vowel edges | 1,318 | 4.42 dB | 4.29 dB |
+| Remaining vowels | 1,379 | 3.83 dB | 3.77 dB |
+
+Each table cell below counts word edits in the order **Classic / Contacts / Kokoro bf_emma**. Lower counts mean closer transcriptions.
+
+| Speech test | Words | Wav2Vec2 | Whisper tiny.en |
+| --- | ---: | ---: | ---: |
+| Challenge | 235 | 30 / 26 / 11 | 11 / 10 / 4 |
+| Confirm | 214 | 33 / 35 / 16 | 12 / 6 / 7 |
+| Generalization | 209 | 32 / 32 / 10 | 19 / 12 / 2 |
+| All 96 sentences | 658 | 95 / 93 / 37 | 42 / 28 / 13 |
+
+Whisper transcribed 76 Contacts sentences exactly, versus 70 for Classic and 84 for Kokoro. On individual sentences, Contacts had fewer edits than Classic on 15, tied on 77, and had more on 4. Whisper recovered “puppy” in “Did the puppy make that noise?” but lost “museum” in “This train goes right by the museum.” Wav2Vec2 had 14 improvements, 69 ties, and 13 regressions.
+
+Resampling the 96 paired sentences 2,000 times gave a 95% bootstrap interval for the change in word error rate (Contacts minus Classic) of −4.07 to −0.31 percentage points with Whisper and −2.30 to +1.77 with Wav2Vec2. These intervals describe variation within the reused test sentences. They leave performance on new text, listener preference, sung lyrics, and explicitly retimed speech open.
+
+Download the `vowel-filter` artifact within one day for `benchmark96.json`, `contacts-metrics.json`, `contacts.json`, and `contacts.html`. To install a reviewed model, extract the files into `../fit` and run `node training/install-contour.mjs ../fit contacts`. This leaves Classic as the default.
+
+Run `python3 training/pack_comparison.py contacts.html` from the repository root to [listen blind](#listen-blind) with the bundled weights. The Contacts page pairs Classic and Contacts on every twelfth prompt starting with the second across all 96 sentences. This selection avoids the prompts used on the earlier listening pages.
 
 ## Compare speech with Kokoro
 
@@ -14,7 +59,7 @@ Download the completed run's `vowel-filter` artifact within one day. Open `compa
 
 ### Listen blind
 
-Listen to A, enter any words you heard, and play B. You can replay A before B locks the transcript. Vote for the voice you prefer or choose a tie. The page hides the sentence and identities until all eight pairs are complete. It chooses every fourth test sentence starting with the first, shuffles the pairs, and gives each system four turns as A. The two takes in a pair have equal whole-clip RMS with a peak ceiling of 0.97. Differences in silence and perceived loudness can remain.
+Listen to A, enter any words you heard, and play B. You can replay A before B locks the transcript. Vote for the voice you prefer or choose a tie. The page hides the sentence and identities until all eight pairs are complete. The Kokoro comparisons use every fourth test sentence starting with the first. Each page shuffles the pairs and gives each system four turns as A. The two takes in a pair have equal whole-clip RMS with a peak ceiling of 0.97. Differences in silence and perceived loudness can remain.
 
 Review the takes or save a JSON file with the experiment name, assignments, preferences, replay counts, and edit counts. The answers and audio stay out of the export. The page sends nothing over the network. Closing or restarting it clears your session.
 
@@ -99,7 +144,7 @@ node training/phonetic-audit.mjs
 node training/phonetic-audit.mjs --render
 ```
 
-The first command counts vowel nuclei, initial consonants, and final consonants in the training text. Each pair shows the count in 240 conversational sentences and the count in [36 practice sequences](practice.json). The conversation set lacks standalone /a e o ɒ/, /ɪə ɛə ʊə/, and final /b/, among other gaps. The 216 practice syllables include the original 24 nuclei and all 24 original consonants in both positions. Some combinations are uncommon in English. The speech model used conversation alone. The singing model used both sets.
+The first command counts vowel nuclei, initial consonants, and final consonants in the training text. Read the three counts as Classic (240 sentences), Contacts (410 utterances), and [practice](practice.json) (36 sequences). The conversation set lacks standalone /a e o ɒ/, /ɪə ɛə ʊə/, and final /b/, among other gaps. The 216 practice syllables include the original 24 nuclei and all 24 original consonants in both positions. Some combinations are uncommon in English. Classic used conversation alone. The singing model used conversation and practice.
 
 The second command renders 530 probes. Each of 106 inputs runs through two speech settings and three singing settings. The inputs are 25 vowel nuclei, their 25 nasalized forms, four syllabic consonants, and 26 consonants in each position. Consonants occur before or after /ɑ/. The checks detect silence, nonfinite samples, duplicate signals within a group, and filters with no effect. A difference in a waveform cannot establish that people hear two different sounds. [The teacher transcription](phones.mjs) also approximates some vowels, including /a/ with /ɑ/ and /ɚ/ with /ə/.
 

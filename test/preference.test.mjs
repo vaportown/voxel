@@ -58,6 +58,34 @@ test("preference follows assignment while transcription belongs only to A", () =
   assert.deepEqual(report.pairs[0].plays, plays);
 });
 
+test("the contacts round labels both Voxel models throughout the export", () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({
+    text: "Sentence " + i,
+    baseline: wav,
+    contacts: wav,
+  }));
+  const json = JSON.stringify(rows);
+  assert.deepEqual(readTrials(json, "contacts"), rows);
+  assert.throws(() => readTrials(json, "delivery"));
+  assert.throws(() => readTrials(JSON.stringify(prompts), "contacts"));
+  const round = balance(8, 121, "contacts");
+  const votes = round.map(({ A }) => ({
+    choice: A === "contacts" ? "A" : "B", plays, transcript: "Sentence",
+  }));
+  const report = score(rows, round, votes, "contacts");
+  assert.equal(report.experiment, "contacts");
+  assert.deepEqual(report.totals, { baseline: 0, contacts: 8, tie: 0 });
+  for (const model of ["baseline", "contacts"])
+    assert.deepEqual(report.transcripts[model], { sentences: 4, words: 8, edits: 4 });
+  for (const { A, B, preferred } of report.pairs) {
+    assert.deepEqual([A, B].sort(), ["baseline", "contacts"]);
+    assert.equal(preferred, "contacts");
+  }
+  assert.doesNotMatch(JSON.stringify(report), /kokoro|voxel|audio|sentence /i);
+  assert.throws(() => score(rows, round, votes, "student"));
+  assert.throws(() => score(rows, round, votes, "private"));
+});
+
 test("ties and omitted answers stay separate and the download excludes free text", () => {
   const report = score(prompts, order, [
     { choice: "tie", plays, transcript: "   " },

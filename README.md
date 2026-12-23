@@ -23,9 +23,23 @@ node speak.mjs 'Please bring two glasses of water.' --out spectrum.wav
 node speak.mjs 'Please bring two glasses of water.' --no-contour --out baseline.wav
 ```
 
-**Learned spectrum** is on by default for speech. Every 10 ms, a 32,824-parameter model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing uses it on request. The predicted levels can reduce the effect of changes to breath, formants, or effort. Turn the filter off to hear those controls in isolation.
+**Learned spectrum** is on by default for speech. Every 10 ms, the default 32,824-parameter Classic model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing uses it on request. The predicted levels can reduce the effect of changes to breath, formants, or effort. Turn the filter off to hear those controls in isolation.
 
 The model learned from 240 synthetic Kokoro sentences. It uses neighboring sounds and the release of each stop consonant. On [16 fresh sentences](training/novel.json) totaling 85 words, Wav2Vec2 word edits fell from 30 to 13 and Whisper tiny.en edits fell from 10 to 2 compared with the 64-sentence model. The [comparison](training/README.md#compare-consonant-context-and-sung-lyrics) used dictionary pronunciations throughout.
+
+### Compare consonant transitions
+
+In Speech, select **Consonant transitions**. Leave **Learned spectrum** on and switch **Speech model** between **Classic** and **Contacts**. Listen for the /p/ in “puppy” and the final /st/ in “toast.”
+
+```sh
+node speak.mjs 'The puppy took my toast. Please pass the soup.' --model contacts --out contacts-example.wav
+```
+
+Contacts learns from 410 synthetic utterances, including consonant clusters and pairs such as /p/ and /b/ before and after different vowels. It changes the spectrum and keeps the same pitch, timing, and sound source as Classic. [Compare both models on 96 sentences](training/README.md#train-consonant-transitions) or build an offline blind listening test with Node 22 and Python 3.11.
+
+```sh
+python3 training/pack_comparison.py contacts.html
+```
 
 ### Set pronunciation and delivery
 
@@ -37,6 +51,36 @@ node speak.mjs "Are you coming home." --pitch 160 --speed 1.1 --expression 1.2 -
 Speech accepts up to 10,000 characters and ten minutes of planned audio. It uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Write a pronunciation between slashes, such as `/hə.ˈloʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
 
 Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Choose **Intonation** or pass `--intonation auto`, `rise`, `fall`, `level`, or `fall-rise`. Automatic uses punctuation. Level holds pitch throughout. The other settings change the ending of each sentence. You can pass the same value as `intonation` to `speech()`. Intonation changes pitch. Choose pronunciation separately.
+
+### Fit a line to a time slot
+
+Select **Coming home**, set **Duration in seconds** to 2.4, and choose **Hold and soften** under **Last syllable**. Play it, then choose **Original** at the same duration. Clear the duration to use the planner’s timing.
+
+```sh
+node speak.mjs 'Are you coming home?' --plan
+node speak.mjs 'Are you coming home?' --seconds 2.4 --weights '{"4":2}' \
+  --set '{"curves":{"breath":[[4,0.24],[5,0.772]],"effort":[[4,0.56],[5,0.14]]}}' \
+  --out directed.wav
+```
+
+Use `--plan` to get JSON with the sample rate, frame count, guesses, and syllables in playback order. Each syllable has a zero-based index, IPA, start frame, and exclusive end frame. No WAV is written. Here “home” is syllable 4. The second command gives that vowel twice its usual weight while fitting the whole take to 57,600 samples.
+
+`--seconds` includes the lead and pauses. [Retiming](retime.mjs) changes the vowel lengths before synthesis. It keeps consonant lengths, pauses, and pitch targets. Each vowel gets at least 40 ms or its original length if shorter. The planner rejects targets outside the feasible range. With `--weights` alone, the total duration stays fixed. Unlisted syllables have weight 1. Use 0 to lock a syllable.
+
+Breath and effort curves work in speech and singing. Each point is `[syllable position, value]` with a value from 0 to 1. Position 4.5 is halfway through syllable 4, even after timing edits. Rests hold the value and tied notes count as one syllable. The voice interpolates linearly between points and holds the endpoint values outside them. A live `set` takes over the named control. In the studio, changing Breath, Effort, or the voice preset while softening the ending stops playback so you can restart with the new curve.
+
+```js
+import { speech } from './speech.mjs'
+import { retime } from './retime.mjs'
+import { renderVoice } from './voice.mjs'
+
+const { line } = speech('Are you coming home?')
+const fitted = retime(line, 2.4, { weights: { 4: 2 } })
+const curves = { breath: [[4, 0.24], [5, 0.772]], effort: [[4, 0.56], [5, 0.14]] }
+const audio = renderVoice(fitted, { curves })
+```
+
+To measure local rendering, run `node training/speed.mjs`. It prints median warm time from text to the first 128-frame block with a nonzero sample and full rendering speed for Classic and Contacts. Both runs use the same text, omit the 0.2 s lead, and exclude imports, speaker buffering, and device playback. The first nonzero sample can precede the first audible word.
 
 ### Try learned phrasing
 
@@ -56,11 +100,11 @@ Learned pitch can give a question a falling ending. Select **Rise** when you nee
 node speak.mjs "Are you coming home?" --delivery full --clarity combined --out contrast.wav
 ```
 
-Turn on **Learned spectrum** in Speech and choose **Spectral contrast**. **Resonances** sharpens peaks in the predicted spectrum. **Attacks** emphasizes changes over time. **Both** combines them. The CLI accepts `--clarity formants`, `attacks`, `combined`, or `off` (default). The controls limit changes to 5 dB per band and add no audio lookahead.
+Turn on **Learned spectrum** in Speech. Under **Speech model**, choose an option in **Classic with spectral contrast**. **Resonances** sharpens peaks in the predicted spectrum. **Attacks** emphasizes changes over time. **Both** combines them. The CLI accepts `--clarity formants`, `attacks`, `combined`, or `off` (default). The controls limit changes to 5 dB per band and add no audio lookahead.
 
 ### Compare with Kokoro
 
-Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#compare-speech-with-kokoro) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic and 13 for Kokoro bf_emma. Wav2Vec2 counted 95 and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
+Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#train-consonant-transitions) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic, 28 for Contacts, and 13 for Kokoro bf_emma. Wav2Vec2 counted 95, 93, and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
 
 ### Choose a pronunciation
 
@@ -122,6 +166,7 @@ const voice = createVoice(line)
 const block = new Float32Array(128)
 const count = voice.read(block)
 const samples = renderVoice(line) // Full take at 24 kHz
+const contacts = renderVoice(line, {}, "contacts") // Speech only
 const baseline = renderVoice(line, {}, false) // Bypass Learned spectrum
 ```
 

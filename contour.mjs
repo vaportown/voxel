@@ -1,6 +1,7 @@
 // Predict the spectral envelope from the same timed phones used by the
 // oscillator. No recording, word ID, or teacher feature enters inference.
 import { plan, vowel } from "./plan.mjs";
+import { contactDimensions, contactFeatures } from "./contacts.mjs";
 import { rate } from "./tract.mjs";
 import { reconstruct } from "./trajectory.mjs";
 const alphabet = [..."aeiouɑæɒɔəɚɛɝɪʊʌbdfhɡjklmnŋpɹstvwzðʃʒθ"];
@@ -59,6 +60,16 @@ export const contextDimensions = dimensions + 2 * side + 18 + stops.length;
 // Singing appends score information. The v2 speech vectors remain an
 // exact prefix, so fitting can start with their weights and zero new inputs.
 export const sungDimensions = contextDimensions + 12;
+export const transitionDimensions = contextDimensions + contactDimensions;
+
+function inputWidth(version) {
+  if (version === 1) return dimensions;
+  if (version === 2) return contextDimensions;
+  if (version === 3) return sungDimensions;
+  if (version === 4) return transitionDimensions;
+  throw Error("Unknown contour version");
+}
+
 function scoreFeatures(score) {
   const { notes } = score;
   const first = new Map();
@@ -151,21 +162,18 @@ export function* frames(
   score = plan(line, lead),
   version = 1,
 ) {
-  if (![1, 2, 3].includes(version)) throw Error("Unknown contour version");
+  const inputs = inputWidth(version);
+  if (version === 4 && score.notes.some((n) => !n.speech))
+    throw Error("The transition model requires a speech score");
   const { phones } = score;
+  const transitions = version === 4 && contactFeatures(phones);
   const musical = version === 3 && scoreFeatures(score);
   const left = version >= 2 && neighbors(phones, -1);
   const right = version >= 2 && neighbors(phones, 1);
   const cursor = offsets.map(() => 0);
   for (let frame = 0; frame < count; frame++) {
     const t = frame * 0.01;
-    const x = new Float32Array(
-      version === 3
-        ? sungDimensions
-        : version === 2
-          ? contextDimensions
-          : dimensions,
-    );
+    const x = new Float32Array(inputs);
     let current;
     for (const [j, offset] of offsets.entries()) {
       const time = t + offset;
@@ -200,23 +208,19 @@ export function* frames(
     );
     if (version >= 2) context(x, current, left[cursor[2]], right[cursor[2]], t);
     if (musical) musical(x, g, t);
+    if (transitions) x.set(transitions(t), contextDimensions);
     yield x;
   }
 }
 
 export function predictor(model) {
   if (
-    ![1, 2, 3].includes(model?.version) ||
+    ![1, 2, 3, 4].includes(model?.version) ||
     !Array.isArray(model.layers) ||
     model.layers.length !== 3
   )
     throw Error("Expected a three-layer speech model");
-  const expected =
-    model.version === 3
-      ? sungDimensions
-      : model.version === 2
-        ? contextDimensions
-        : dimensions;
+  const expected = inputWidth(model.version);
   let input = expected;
   const layers = model.layers.map(({ w, b, s }, i) => {
     if (

@@ -80,7 +80,8 @@ test("version two validates layer sizes and drives the offline transfer", () => 
   const predict = predictor(model);
   assert.throws(() => predictor({ ...model, version: 1 }), /weights/);
   assert.throws(() => predict(new Float32Array(dimensions)), /feature count/);
-  assert.throws(() => features(song, 4), /version/);
+  assert.throws(() => features(song, 4), /speech/);
+  assert.throws(() => features(song, 5), /version/);
   const pcm = new Float32Array(600);
   const output = shapeSpeech([[55, 0.04, "ɑ"]], pcm, model, 1, 0);
   assert.equal(output.length, pcm.length);

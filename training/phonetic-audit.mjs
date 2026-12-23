@@ -4,6 +4,7 @@ import { consonant, diphthongs, syllabics, syllable, vowel } from "../plan.mjs";
 import { parseScore } from "../score.mjs";
 import { speech } from "../speech.mjs";
 import { renderVoice } from "../voice.mjs";
+import { coverage as supplement } from "./coverage.mjs";
 import { prepare } from "./phones.mjs";
 
 const consonants = [...consonant, "tʃ", "dʒ"];
@@ -46,8 +47,10 @@ function counts(rows) {
 
 export function coverage() {
   const conversation = read("conversation").filter((r) => r.split === "train");
+  const training = [...conversation, ...read("extended")];
   return {
-    training: counts([...conversation, ...read("extended")]),
+    training: counts(training),
+    contacts: counts([...training, ...supplement()]),
     practice: counts(read("practice")),
   };
 }
@@ -122,8 +125,8 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const { training, practice } = coverage();
-  for (const [name, data] of Object.entries({ training, practice }))
+  const { training, contacts, practice } = coverage();
+  for (const [name, data] of Object.entries({ training, contacts, practice }))
     console.log(
       name,
       data.sentences,
@@ -135,11 +138,20 @@ if (
     console.log(
       part,
       symbols.length,
-      "symbols. Each pair counts training/practice.",
+      "symbols. Counts show Classic/Contacts/practice.",
     );
     console.log(
       symbols
-        .map((s) => s + " " + training[part][s] + "/" + practice[part][s])
+        .map(
+          (s) =>
+            s +
+            " " +
+            training[part][s] +
+            "/" +
+            contacts[part][s] +
+            "/" +
+            practice[part][s],
+        )
         .join("  "),
     );
   }

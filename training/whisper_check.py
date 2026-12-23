@@ -25,6 +25,12 @@ def normalize(text):
     return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", text))
 
 
+def assets(folder):
+    for name in PINS:
+        limit = 152_000_000 if name == "model.safetensors" else 2_500_000
+        asset(folder, name, repo=REPO, revision=REVISION, pins=PINS, max_bytes=limit)
+
+
 def recognizer(work):
     """Load one CPU decoder. The returned function receives a 24 kHz f32 path."""
     import numpy as np
@@ -34,9 +40,7 @@ def recognizer(work):
 
     torch.set_num_threads(1)
     folder = Path(work) / "whisper"
-    for name in PINS:
-        limit = 152_000_000 if name == "model.safetensors" else 2_500_000
-        asset(folder, name, repo=REPO, revision=REVISION, pins=PINS, max_bytes=limit)
+    assets(folder)
     tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
     extract = WhisperFeatureExtractor.from_pretrained(folder, local_files_only=True)
     model = WhisperForConditionalGeneration.from_pretrained(
