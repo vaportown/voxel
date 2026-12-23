@@ -332,23 +332,27 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  explore:
+  diagnose:
     if: github.event.repository.private == false && inputs.model == 'research'
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        lane: [diagnose, search]
     uses: ./.github/workflows/research.yml
     with:
-      lane: ${{ matrix.lane }}
+      lane: diagnose
+
+  search:
+    if: github.event.repository.private == false && inputs.model == 'research'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: search
 
   validate:
-    needs: explore
-    if: github.event.repository.private == false && inputs.model == 'research' && needs.explore.result == 'success'
+    needs: search
+    if: github.event.repository.private == false && inputs.model == 'research' && needs.search.result == 'success'
     permissions:
       contents: read
       actions: read

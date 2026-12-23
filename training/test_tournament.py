@@ -47,3 +47,29 @@ class Tournament(unittest.TestCase):
             with patch.object(t, "previous", return_value={"benchmark": [dict(text="Camp.")]}), \
                     patch.object(t, "run", side_effect=simulate):
                 self.assertEqual(t.validate(root, root)["winner"], "w01")
+
+
+class MatchedComparisons(unittest.TestCase):
+    def test_repeated_targets_and_spelling_variants(self):
+        from .rescore import compare
+        rows = [dict(text=line, target="camp", heard={"base": dict(ctc="grey camp"),
+                                                     "w01": dict(ctc="gray camp")})
+                for line in ("Gray camp.", "A gray camp.")]
+        result = compare(rows, "w01", "base", "ctc")
+        self.assertEqual(result["raw"], {"base": 3, "w01": 1})
+        self.assertEqual(result["spelling"], {"base": 1, "w01": 1})
+        self.assertEqual(result["groups"], 1)
+        self.assertEqual(result["improved"], 2)
+        self.assertEqual(result["pairedGroups"]["wer_delta_ci95"], [-0.4, -0.4])
+        for row in rows:
+            del row["target"]
+        self.assertEqual(compare(rows * 4, "w01", "base", "ctc")["groups"], 2)
+
+    def test_missing_lyrics_cannot_silently_change_the_comparison(self):
+        from .rescore import audit
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            t.bench.save(root / "diagnose.json", dict(commit="a", previous=1, rows=[]))
+            with self.assertRaisesRegex(ValueError, "Missing or reordered"):
+                audit(root)
+            self.assertFalse((root / "paired.json").exists())
