@@ -145,8 +145,18 @@ jobs:
           mkdir -p out
           curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o cmudict.dict
           echo '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22  cmudict.dict' | sha256sum -c -
+      - name: Install the CPU stack for split evaluations
+        if: inputs.parts > 1
+        run: |
+          python -m pip install --quiet uv==0.8.22
+          deps=(numpy==1.26.4 transformers==4.48.3)
+          if [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ]; then
+            deps=(-r training/requirements.txt)
+          fi
+          uv pip install --python "$(command -v python)" --torch-backend cpu \
+            torch==2.6.0+cpu onnxruntime==1.20.1 "${deps[@]}"
       - name: Install CPU decoders and the teacher for validation
-        if: env.CONTROL != 'true'
+        if: env.CONTROL != 'true' && inputs.parts == 1
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           if [ "$LANE" = phase-envelope ] || [ "$LANE" = phase-mask ] || [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ] || [ "$LANE" = phase-cross ] || [ "$LANE" = validate ] || [ "$LANE" = lab-final ] || [ "$LANE" = phase-oracle ] || [ "$LANE" = phase-confirm ]; then
@@ -236,7 +246,7 @@ jobs:
             cp "$work/tuned/dynamic.json" "$work/out/"
           fi
           cp "$work/models/"{source,sources,context-net,recurrent,dilated}.json "$work/out/"
-          if [ "$CONTROL" != true ]; then
+          if [ "$CONTROL" != true ] && [ "$PARTS" = 1 ]; then
             python -m pip install --quiet onnxruntime==1.20.1
           fi
           if [ "$PART" = 0 ]; then
