@@ -18,7 +18,7 @@ import {
   transitionDimensions,
 } from "../contour.mjs";
 import { analyze } from "../trajectory.mjs";
-import { renderWithProfile } from "../voice.mjs";
+import { renderWithProfile, renderVoice } from "../voice.mjs";
 import classic from "../contour-profile.mjs";
 
 const [dir, stage, part] = process.argv.slice(2);
@@ -72,10 +72,11 @@ function prepareRows() {
 // The final columns identify frame groups for the acoustic report. They
 // are never model inputs. Keep training and probe files separate.
 function features() {
+  if (!["0", "1"].includes(part)) throw Error("Expected acoustic shard 0 or 1");
   const n = transitionDimensions;
   const files = {
-    train: openSync(file("train.f32"), "w"),
-    probe: openSync(file("probe.f32"), "w"),
+    train: openSync(file("train-" + part + ".f32"), "w"),
+    probe: openSync(file("probe-" + part + ".f32"), "w"),
   };
   const stats = {
     train: { rows: 0, syllables: 0, frames: 0 },
@@ -83,6 +84,7 @@ function features() {
   };
   try {
     for (const [i, row] of load("manifest").entries()) {
+      if ((i < 240 ? "0" : "1") !== part) continue;
       const set = stats[row.split];
       const bytes = readFileSync(file(i + "-teacher.f32"));
       const spectrum = analyze(
@@ -137,7 +139,7 @@ function features() {
   } finally {
     for (const fd of Object.values(files)) closeSync(fd);
   }
-  save("dimensions", {
+  save("dimensions-" + part, {
     inputs: n,
     prefix: contextDimensions,
     outputs: 40,
@@ -146,10 +148,20 @@ function features() {
 }
 
 function render() {
-  const net = load("contacts");
-  if (net.version !== 4 || !["0", "1", "2", "3"].includes(part))
+  const offline = stage === "listen";
+  const net = offline ? null : load("contacts");
+  if (!offline && (net.version !== 4 || !["0", "1", "2", "3"].includes(part)))
     throw Error("Expected a transition model and shard");
-  for (let i = Number(part); i < test.length; i += 4) {
+  if (offline)
+    save(
+      "render96",
+      test.map((r) => r.text),
+    );
+  for (
+    let i = offline ? 1 : Number(part);
+    i < test.length;
+    i += offline ? 12 : 4
+  ) {
     const { line, guesses } = speech(test[i].text, { delivery: "classic" });
     if (guesses.length) throw Error("Unexpected pronunciation fallback");
     let length;
@@ -157,7 +169,9 @@ function render() {
       ["baseline", classic],
       ["contacts", net],
     ]) {
-      const pcm = renderWithProfile(line, {}, profile);
+      const pcm = offline
+        ? renderVoice(line, {}, name === "contacts" ? "contacts" : true)
+        : renderWithProfile(line, {}, profile);
       if (
         !pcm.some(Boolean) ||
         !pcm.every((x) => Number.isFinite(x) && Math.abs(x) <= 1) ||
@@ -172,5 +186,5 @@ function render() {
 
 if (stage === "prepare") prepareRows();
 else if (stage === "features") features();
-else if (stage === "render") render();
-else throw Error("Expected prepare, features, or render");
+else if (stage === "render" || stage === "listen") render();
+else throw Error("Expected prepare, features, render, or listen");

@@ -65,7 +65,7 @@ class ComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "96"):
             pack_contacts(self.work)
         manifest.write_text(json.dumps(texts))
-        for i in range(0, 96, 12):
+        for i in range(1, 96, 12):
             (self.work / f"take-{i}-baseline.f32").write_bytes(struct.pack("<2f", .4, -.4))
             (self.work / f"take-{i}-contacts.f32").write_bytes(struct.pack("<2f", -.02, .02))
         output = pack_contacts(self.work)
@@ -75,7 +75,7 @@ class ComparisonTest(unittest.TestCase):
         self.assertNotIn('src="./compare.mjs"', page)
         data = re.search(r'<script id="trials" type="application/json">(.*?)</script>', page)
         pairs = json.loads(data.group(1))
-        self.assertEqual([pair["text"] for pair in pairs], texts[::12])
+        self.assertEqual([pair["text"] for pair in pairs], texts[1::12])
         peak = int(0.97 * 32767)
         for pair in pairs:
             self.assertEqual(set(pair), {"text", "baseline", "contacts"})

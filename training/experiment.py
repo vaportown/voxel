@@ -16,11 +16,12 @@ else:
 HERE = Path(__file__).resolve().parent
 
 
-def labels(work, part, parts=2, *, tokens=False):
+def labels(work, part, parts=2, *, tokens=False, bounds=None):
     import numpy as np
     synth = synthesizer(work, 1.0)
     rows = json.loads((work / "manifest.json").read_text())
-    for index in range(part, len(rows), parts):
+    start, end = bounds or (0, len(rows))
+    for index in range(start+part, end, parts):
         row = rows[index]
         pcm, frames = synth(row["input"])
         energy = (pcm[:len(pcm)//240*240].reshape(-1, 240)**2).mean(axis=1)

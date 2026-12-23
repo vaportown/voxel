@@ -67,12 +67,14 @@ def pack(work, rows, variant, experiment="delivery"):
 
 
 def pack_contacts(work):
+    # Earlier listening pages revealed every fourth prompt starting at zero.
+    # Offset the stride by one to avoid repeating any of those prompts.
     texts = json.loads((work / "render96.json").read_text(encoding="utf-8"))
     if (not isinstance(texts, list) or len(texts) != 96
             or any(not isinstance(s, str) or not s.strip() for s in texts)):
         raise ValueError("Expected 96 sentences")
     pairs = [matched(texts[i], baseline=work / f"take-{i}-baseline.f32",
-                     contacts=work / f"take-{i}-contacts.f32") for i in range(0, 96, 12)]
+                     contacts=work / f"take-{i}-contacts.f32") for i in range(1, 96, 12)]
     return bundle(pairs, work / "contacts.html", "contacts")
 
 
@@ -94,3 +96,22 @@ def bundle(pairs, destination, experiment):
     page = page.replace('name="experiment" content=""', f'name="experiment" content="{experiment}"')
     destination.write_text(page, encoding="utf-8")
     return destination
+
+
+if __name__ == "__main__":
+    # Rebuild the blind page from the installed profiles. No teacher or
+    # training dependencies are needed for this command.
+    import argparse
+    import subprocess
+    from tempfile import TemporaryDirectory
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    if args.out.exists():
+        parser.error("Choose a new output file")
+    with TemporaryDirectory() as folder:
+        subprocess.run(["node", ROOT / "training" / "contacts.mjs", folder, "listen"], check=True)
+        page = pack_contacts(Path(folder))
+        with args.out.open("xb") as output:
+            output.write(page.read_bytes())

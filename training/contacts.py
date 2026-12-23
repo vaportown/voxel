@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -136,21 +137,59 @@ def parallel(*jobs):
             job.result()
 
 
-def generate(work):
+def generate(work, part):
+    if part not in (0, 1):
+        raise ValueError("Expected acoustic shard 0 or 1")
     work.mkdir(parents=True, exist_ok=True)
     command("node", "contacts.mjs", work, "prepare")
     for name in teacher.PINS:
         teacher.asset(work / "kokoro", name)
-    parallel((command, sys.executable, "benchmark96.py", work, "reference"),
-             *((command, sys.executable, "contacts.py", work, "labels", str(i)) for i in range(3)))
+        print("Verified", name, flush=True)
+    parallel(*[(command, sys.executable, "contacts.py", work, "labels", str(part), str(i))
+               for i in range(4)])
+    command("node", "contacts.mjs", work, "features", str(part))
+
+
+def assemble(work):
+    # Concatenate in manifest order. Each frame carries its global sentence
+    # index, which rows() checks before the first optimizer step.
+    a, b = (json.loads((work / f"dimensions-{i}.json").read_text()) for i in (0, 1))
+    if (any(a[k] != b[k] for k in ("inputs", "prefix", "outputs"))
+            or (a["train"]["rows"], b["train"]["rows"]) != (240, 170)
+            or (a["probe"]["rows"], b["probe"]["rows"]) != (0, 32)):
+        raise ValueError("Incompatible acoustic shards")
+    for split in ("train", "probe"):
+        for metric in ("rows", "syllables", "frames"):
+            a[split][metric] += b[split][metric]
+        with (work / f"{split}.f32").open("wb") as out:
+            for i in ((0, 1) if split == "train" else (1,)):
+                with (work / f"{split}-{i}.f32").open("rb") as src:
+                    shutil.copyfileobj(src, out)
+    benchmark96.save(work / "dimensions.json", a)
 
 
 def measure(work):
-    def render_and_score(i):
-        command("node", "contacts.mjs", work, "render", str(i))
-        command(sys.executable, "benchmark96.py", work, "score", str(i))
+    def render(start):
+        for i in range(start, benchmark96.PARTS, 2):
+            command("node", "contacts.mjs", work, "render", str(i))
 
-    parallel(*[(render_and_score, i) for i in range(benchmark96.PARTS)])
+    def assets():
+        recognize.assets(work / "recognizer")
+        whisper_check.assets(work / "whisper")
+
+    def references():
+        for name in teacher.PINS:
+            teacher.asset(work / "kokoro", name)
+
+    parallel((references,), (assets,))
+    parallel((command, sys.executable, "benchmark96.py", work, "reference", "0"),
+             (command, sys.executable, "benchmark96.py", work, "reference", "1"),
+             (render, 0), (render, 1))
+    refs = [json.loads((work / f"reference96-{i}.json").read_text()) for i in (0, 1)]
+    benchmark96.save(work / "reference96.json", refs[0]+refs[1])
+    print("All 288 clips ready", flush=True)
+    parallel(*[(command, sys.executable, "benchmark96.py", work, "score", str(i))
+               for i in range(benchmark96.PARTS)])
     benchmark96.report(work)
     pack_comparison.pack_contacts(work)
 
@@ -161,16 +200,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
     parser.add_argument("stage", choices=("generate", "labels", "fit", "measure"))
-    parser.add_argument("part", type=int, choices=range(3), nargs="?")
+    parser.add_argument("part", type=int, choices=range(2), nargs="?")
+    parser.add_argument("worker", type=int, choices=range(4), nargs="?")
     args = parser.parse_args()
     work = args.work.resolve()
     if args.stage == "generate":
-        generate(work)
+        generate(work, args.part)
     elif args.stage == "labels":
-        experiment.labels(work, args.part, 3, tokens=True)
+        experiment.labels(work, args.worker, 4, tokens=True, bounds=(0, 240) if args.part == 0 else (240, 442))
     elif args.stage == "fit":
-        command("node", "contacts.mjs", work, "features")
-        parallel((fit, work), (recognize.assets, work / "recognizer"),
-                 (whisper_check.assets, work / "whisper"))
+        command("node", "contacts.mjs", work, "prepare")
+        assemble(work)
+        fit(work)
     else:
         measure(work)

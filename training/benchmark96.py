@@ -43,15 +43,18 @@ def save(path, data):
     temp.replace(path)
 
 
-def generate(work):
+def generate(work, part=None):
     rows = corpus()
+    if part is not None:
+        rows = rows[:48] if part == 0 else rows[48:]
     work.mkdir(parents=True, exist_ok=True)
     synthesize = reference.british(work)
     for row in rows:
         phones, pcm = synthesize(row["text"])
         (work / f"reference-{row['index']}.f32").write_bytes(pcm)
         row["phones"] = phones
-    save(work / "reference96.json", rows)
+    name = "reference96" if part is None else f"reference96-{part}"
+    save(work / (name+".json"), rows)
 
 
 def audio(work, index, voice):
@@ -170,12 +173,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("reference")
+    commands.add_parser("reference").add_argument("part", type=int, choices=range(2), nargs="?")
     commands.add_parser("score").add_argument("part", type=int, choices=range(PARTS))
     commands.add_parser("report")
     args = parser.parse_args()
     if args.command == "reference":
-        generate(args.work)
+        generate(args.work, args.part)
     elif args.command == "score":
         score(args.work, args.part)
     else:

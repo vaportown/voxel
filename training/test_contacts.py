@@ -42,3 +42,25 @@ class ContactFit(unittest.TestCase):
             data.tofile(work / "train.f32")
             with self.assertRaisesRegex(ValueError, "misplaced"):
                 contacts.rows(work, shape, "train")
+
+
+class ContactShards(unittest.TestCase):
+    def test_assembly_preserves_training_order_and_separate_probe(self):
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for i, n in enumerate((240, 170)):
+                shape = dict(inputs=376, prefix=312, outputs=40,
+                             train=dict(rows=n, syllables=n*2, frames=n*3),
+                             probe=dict(rows=i*32, syllables=i*64, frames=i*96))
+                (work / f"dimensions-{i}.json").write_text(json.dumps(shape))
+                (work / f"train-{i}.f32").write_bytes(bytes([i]))
+            (work / "probe-1.f32").write_bytes(b"probe")
+            contacts.assemble(work)
+            total = json.loads((work / "dimensions.json").read_text())
+            self.assertEqual(total["train"], dict(rows=410, syllables=820, frames=1230))
+            self.assertEqual(total["probe"], shape["probe"])
+            self.assertEqual((work / "train.f32").read_bytes(), bytes([0, 1]))
+            self.assertEqual((work / "probe.f32").read_bytes(), b"probe")
+            (work / "dimensions-0.json").write_text(json.dumps(shape))
+            with self.assertRaisesRegex(ValueError, "Incompatible"):
+                contacts.assemble(work)

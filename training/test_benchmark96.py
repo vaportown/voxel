@@ -20,6 +20,16 @@ class Benchmark96Test(unittest.TestCase):
                           for i in (0, 32, 64)], [235, 214, 209])
         bench.save(self.work / "render96.json", self.texts)
 
+    def test_distributed_references_preserve_global_indices(self):
+        with patch.object(bench.reference, "british") as british:
+            british.return_value.side_effect = lambda text: ("ə", text.encode())
+            for part in (1, 0):
+                bench.generate(self.work, part)
+        halves = [json.loads((self.work / f"reference96-{i}.json").read_text()) for i in (0, 1)]
+        self.assertEqual([r["text"] for r in halves[0]+halves[1]], self.texts)
+        for i, text in enumerate(self.texts):
+            self.assertEqual((self.work / f"reference-{i}.f32").read_text(), text)
+
     def test_all_takes_are_decoded_once_by_each_engine_without_prompts(self):
         pcm = struct.pack("<f", 0.1) * 100
         with patch.object(bench.reference, "british") as british:
