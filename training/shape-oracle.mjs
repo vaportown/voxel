@@ -154,8 +154,66 @@ function envelope({ physical, before, predicted, programmed, fundamental }, obse
     [name, project(physical, rows.map(r => r[name]))]));
 }
 
+// Match one white noise realization to the physical carrier in a moving
+// 10 ms window. Use the same waveform for every mask on this sentence.
+function noiseAtLevel(pcm, seed) {
+  const noise = new Float32Array(pcm.length);
+  const signal = new Float64Array(pcm.length + 1), energy = signal.slice();
+  for (let i = 0; i < pcm.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    noise[i] = seed / 2147483648;
+    signal[i + 1] = signal[i] + pcm[i] ** 2;
+    energy[i + 1] = energy[i] + noise[i] ** 2;
+  }
+  return noise.map((x, i) => {
+    const a = Math.max(0, i - 120), b = Math.min(pcm.length, i + 120);
+    return x * Math.sqrt((signal[b] - signal[a]) / Math.max(1e-15, energy[b] - energy[a]));
+  });
+}
+
+export function maskedCarriers(physical, { measured, phone }, phones, seed) {
+  if (phone.length !== Math.ceil(physical.length / 120) || measured.length !== phone.length)
+    throw Error("Expected one voicing decision every 5 ms");
+  const noise = noiseAtLevel(physical, seed);
+  function replace(gate, strength = 1) {
+    return physical.map((x, i) => {
+      const j = Math.floor(i / 120);
+      // Smoothly interpolate the mixing angle between successive 5 ms
+      // decisions. At half strength both carriers contribute equal power.
+      const u = (i % 120) / 120;
+      const amount = gate[j] + u * u * (3 - 2 * u) * ((gate[j + 1] ?? gate[j]) - gate[j]);
+      const angle = amount * strength * Math.PI / 2;
+      return Math.cos(angle) * x + Math.sin(angle) * noise[i];
+    });
+  }
+  const absent = measured.map(f => +!f);
+  let pi = 0;
+  const consonant = absent.map((off, i) => {
+    const t = i * .005;
+    while (pi < phones.length && phones[pi].end <= t) pi++;
+    const p = phones[pi];
+    return +(off && !!phone[i] && !!p && p.start <= t && !(p.symbol in vowel));
+  });
+  return { phoneNoise: replace(phone.map(f => +!f)), partialNoise: replace(absent, .5),
+    measuredNoise: replace(absent), consonantNoise: replace(consonant) };
+}
+
+function mask({ m4, physical, predicted, score }, pitch, seed) {
+  const takes = maskedCarriers(physical, pitch, score.phones, seed);
+  const energy = pcm => pcm.reduce((sum, x) => sum + x * x, 0);
+  const reference = energy(m4);
+  for (const [name, carrier] of Object.entries(takes)) {
+    const pcm = project(carrier, predicted);
+    const peak = pcm.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+    if (!peak) throw Error("Missing masked audio");
+    const gain = Math.min(1 / peak, Math.sqrt(reference / energy(pcm)));
+    takes[name] = pcm.map(x => x * gain);
+  }
+  return takes;
+}
+
 function render(work, stage, part) {
-  if (!["cross", "envelope"].includes(stage) || !["0", "1", "2", "3"].includes(part))
+  if (!["cross", "envelope", "mask"].includes(stage) || !["0", "1", "2", "3"].includes(part))
     throw Error("Expected a diagnostic shard");
   const rows = load(work, "manifest"), tracks = load(work, "cross-f0"), output = {};
   const model = predict(work);
@@ -174,6 +232,7 @@ function render(work, stage, part) {
     const observed = inputs.map((x, j) => x ? at(j * .01) : predicted[j]);
     const pitch = clocks(knots, tracks[i], programmed, voiced);
     const takes = stage === "envelope" ? envelope(source, observed)
+      : stage === "mask" ? mask(source, pitch, 421 + i)
       : cross(m4.length, 421 + i, pitch, predicted, observed);
     const metrics = { teacher: { samples: teacher.length } };
     for (const [name, pcm] of Object.entries({ m4, ...takes })) {

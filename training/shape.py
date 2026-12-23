@@ -39,7 +39,7 @@ def ranking(rows, names):
     return result
 
 
-EXTRA = ("broad", "edges", "cues", "weights")
+EXTRA = ("ranges", "broad", "edges", "cues", "weights")
 SECOND = ("duel", "combine", "localized")
 
 

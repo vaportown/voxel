@@ -13,7 +13,7 @@ import { shapeSource } from "./lab-source.mjs";
 import { predictWide } from "./phase-wide.mjs";
 import { contrast, details } from "./phase-detail.mjs";
 import { filtered, filters } from "./phase-filter.mjs";
-import { accents, accent } from "./shape-accent.mjs";
+import { accents, accent, ranges } from "./shape-accent.mjs";
 import { clarity, enhance } from "./shape-contrast.mjs";
 import { localize } from "./shape-region.mjs";
 import { controls, controlled } from "./shape-scale.mjs";
@@ -62,10 +62,11 @@ const broad = {
   o2: { ...combine.k4, net: "broad-net" },
   o3: { ...combine.k4, net: "broad-net", raw: true },
 };
-export const families = { weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
+for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
 const shortlist = JSON.parse(readFileSync(new URL("shape-shortlist.json", import.meta.url)));
@@ -89,6 +90,7 @@ export function renderer(work) {
     const prediction = predict(inputs, inputs.map(prior), gain);
     shapeSource(source, prediction, inputs, model, { ...d2, amount });
     if (Object.hasOwn(accents, pitch)) accent(source, inputs, prediction, accents[pitch]);
+    if (Object.hasOwn(ranges, pitch)) accent(source, inputs, prediction, ranges[pitch]);
     const change = clarity[detail ?? name];
     const rows = raw ? prediction : change ? enhance(inputs, prediction, change)
       : contrast(inputs, prediction, details.m4);

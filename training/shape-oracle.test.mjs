@@ -1,8 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clocks, cross, swap } from "./shape-oracle.mjs";
+import { clocks, cross, maskedCarriers, swap } from "./shape-oracle.mjs";
 import { power } from "./phase-blend.mjs";
 import { distribute } from "./phase-filter.mjs";
+
+test("voicing gates share level-matched noise and isolate voiced consonants", () => {
+  const pcm = Float32Array.from({ length: 7200 }, (_, i) => .25 * Math.sin(i * Math.PI / 60));
+  const phones = [
+    { start: 0, end: .1, symbol: "s" }, { start: .1, end: .2, symbol: "l" },
+    { start: .2, end: .3, symbol: "ɑ" },
+  ];
+  const phone = Array.from({ length: 60 }, (_, i) => i < 20 ? 0 : 200);
+  const measured = phone.map(() => 0);
+  const out = maskedCarriers(pcm, { phone, measured }, phones, 74);
+  const { measuredNoise: noise, partialNoise: part, consonantNoise: cons } = out;
+  const energy = a => a.reduce((s, v) => s + v * v, 0);
+  for (const carrier of Object.values(out))
+    assert.ok(Math.abs(energy(carrier) / energy(pcm) - 1) < .05);
+  assert.deepEqual(out.phoneNoise.slice(0, 2100), noise.slice(0, 2100));
+  assert.deepEqual(out.phoneNoise.slice(2400), pcm.slice(2400));
+  assert.deepEqual(cons.slice(2400, 4500), noise.slice(2400, 4500));
+  assert.deepEqual(cons.slice(0, 2100), pcm.slice(0, 2100));
+  assert.deepEqual(cons.slice(4800), pcm.slice(4800));
+  assert.ok(part.every((x, i) => Math.abs(x - Math.SQRT1_2 * (pcm[i] + noise[i])) < 1e-6));
+  const same = maskedCarriers(pcm, { phone, measured: phone }, phones, 74);
+  assert.deepEqual(same.phoneNoise, same.measuredNoise);
+  assert.deepEqual(same.consonantNoise, pcm);
+  assert.throws(() => maskedCarriers(pcm, { phone, measured: [] }, phones, 74), /5 ms/);
+});
 
 test("separate teacher levels from shape and preserve the programmed carrier target", () => {
   const a = new Float32Array(40).fill(-60);

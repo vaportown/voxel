@@ -24,6 +24,9 @@ PAIRS = {
     "spectrumOnMeasured": ("predictedMeasured", "teacherMeasured"),
 }
 ENVELOPE = ["m4", "level", "broad", "broadLevel", "fullShape", "full", "teacher"]
+MASK = ["m4", "phoneNoise", "partialNoise", "measuredNoise", "consonantNoise", "teacher"]
+NOISE = {key: ("m4", key) for key in MASK[1:-1]}
+NOISE["measuredVsPlanned"] = ("phoneNoise", "measuredNoise")
 SWAPS = {
     "levelOnPrediction": ("m4", "level"),
     "levelOnBroad": ("broad", "broadLevel"),
@@ -73,15 +76,16 @@ def differences(rows, pairs=PAIRS):
 
 def main(work, stage="cross"):
     import parselmouth
-    if stage not in ("cross", "envelope"):
-        raise ValueError("Expected cross or envelope")
-    envelope = stage == "envelope"
+    panels = {"cross": (NAMES, PAIRS), "envelope": (ENVELOPE, SWAPS), "mask": (MASK, NOISE)}
+    if stage not in panels:
+        raise ValueError("Unknown diagnostic panel")
+    names, pairs = panels[stage]
     phase.verify(work)
     out = work / "out"
     if sha256((out / "context-net.json").read_bytes()).hexdigest() != phase.CONTEXT:
         raise ValueError("Mismatched m4 context model")
     t.quality96.prefetch(work, reference=True)
-    rows = t.run(work, stage, prepare(work, ENVELOPE if envelope else NAMES),
+    rows = t.run(work, stage, prepare(work, names),
                  renderer="shape-oracle.mjs")
     for part in range(t.bench.PARTS):
         shard = t.load(work, f"{stage}-{part}-audio")
@@ -93,7 +97,7 @@ def main(work, stage="cross"):
         commit=os.getenv("GITHUB_SHA"), run=os.getenv("GITHUB_RUN_ID"), parents=phase.PARENTS,
         context=phase.CONTEXT, teacher=t.teacher.REVISION, voice="bf_emma", speed=1,
         praat=parselmouth.PRAAT_VERSION, utmos=phase.lab_quality.DIGEST,
-        rows=rows, quality=quality, scores=scores, changes=differences(rows, SWAPS if envelope else PAIRS),
+        rows=rows, quality=quality, scores=scores, changes=differences(rows, pairs),
         limits=[
             "The sixteen development sentences have already informed earlier experiments.",
             "All six Voxel takes share the m4 physical carrier, programmed pitch, and timing.",
@@ -103,7 +107,13 @@ def main(work, stage="cross"):
             "Full and fullShape retain teacher harmonic detail, which can conflict with Voxel pitch.",
             "Frame power is matched at the target. Projection can change output levels.",
             "Only m4 uses predicted inputs alone. UTMOS estimates speech quality.",
-        ] if envelope else [
+        ] if stage == "envelope" else [
+            "The sixteen sentences are development prompts. UTMOS estimates speech quality.",
+            "The m4 spectral targets stay fixed while a noise source replaces parts of the carrier.",
+            "PhoneNoise uses planned voicing. The other three substitutions require teacher audio.",
+            "The pitch tracker can mistake weak, periodic sounds for noise.",
+            "Kokoro retains its own timing. The Voxel variants share a timeline.",
+        ] if stage == "mask" else [
             "The sixteen development sentences have already informed earlier experiments.",
             "The four crossed takes share a teacher voicing mask, a synthetic pulse source, and Voxel timing.",
             "Measured pitch and 40-band teacher power follow the same phone alignment.",

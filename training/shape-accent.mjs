@@ -10,6 +10,15 @@ export const accents = {
   x4: { center: true, expand: 1.5 },
 };
 
+// Compare a wider register with a soft limit and two ways of dividing
+// the excursion between vowel centers and the knots shared by neighbors.
+export const ranges = {
+  rp0: { center: true, expand: 1.65 },
+  rp1: { center: true, expand: 1.65, knee: 3 },
+  rp2: { center: true, expand: 1.65, edge: 1.3 },
+  rp3: { center: true, expand: 1.3, edge: 1.65 },
+};
+
 function centroid(note, inputs, rows) {
   // Speech onset and coda exclude both adjacent consonants. The two
   // parts of a diphthong share a single pitch gesture.
@@ -42,10 +51,11 @@ function interpolate(a, b, u) {
   return a + (b - a) * x * x * (3 - 2 * x);
 }
 
-export function accent(source, inputs, rows, { center, expand }) {
+export function accent(source, inputs, rows, { center, expand, edge = expand, knee = Infinity }) {
   if (!source.spoken || source.position || inputs.length !== rows.length ||
       rows.length !== Math.ceil(source.frames / 240) || typeof center !== "boolean" ||
-      !(Number.isFinite(expand) && expand > 0))
+      ![expand, edge].every(x => Number.isFinite(x) && x > 0) ||
+      !(knee === Infinity || (Number.isFinite(knee) && knee > 0)))
     throw Error("Expected a fresh speech score, matching frames, and accent settings");
   const { notes } = source.score;
   const tracks = [];
@@ -56,7 +66,14 @@ export function accent(source, inputs, rows, { center, expand }) {
     for (let i = first; i < end; i++) {
       const note = notes[i];
       const middle = center ? centroid(note, inputs, rows) : (note.start + note.end) / 2;
-      const pitch = note.speech.pitch.map(v => Math.max(36, Math.min(84, anchor + expand * (v - anchor))));
+      const pitch = note.speech.pitch.map((v, j) => {
+        // A single edge multiplier on both sides keeps joins continuous.
+        // The soft limit has unit slope at the knee and 2 semitones of headroom.
+        const delta = (j === 1 ? expand : edge) * (v - anchor);
+        const excess = Math.abs(delta) - knee;
+        const excursion = excess > 0 ? Math.sign(delta) * (knee + 2 * Math.tanh(excess / 2)) : delta;
+        return Math.max(36, Math.min(84, anchor + excursion));
+      });
       tracks.push({ middle, pitch, scratch: { ...note.speech, pitch: [0, 0, 0] } });
     }
     first = end;
