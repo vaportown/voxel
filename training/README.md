@@ -1,6 +1,6 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes per job for `research`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes per job for `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Choose a training batch without listening to clips
 
@@ -225,11 +225,14 @@ The [eight physical variants](intervene.mjs) and 16 output projections share one
 | 24 /p/ | 152 | 31 / 15 | 35 / 16 | 33 / 15 |
 | 24 connected phrases | 136 | 28 / 14 | 33 / 16 | 29 / 13 |
 
-The earlier fit scored 439 edits across all regression sets and both recognizers. The two challengers scored 463 and 435. The search locked `w12` before the fresh test. On the same 96 benchmark sentences, the [historical comparison](https://github.com/vaportown/voxel/actions/runs/51229016639) reported 84 / 27 edits for Source and 37 / 13 for Kokoro with native British English text processing.
+The earlier fit scored 439 edits across all regression sets and both recognizers. The two challengers scored 463 and 435. The search locked `w12` before the fresh test. On the same 96 sentences, [Classic](https://github.com/vaportown/voxel/actions/runs/51225475309) scored 95 / 42 edits, and the [historical comparison](https://github.com/vaportown/voxel/actions/runs/51229016639) reported 84 / 27 edits for Source and 37 / 13 for Kokoro with native British English text processing.
+
+A separate [71-second Classic check](https://github.com/vaportown/voxel/actions/runs/51248024891) used the same 48 prompts and dictionary after selection. Run `gh workflow run envelope.yml -f model=research-classic` to score only the default voice. Its `research-classic` artifact contains `classic.json`.
 
 | Fresh test, 239 words | Word edits | Target hits out of 48 | Exact sentences out of 48 |
 | --- | ---: | ---: | ---: |
-| Shipped Source | 87 / 71 | 12 / 17 | 5 / 9 |
+| Classic default | 104 / 66 | 12 / 19 | 2 / 13 |
+| Optional Source | 87 / 71 | 12 / 17 | 5 / 9 |
 | Earlier phrase fit | 89 / 88 | 11 / 18 | 4 / 12 |
 | Stop-weighted projection | 82 / 86 | 12 / 20 | 5 / 12 |
 | Kokoro bf_emma | 20 / 12 | 42 / 41 | 37 / 39 |
@@ -240,7 +243,7 @@ The [control test](search-controls.mjs) recorded 32 of 32 changes in the predict
 
 **Keep the stop-weighted projection experimental.** Classic remains the default. Source is opt-in. The stop-weighted model tied the earlier phrase fit on the 96 sentences. It made seven fewer Wav2Vec2 errors and two fewer Whisper errors on the 48 fresh sentences, but both intervals included zero. Kokoro retained a large lead. These short sentences concentrate on difficult consonants. They do not estimate English coverage.
 
-One five-word sentence, “She earned a special treat,” produced 24 Whisper edits from repeated letters with both experimental fits and zero with Source or Kokoro. Keeping all sentences gives 86 errors for the stop-weighted model and 71 for Source. Removing that sentence from both gives 62 and 71 on 234 words. Keep the full result for decisions. Folding spelling variants changed none of the fresh counts. On the 96, the folded counts were 80 / 24 for the challenger and 79 / 23 for the earlier fit.
+One five-word sentence, “She earned a special treat,” produced 24 Whisper edits from repeated letters with both experimental fits and zero with Classic, Source, or Kokoro. Keeping every sentence gives 86 errors for the stop-weighted model, 66 for Classic, and 71 for Source. Omitting that sentence gives 62, 66, and 71 on 234 words. Keep the full result for decisions. Folding spelling variants changed none of the fresh counts. On the 96, the folded counts were 80 / 24 for the challenger and 79 / 23 for the earlier fit.
 
 ### Where the speech errors changed
 
