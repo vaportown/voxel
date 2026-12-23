@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-guide","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-guide","phase-diction","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
       PARTS: ${{ inputs.parts }}
@@ -124,7 +124,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-guide","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-guide","phase-diction","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -132,7 +132,7 @@ jobs:
           name: research-phase-refine
           path: ${{ runner.temp }}/work/tuned
       - name: Restore the second envelope predictor
-        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest'
+        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -262,7 +262,7 @@ jobs:
             python -m pip install --quiet onnxruntime==1.20.1
           fi
           if [ "$PART" = 0 ]; then
-            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs training/phone-*.test.mjs training/clarity-panel.test.mjs
+            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs training/phone-*.test.mjs training/word-*.test.mjs training/clarity-panel.test.mjs
             python -m unittest training.test_shape training.test_shape_select training.test_shape_audit training.test_shape_compare training.test_sweep_plan training.test_sweep
           fi
           if [ "$PARTS" -gt 1 ]; then

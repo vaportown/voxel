@@ -19,6 +19,8 @@ import { localize } from "./shape-region.mjs";
 import { controls, controlled } from "./shape-scale.mjs";
 import { synthesize, sources, voicing } from "./shape-source.mjs";
 import { smooth, correctBroad } from "./phone-broad.mjs";
+import { boundary, applyBoundary } from "./word-boundary.mjs";
+import { vowels, restoreVowels } from "./word-vowels.mjs";
 import { guidance, guide } from "./phone-guide.mjs";
 import { predictRecurrent } from "./phase-gru.mjs";
 import { predictDilated } from "./phase-conv.mjs";
@@ -64,13 +66,19 @@ const broad = {
   o2: { ...combine.k4, net: "broad-net" },
   o3: { ...combine.k4, net: "broad-net", raw: true },
 };
-export const families = { guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+const diction = {
+  ...boundary, ...vowels,
+  wv0: { ...boundary.wb2, ...vowels.vv0 },
+  wv1: { ...boundary.wb2, ...vowels.vv2 },
+};
+export const families = { diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
 for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
 for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) settings[id] = { ...combine.k4, ...patch };
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
+for (const id of Object.keys(diction)) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
@@ -86,7 +94,7 @@ export function renderer(work) {
   const model = load("out/source"), d2 = load("out/sources").d2;
   const nets = { wide: predictWide(load("out/context-net")) };
   const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide, "broad-net": predictWide };
-  let phoneMap;
+  let phoneMap, vowelMap;
   const original = phase(work);
   const candidate = lab(work, (name, source, inputs) => {
     const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode, unvoiced } = settings[name] ?? {};
@@ -104,13 +112,20 @@ export function renderer(work) {
       phoneMap ??= JSON.parse(readFileSync(new URL("phone-map.json", import.meta.url)));
       rows = guide(inputs, rows, phoneMap, guidance[name]);
     }
-    const broad = name === "st0" ? smooth.sm2 : smooth[name];
+    const changeWord = diction[name];
+    const broad = name === "st0" || changeWord ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
       shapeSource(source, secondary, inputs, model, { ...d2, amount });
       rows = correctBroad(rows, contrast(inputs, secondary, details.m4), inputs, broad);
     }
+    if (changeWord?.gain || changeWord?.extra) {
+      vowelMap ??= JSON.parse(readFileSync(new URL("word-vowels.json", import.meta.url)));
+      rows = restoreVowels(inputs, rows, vowelMap, changeWord);
+    }
+    if (changeWord?.onset || changeWord?.release)
+      rows = applyBoundary(source.score.phones, inputs, rows, changeWord);
     if (Object.hasOwn(edges, name)) {
       const backup = nets.wide(inputs, inputs.map(prior), 1);
       shapeSource(source, backup, inputs, model, d2);

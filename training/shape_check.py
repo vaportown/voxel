@@ -6,13 +6,28 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
+    from . import word_audit, word_select
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
+    import word_audit, word_select
 
 
-def verify(work, holdback=False, *, clarity=False):
+FRESH = ("held", "holdback", "newtext", "words")
+REGRESSION = ("again", "recheck", "backtest", "wordcheck")
+
+
+def options(lane):
+    if lane not in FRESH + REGRESSION:
+        raise ValueError("Unknown comparison")
+    return dict(holdback=lane in ("holdback", "recheck"),
+                clarity=lane in ("newtext", "backtest"), words=lane in ("words", "wordcheck"))
+
+
+def verify(work, holdback=False, *, clarity=False, words=False):
     pins = shape.verify(work)
     pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+    if words:
+        return word_select.verify(work, pins)
     if clarity:
         return phone_select.verify(work, pins)
     decision = t.load(t.HERE, "shape-selection")
@@ -47,9 +62,13 @@ def equal_edges(pcm):
     return np.pad(audio, 3600)
 
 
-def confirm_cases(winner, holdback=False, *, clarity=False):
-    names = [winner, *(clarity_audit.CONTROLS if clarity else shape_audit.controls(holdback))]
-    panel = clarity_audit.manifest() if clarity else shape_audit.manifest(holdback)
+def confirm_cases(winner, holdback=False, *, clarity=False, words=False):
+    if clarity or words:
+        audit = word_audit if words else clarity_audit
+        controls, panel = audit.CONTROLS, audit.manifest()
+    else:
+        controls, panel = shape_audit.controls(holdback), shape_audit.manifest(holdback)
+    names = [winner, *controls]
     return [dict(index=i, set=group, text=text, names=names)
             for i, (group, text) in enumerate(panel)]
 
@@ -65,20 +84,25 @@ def rate(work, rows):
             r["quality"][name]["equalEdges"] = predict(phase.lab_quality.wave16(equal_edges(pcm)))
 
 
-def confirm_report(winner, rows, holdback=False, *, clarity=False):
+def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False):
     quality = phase.means(rows)
-    report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline="m4"))
-    report["audit"] = clarity_audit.summarize(report) if clarity else shape_audit.summarize(report, holdback)
+    baseline = word_audit.CONTROLS[0] if words else "m4"
+    report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline=baseline))
+    if clarity or words:
+        audit = word_audit if words else clarity_audit
+        report["audit"] = audit.summarize(report)
+    else:
+        report["audit"] = shape_audit.summarize(report, holdback)
     report["equalEdges"] = {n: fmean(r["quality"][n]["equalEdges"] for r in rows) for n in quality}
     print("Paired", report["audit"]["combined"]["values"], "Matched levels", report["equalEdges"])
     return report
 
 
-def confirm(work, winner, holdback=False, *, clarity=False):
-    cases = confirm_cases(winner, holdback, clarity=clarity)
+def confirm(work, winner, holdback=False, *, clarity=False, words=False):
+    cases = confirm_cases(winner, holdback, clarity=clarity, words=words)
     rows = t.run(work, "fresh", cases, renderer="shape-render.mjs")
     rate(work, rows)
-    return confirm_report(winner, rows, holdback, clarity=clarity)
+    return confirm_report(winner, rows, holdback, clarity=clarity, words=words)
 
 
 def regression_cases(work, winner, comparison):
@@ -108,14 +132,11 @@ def regression(work, winner, comparison):
 
 
 def main(work, lane):
-    if lane not in ("held", "again", "holdback", "recheck", "newtext", "backtest"):
-        raise ValueError("Unknown comparison")
-    holdback = lane in ("holdback", "recheck")
-    fresh = lane in ("held", "holdback", "newtext")
-    clarity = lane in ("newtext", "backtest")
-    winner, comparison = verify(work, holdback, clarity=clarity)
+    settings = options(lane)
+    fresh = lane in FRESH
+    winner, comparison = verify(work, **settings)
     t.quality96.prefetch(work, reference=fresh)
-    data = confirm(work, winner, holdback, clarity=clarity) if fresh else regression(work, winner, comparison)
+    data = confirm(work, winner, **settings) if fresh else regression(work, winner, comparison)
     data["selectionRun"] = t.load(work / "out", "locked")["run"]
     phase.save(work, lane, data)
 
