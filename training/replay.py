@@ -36,23 +36,41 @@ PILOT = {
     "dimensions.json": "55f335b72494cc79af98f6f1f1ffd2be346a92ed62265d02ca78236ce09267a1",
     "adapted.json": "9008f8d46236c8d967117f84a6c7540bd4c89f02e25bd36fe32989d165817a7b",
 }
+# The 300-pronunciation continuation in run 51239104001. Phrase scoring
+# compares with this saved projection, never a refit of the old examples.
+CONTINUATION = {
+    "initial.json": PILOT["initial.json"],
+    "train.f32": "b2be755d88b8c86fe52d28d6f0599bea78c3e200568d7078c27f1f828620bd3b",
+    "probe.f32": "6ae9146c9c348770ada8f1db77539875175ef431da0007a2cbcbdbcbe20b6a83",
+    "dimensions.json": "1d39b1e6e38eb985a6f35408073e07a721eb4b726d88ac990d0fd21c8854298b",
+    "adapted.json": "31a0a6bd8930aa7d52b9b3d815dee5f7f539a94e24c1652e297a6943f65ff348",
+    "batch.json": "13fdf013e7f78be2c5ecfcccc1e4d4a9dc7b047cf4a8d121a4adef087bc3ec7e",
+}
 PLAN = "f022f4a460014771e896393bcd002de26b181188453ee46e1a00e7b7b5ad0b43"
 
 
 def reference(shape, previous):
-    if ("freshDrillProbes" in shape) != (previous is not None):
+    if "phraseProbes" in shape:
+        if (shape.get("freshDrillProbes"), shape.get("drillProbes"), shape["phraseProbes"]) != (22, 34, 24):
+            raise ValueError("Expected the 24 phrase probes and 34 saved drill probes")
+        if previous is None:
+            raise ValueError("Supply the 300-pronunciation continuation with --previous")
+    elif ("freshDrillProbes" in shape) != (previous is not None):
         raise ValueError("Supply --previous only for the continuation, using the saved pilot")
     if previous is not None:
         data = (previous / "adapted.json").read_bytes()
-        if sha256(data).hexdigest() != PILOT["adapted.json"]:
+        if "phraseProbes" in shape:
+            if sha256(data).hexdigest() != CONTINUATION["adapted.json"]:
+                raise ValueError("Expected the 300-pronunciation continuation as reference")
+        elif sha256(data).hexdigest() != PILOT["adapted.json"]:
             raise ValueError("Expected the 75-pronunciation pilot as reference")
         return json.loads(data)
 
 
-def check_pilot(work, cache):
+def check_pilot(work, cache, *, phrases=False):
     from hashlib import file_digest
     for root, files in ((work, {"plan.json": PLAN, "initial.json": PILOT["initial.json"]}),
-                        (cache, PILOT)):
+                        (cache, CONTINUATION if phrases else PILOT)):
         for name, expected in files.items():
             with (root / name).open("rb") as stream:
                 if file_digest(stream, "sha256").hexdigest() != expected:
@@ -72,7 +90,12 @@ def append(work, cache, shape):
     prior = json.loads((cache / "dimensions.json").read_text())
     if any(prior[k] != shape[k] for k in ("inputs", "outputs", "prefix")):
         raise ValueError("Incompatible acoustic feature layout")
-    if prior.get("drillProbes"):
+    if "phraseProbes" in shape:
+        if shape["phraseProbes"] != shape["probe"]["rows"] or "phraseProbes" in prior:
+            raise ValueError("Append only the new phrase probes once")
+        for key in ("drillProbes", "freshDrillProbes"):
+            shape[key] = prior[key]
+    elif prior.get("drillProbes"):
         shape["freshDrillProbes"] = shape["drillProbes"]
         shape["drillProbes"] += prior["drillProbes"]
     width = shape["inputs"] + 43

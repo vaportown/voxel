@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseDictionary } from "../english.mjs";
 import { drills } from "./drills.mjs";
 import { prepare } from "./phones.mjs";
+import { phraseRows, preparePhrases } from "./phrases.mjs";
 import initial from "../contacts-profile.mjs";
 import { speech } from "../speech.mjs";
 import { renderVoice, renderWithProfile } from "../voice.mjs";
@@ -19,7 +20,19 @@ const dictionary = parseDictionary(
   readFileSync(join(dir, "cmudict.dict"), "utf8"),
 );
 
-if (stage === "prepare") {
+if (stage === "phrases") {
+  const groups = source("phrases");
+  const reserved = [
+    ...challenge(), ...confirm(), ...generalization(),
+    ...source("coda-lines").filter((r) => r.split === "probe"),
+    ...source("heldout").map((text) => ({ text })),
+    ...source("unseen"), ...source("novel"),
+    ...source("conversation"), ...source("extended"),
+  ];
+  save("manifest", preparePhrases(groups, dictionary, load("plan"), reserved));
+  save("initial", initial);
+  save("batch", groups);
+} else if (stage === "prepare") {
   const plan = load("plan");
   // The first run trained on 1–75 and reserved 76–100 for validation.
   const start = previous ? 100 : 0;
@@ -49,7 +62,7 @@ if (stage === "prepare") {
       train: plan.slice(start, start + count),
       probe: plan.slice(start + count, end),
     });
-} else if (stage === "render" || stage === "heldout") {
+} else if (["render", "heldout", "connected"].includes(stage)) {
   const profile = load("adapted");
   const reference = previous
     ? JSON.parse(readFileSync(join(previous, "adapted.json")))
@@ -61,7 +74,7 @@ if (stage === "prepare") {
     ...generalization(),
   ];
   let sets = { probe, benchmark };
-  if (stage === "heldout") {
+  if (stage !== "render") {
     const keys = load("plan").slice(400, 450);
     const prompts = source("heldout");
     if (!reference || keys.length !== 50 || prompts.length !== 50 || new Set(prompts).size !== 50)
@@ -77,6 +90,11 @@ if (stage === "prepare") {
         return { text: text.replaceAll("-", " "), input: words.join(" ") + text.at(-1) };
       }),
     };
+  }
+  if (stage === "connected") {
+    sets.probe = probe;
+    sets.benchmark = benchmark;
+    sets.phrases = phraseRows(source("phrases"), "probe");
   }
   for (const [split, rows] of Object.entries(sets)) {
     const output = [];
@@ -99,4 +117,4 @@ if (stage === "prepare") {
     }
     save(split, output);
   }
-} else throw Error("Choose prepare, render, or heldout.");
+} else throw Error("Unknown adaptation stage.");

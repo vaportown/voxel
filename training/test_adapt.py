@@ -109,6 +109,58 @@ class AdaptTest(unittest.TestCase):
                     adapt.score(work, heldout=True)
                 asset.assert_not_called()
 
+    def test_phrase_fit_requires_the_continuation_before_teacher_downloads(self):
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            with patch.object(adapt.teacher, "asset") as asset, patch.object(adapt, "command") as node:
+                for previous in (None, work):
+                    with self.assertRaisesRegex(ValueError, "separate"):
+                        adapt.run(work, None, previous, phrases=True)
+                node.assert_not_called()
+                asset.assert_not_called()
+            shape = dict(freshDrillProbes=22, drillProbes=34, phraseProbes=24)
+            with self.assertRaisesRegex(ValueError, "34 saved drill"):
+                adapt.replay.reference(dict(phraseProbes=24), None)
+            with self.assertRaisesRegex(ValueError, "--previous"):
+                adapt.replay.reference(shape, None)
+            (work / "adapted.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "300-pronunciation"):
+                adapt.replay.reference(shape, work)
+
+    def test_phrase_worker_uses_matched_teacher_rows_and_rejects_reordering(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            groups = adapt.load(Path(__file__).parent, "phrases")["probe"]
+            rows = [dict(text=t, target=w, files=["source", "fitted"])
+                    for w, lines in groups.items() for t in lines]
+            manifest = [dict(text="Training.", split="train")]
+            manifest += [dict(text=r["text"], split="probe") for r in rows]
+            adapt.bench.save(work / "manifest.json", manifest)
+            for split in adapt.splits(False, phrases=True):
+                adapt.bench.save(work / (split + ".json"), rows if split == "phrases" else [])
+
+            def transcribe(path):
+                if path.name.endswith("-teacher.f32"):
+                    i = int(path.name.split("-")[0])
+                    return manifest[i]["text"][:-1]
+                return "other"
+
+            engine = SimpleNamespace(recognizer=lambda _: transcribe)
+            with patch.object(adapt.bench, "ENGINES", {"mock": engine}):
+                for i in range(adapt.bench.PARTS):
+                    adapt.worker(work, i, phrases=True)
+                metrics = adapt.combine(work, "phrases")["mock"]
+                self.assertEqual(metrics["teacher"]["target_hits"], 24)
+                self.assertEqual(metrics["teacher"]["word_edits"], 0)
+                self.assertEqual(metrics["fitted"]["target_hits"], 0)
+                self.assertEqual(metrics["paired"]["tied"], 24)
+                adapt.bench.save(work / "manifest.json", manifest[::-1])
+                with self.assertRaisesRegex(ValueError, "Misaligned"):
+                    adapt.worker(work, 0, phrases=True)
+
     def test_wrong_plan_stops_before_teacher_downloads(self):
         from unittest.mock import patch
         with TemporaryDirectory() as directory:

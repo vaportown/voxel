@@ -37,8 +37,9 @@ def fit(work, previous=None):
     torch.set_num_threads(1)
     initial = json.loads((work / "initial.json").read_text())
     drills = shape["drillProbes"]
+    phrases = shape.get("phraseProbes", 0)
     if (initial["version"] != 4 or shape["outputs"] != 40 or drills <= 0
-            or shape["probe"]["rows"] != drills + 32):
+            or shape["probe"]["rows"] != phrases + drills + 32):
         raise ValueError("Expected Contacts with drill probes and 32 ordinary probes")
 
     def load(profile):
@@ -67,28 +68,45 @@ def fit(work, previous=None):
             return round(errors.mean().item(), 4)
         return dict(before=mae(reference), after=mae(candidate))
 
-    px, py, *_ = contacts.rows(work, shape, "probe")
+    px, py, kinds, _ = contacts.rows(work, shape, "probe")
     ids = np.memmap(work / "probe.f32", dtype="<f4", mode="r").reshape(
         -1, shape["inputs"] + 43)[:, -2]
     # rows() validates consecutive global sentence IDs. Each spans a
     # variable number of frames, even for the short pronunciation drills.
-    cut = int(np.searchsorted(ids, shape["train"]["rows"] + drills))
+    def bounds(start, stop):
+        return np.searchsorted(ids, [shape["train"]["rows"] + i for i in (start, stop)])
+
+    def group(start, stop):
+        a, b = bounds(start, stop)
+        if not 0 <= a < b <= len(ids):
+            raise ValueError("Empty or misplaced acoustic probes")
+        return score(px[a:b], py[a:b])
+
+    count = phrases + drills
     report = dict(shape=shape, penalty=penalty, fitSeconds=elapsed, bytes=len(payload),
                   parameters=sum(p.numel() for p in base.parameters()),
                   updatedParameters=sum(p.numel() for p in base[-1].parameters()),
                   train=score(x, y), probe=score(px, py),
-                  drills=score(px[:cut], py[:cut]), ordinary=score(px[cut:], py[cut:]))
+                  drills=group(phrases, count), ordinary=group(count, count + 32))
     if "freshDrillProbes" in shape:
-        end = shape["train"]["rows"] + shape["freshDrillProbes"]
-        split = int(np.searchsorted(ids, end))
-        if not 0 < split < cut:
+        end = phrases + shape["freshDrillProbes"]
+        if not phrases < end < count:
             raise ValueError("Expected both fresh and cached drill probes")
-        report["fresh"] = score(px[:split], py[:split])
-        report["cached"] = score(px[split:cut], py[split:cut])
-        report["freshRows"] = []
-        for i in range(shape["train"]["rows"], end):
-            a, b = np.searchsorted(ids, [i, i + 1])
-            report["freshRows"].append(dict(frames=int(b - a), **score(px[a:b], py[a:b])))
+        report["fresh"] = group(phrases, end)
+        report["cached"] = group(end, count)
+        if phrases:
+            report["phrases"] = group(0, phrases)
+            a, b = bounds(0, phrases)
+            report["phraseGroups"] = {}
+            for k, name in enumerate(contacts.GROUPS):
+                mask = kinds[a:b] == k
+                if mask.any():
+                    report["phraseGroups"][name] = dict(
+                        frames=int(mask.sum()), **score(px[a:b][mask], py[a:b][mask]))
+        rows = report["phraseRows" if phrases else "freshRows"] = []
+        for i in range(phrases or end):
+            a, b = bounds(i, i + 1)
+            rows.append(dict(frames=int(b - a), **score(px[a:b], py[a:b])))
     metrics = json.dumps(report, allow_nan=False, indent=2)
     (work / "adapted.json").write_bytes(payload)
     (work / "ridge.json").write_text(metrics)

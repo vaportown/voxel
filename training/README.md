@@ -1,10 +1,10 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `judge`, `adapt`, `heldout`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Choose a training batch without listening to clips
 
-Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations or [extend the pilot](#measure-300-more-pronunciations). Choose `heldout` to compare the saved profiles on 50 new sentences.
+Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations or [extend the pilot](#measure-300-more-pronunciations). Choose `heldout` to compare the saved profiles on 50 new sentences. Use `phrases` to [train on connected phrases](#train-on-connected-phrases).
 
 ```sh
 gh workflow run envelope.yml -f model=audit
@@ -144,6 +144,56 @@ gh workflow run envelope.yml -f model=heldout -f previous=51235963418 -f candida
 ```
 
 The `heldout` artifact contains the transcripts and candidate digest. In both continuation reports, `source` refers to the pilot and `fitted` to the new profile. To repeat the comparison offline from the combined `ridge-features`, pass `--previous` to [ridge.py](ridge.py) with a directory containing the pilot’s `adapted.json`. Keep the pilot in a separate directory. The combined cache stores the 22 new probes before the 12 earlier drills and 32 ordinary sentences. All 11,377 probe frames remain outside the fit.
+
+### Train on connected phrases
+
+Use the saved [300-pronunciation run](https://github.com/vaportown/voxel/actions/runs/51239104001) as the reference while its one-day artifacts are available.
+
+```sh
+gh workflow run envelope.yml -f model=phrases -f previous=51239104001
+```
+
+The [phrase run](https://github.com/vaportown/voxel/actions/runs/51241943559) added 168 short sentences to 607 cached training rows. The [corpus](phrases.json) assigns eight examples to each of 21 words. Each word occurs at the beginning, middle, and end of a sentence. The [pronunciation checks](phrases.mjs) require a following vowel, fricative, stop, and pause across the examples. For example, compare “Wrap each gift in paper,” “Wrap some bread for the journey,” “Can you wrap both presents?” and “Which parcel should I wrap?”
+
+The batch used 1,119 training syllables. The 24 new probes add 160 separate syllables. The [fit](ridge.py) kept both hidden layers frozen and solved once for the output projection using the same starting weights as before. The previous fitted profile served as the reference for scoring. This measures the effect of adding these examples to that cache. It cannot isolate the benefit of phrases versus more training data.
+
+The [tests](phrases.test.mjs) exclude three-word sequences shared with the four recognition sets. The 24 new phrases use four sentences each for “bump,” “switch,” “trunk,” “tap,” “brush,” and “stamp.” Training excludes those exact spellings. Related forms such as “brushed” can occur. The 96 benchmark sentences, 50 rare-word sentences, and 24 /p/ sentences repeat earlier evaluations.
+
+Counting mapped phone pairs across word boundaries gives 568 distinct pairs before training on phrases and 651 afterward. Include boundaries within IPA drills and count hyphenated words as spoken. In the 96 sentences, 408 of 562 boundaries had at least three training examples before the batch, rising to 462. In the 50 rare-word sentences, that count rose from 194 to 224 of 287. This measures exposure.
+
+The connected phrases reduced acoustic error on 23 of 24 new sentences. Recognition gains were small and varied by recognizer. Whisper recovered “stamp” in “She collects every new stamp” and “unreliability” on the 50 rare-word sentences. Wav2Vec2 matched the same target spellings with both profiles. All eight paired word error intervals include zero. Keep the phrase fit experimental.
+
+| Word edits | Saved | With phrases | Paired 95% interval for change in word error rate |
+| --- | ---: | ---: | ---: |
+| Wav2Vec2, 96 benchmark sentences | 81 | 82 | −0.62 to +0.92 pp |
+| Whisper, 96 benchmark sentences | 28 | 25 | −1.23 to 0.00 pp |
+| Wav2Vec2, 50 rare-word sentences | 138 | 136 | −2.03 to +0.87 pp |
+| Whisper, 50 rare-word sentences | 110 | 108 | −1.48 to 0.00 pp |
+| Wav2Vec2, 24 new phrases | 28 | 28 | 0.00 to 0.00 pp |
+| Whisper, 24 new phrases | 15 | 14 | −2.29 to 0.00 pp |
+| Wav2Vec2, 24 /p/ sentences | 31 | 31 | 0.00 to 0.00 pp |
+| Whisper, 24 /p/ sentences | 15 | 15 | 0.00 to 0.00 pp |
+
+Intervals use percentage points and 2,000 paired resamples of whole sentences. The new phrases share six target spellings, so the intervals describe this set. Each of the 24 sentences has one target. The following table counts exact matches anywhere in the transcript.
+
+| New phrases | Wav2Vec2 word edits | Whisper word edits | Wav2Vec2 target hits | Whisper target hits |
+| --- | ---: | ---: | ---: | ---: |
+| Saved profile | 28 | 15 | 13 | 18 |
+| With phrases | 28 | 14 | 13 | 19 |
+| Kokoro | 9 | 2 | 24 | 24 |
+
+| Acoustic error | Saved | With phrases |
+| --- | ---: | ---: |
+| 24 new phrases | 5.1389 dB | 5.1164 dB |
+| 32 ordinary sentences | 4.3303 dB | 4.3255 dB |
+| 50 pronunciations in 22 drills | 5.4533 dB | 5.4335 dB |
+| 25 pronunciations in 12 drills | 5.5743 dB | 5.5477 dB |
+
+Mean absolute error across 40 bands fell by 0.0225 dB on the new phrases. The 95% interval for the change was −0.032 to −0.015 dB across 10,000 paired resamples of the six target words, keeping their four sentences together and weighting by frame count. Among the five frame groups, stop releases had the largest drop, from 7.3939 to 7.3436 dB. They also had the highest remaining error. Those frames cover the full sentences. Agreement with the teacher does not establish naturalness.
+
+The job took 292 seconds on one standard public Linux runner. Feature preparation took 91.1 seconds and the output layer fit took 0.395 seconds. All 92,924 cached training frames matched byte for byte. The 11,377 cached probe frames kept their features and targets. Only their sentence indices changed. The combined archive contains 121,727 training frames and 15,501 probe frames. Both recognizers reproduced all 340 earlier reference transcripts.
+
+In the `adaptation` artifact, `adapt-report.json` calls the saved reference `source` and the phrase fit `fitted`. On the 24 new phrases, `teacher` is Kokoro with `bf_emma` driven by Voxel’s CMUdict phone mapping. That comparison includes the teacher’s own timing. The `ridge-features` archive keeps 775 training rows and 90 probes. The probe order is 24 phrases, 22 later drills, 12 earlier drills, and 32 ordinary sentences. The `advance` flag in `ridge.json` tracks the two older acoustic checks. The phrase run always scores all four recognition sets and leaves the default voice unchanged.
 
 ## Measure filtered voice quality
 
