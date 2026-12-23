@@ -71,7 +71,7 @@ def replay_files(work, lane, stage):
 def positions(lane, length, part, parts):
     # Adjacent placetext rows match the vowel, punctuation, and sentence
     # position. A plain two-way stride would send all /p/ to one runner.
-    if lane not in ("placetext", "transferplace") and lane not in shape_check.PAIRS:
+    if lane not in ("placetext", "transferplace", "feedbackrepeat") and lane not in shape_check.PAIRS:
         return range(part, length, parts)
     if lane in ("barpairs", "jetpairs", "votchoices"):
         # Compare both voicing directions in every preceding context
@@ -116,7 +116,7 @@ def measure(work, lane, part, parts):
 def check_row(case, row, stage):
     expected = {k: v for k, v in case.items() if k not in ("names", "cached")}
     fields = {"audio", "quality", "heard"}
-    if stage == "fresh" and case["set"] == "listening":
+    if stage == "fresh" and (case["set"] == "listening" or "alternatives" in case):
         fields.add("losses")
         if (not isinstance(row.get("losses"), dict) or list(row["losses"]) != case["names"]
                 or any(not isinstance(values, list) or len(values) != len(case.get("alternatives", (None, None))) or

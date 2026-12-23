@@ -291,6 +291,63 @@ The 6 ms delay changed the RMS on 22 of the 24 sentences. Wav2Vec2 recovered “
 
 The 6 ms delay affected seven of the 96 benchmark sentences by RMS. Edits went from 62 / 20 to 62 / 19 as Whisper recovered “puppy” from “coffee.” The 24 probes went from 21 / 4 to 21 / 5 as Whisper changed “stop” to “start” in the airport question. Counts stayed at 131 / 114 on the rare set and 24 / 5 on the phrases. All 240 singing hashes matched again. Keep the delays experimental.
 
+## Train /p/ with recognition feedback
+
+Keep `sm2` as the reference voice. Half gain helped Whisper recover two more words in conversational sentences, but it gave no gain in the matched neutral phrases. Both benchmark corrections involved the same word, “puppy.”
+
+Run the [training comparison](https://github.com/vaportown/voxel/actions/runs/51403881843) and [evaluation](https://github.com/vaportown/voxel/actions/runs/51404949130) separately. Evaluation uses the [committed gains](feedback-model.json).
+
+```sh
+gh workflow run envelope.yml -f model=phase-feedback-fit -f runners=2
+gh workflow run envelope.yml -f model=phase-feedback -f runners=4
+```
+
+[Liu and colleagues](https://speech.ee.ntu.edu.tw/~tlkagk/paper/asr-guided-tacotron.pdf#page=3) used a pretrained recognizer to guide speech synthesis during style transfer. Here [the optimizer](feedback_fit.py) backpropagates Wav2Vec2 recognition errors through the final waveform. It adjusts 35 gains shared by all eligible /p/ onsets. [The renderer](feedback.mjs) applies seven bands at five positions across closure, release, and up to 24 ms of the next vowel. Pitch, phone timing, and the speech model stay fixed. Rendering needs neither recognizer.
+
+Each of the [12 training words](feedback-train.json) occurs in three sentences. For “pot,” the other labels use “tot,” “cot,” and “got.” Each quartet has the same rhyme in CMUdict. Some alternatives are names. The primary filter (`fb1`) penalizes close competitors as well as the CTC cost of the intended sentence. A second fit (`fb0`) uses the intended sentence alone. A third setting (`fb2`) halves the primary gains in decibels. The [training report](feedback-report.json) records eight passes per fit. On four separate development words in three sentences each, `fb1` raised correct four-way choices from 5 to 9 of 12. Unconstrained Wav2Vec2 transcripts contained the exact word in 1 of 12 cases with either voice.
+
+Whisper tiny.en received only audio. We fixed the training procedure and chose `fb1` as the primary filter for the first panel before scoring with Whisper. Count exact target words in its unrestricted transcriptions of [32 new /p/ sentences](feedback-lines.json). The [panel tests](feedback-lines.test.mjs) exclude prior spellings and pronunciations and cover all 15 full vowel nuclei. Word edits and mean predicted quality include 16 more sentences with /k/, /t/, or /g/ and no /p/, for 279 words in total.
+
+| Voice | Whisper /p/ hits | Wav2Vec2 /p/ hits | Whisper edits | Wav2Vec2 edits | Mean UTMOS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 20 | 16 | 46 | 56 | 2.813 |
+| Contrastive `fb1` | 21 | 18 | 44 | 53 | 2.815 |
+| Target only `fb0` | 20 | 17 | 45 | 56 | 2.813 |
+| Half gain `fb2` | 22 | 18 | 42 | 54 | 2.814 |
+| Kokoro bf_emma | 28 | 28 | 18 | 20 | 4.316 |
+
+For `fb1`, the paired 95% bootstrap interval for the change in target accuracy spans -9.4 to +15.7 percentage points across 2,000 sentence resamples.
+
+Whisper recovered “pardon,” “puddles,” and “pint,” and lost “pilots” and “packet.” The [waveform check](feedback-locality.mjs) found no changes outside the eligible windows and no changes to any control. The four-way Wav2Vec2 diagnostic rose from 29 to 30 of 32. In separate comparisons out of 32, the intended spelling beat the k alternative 29 times with `sm2` and 30 with `fb1`. It beat t 32 times with both voices and g 30 and 32 times, respectively. This diagnostic changes the first letter of the target and can produce nonwords. It measures a spelling preference, which can depend on the sentence and the recognizer.
+
+### Check the half gain on different words
+
+Whisper recovered two extra targets at half gain and lost none on the first panel. That result motivated a [second evaluation](https://github.com/vaportown/voxel/actions/runs/51406533526). Run it with `gh workflow run envelope.yml -f model=phase-feedback-context -f runners=4`.
+
+The second evaluation fixes `fb2` as primary before scoring [32 more words](feedback-repeat.json). Each appears in a short neutral phrase and a conversational sentence. Both takes run on one worker. [The audit](feedback_repeat.py) resamples words with both contexts together. Each hit column counts words out of 32. “Both” requires the same target to appear in both transcripts. Edits cover all 309 words in the 64 sentences.
+
+| Voice | Whisper neutral | Whisper conversation | Whisper both | Wav2Vec2 neutral | Wav2Vec2 conversation | Wav2Vec2 both | Whisper edits | Wav2Vec2 edits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 17 | 19 | 11 | 9 | 15 | 6 | 46 | 72 |
+| Half gain `fb2` | 17 | 21 | 12 | 13 | 17 | 10 | 44 | 66 |
+| Full gain `fb1` | 17 | 22 | 12 | 13 | 18 | 11 | 43 | 65 |
+| Kokoro bf_emma | 27 | 27 | 24 | 22 | 27 | 21 | 18 | 30 |
+
+Whisper recovered “poncho” and “paste” in conversation at half gain, with no lost targets. Across both contexts, the paired change in Whisper target accuracy was +3.1 percentage points. Its 95% bootstrap interval ran from 0.0 to +7.8 points. Mean UTMOS was 2.935 for `sm2`, 2.940 at half gain, and 4.290 for Kokoro.
+
+### Check the earlier prompts
+
+Word edits appear in Whisper / Wav2Vec2 order. The reference transcripts match across runs for all 194 prompts.
+
+| Set | Reference | Full gain | Half gain |
+| --- | ---: | ---: | ---: |
+| 96 benchmark sentences | 20 / 62 | 18 / 64 | 18 / 62 |
+| 24 probes | 4 / 21 | 5 / 21 | 4 / 21 |
+| 24 phrases | 5 / 24 | 5 / 24 | 5 / 24 |
+| 50 rare sentences | 114 / 131 | 114 / 132 | 113 / 132 |
+
+All 240 singing hashes matched across 48 cases and five settings. The second evaluation reused the same renderer and weights. Recognizer scores and UTMOS cannot establish listener preference.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

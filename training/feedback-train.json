@@ -1,0 +1,18 @@
+[
+  {"frame": "He said _ again.", "words": ["pot", "tot", "cot", "got"]},
+  {"frame": "Did she mean _?", "words": ["pad", "tad", "cad", "gad"]},
+  {"frame": "She wrote _ below.", "words": ["pap", "tap", "cap", "gap"]},
+  {"frame": "Why did he say _?", "words": ["puff", "tough", "cuff", "guff"]},
+  {"frame": "Did you hear _ earlier?", "words": ["putt", "tut", "cut", "gut"]},
+  {"frame": "Our answer was _.", "words": ["pour", "tore", "core", "gore"]},
+  {"frame": "They heard _ all day.", "words": ["pie", "tie", "kai", "guy"]},
+  {"frame": "Did he say _?", "words": ["pail", "tail", "kale", "gale"]},
+  {"frame": "Who said _ first?", "words": ["pill", "till", "kill", "gill"]},
+  {"frame": "We heard him say _.", "words": ["posts", "toasts", "coasts", "ghosts"]},
+  {"frame": "We say _ aloud.", "words": ["pool", "tool", "cool", "ghoul"]},
+  {"frame": "Did she say _?", "words": ["perry", "terry", "kerry", "gary"]},
+  {"frame": "Who heard _ before?", "words": ["poles", "tolls", "coals", "goals"]},
+  {"frame": "We both said _.", "words": ["pang", "tang", "kang", "gang"]},
+  {"frame": "She said _ earlier.", "words": ["pod", "todd", "cod", "god"]},
+  {"frame": "How do you say _?", "words": ["pea", "tee", "key", "ghee"]}
+]

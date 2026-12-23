@@ -111,7 +111,7 @@ def worker(work, phase, part):
         for i in assigned:
             heard = results[i]["heard"]
             labels = None
-            if phase == "fresh" and engine == "ctc" and rows[i].get("set") == "listening":
+            if phase == "fresh" and engine == "ctc" and (rows[i].get("set") == "listening" or "alternatives" in rows[i]):
                 labels = listening_decode.labels(rows[i])
                 results[i]["losses"] = {}
             for name in rows[i]["names"]:
