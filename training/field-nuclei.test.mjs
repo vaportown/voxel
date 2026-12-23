@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { parseDictionary } from "../english.mjs";
 import { dimensions, frames } from "../contour.mjs";
-import { diphthongs, plan } from "../plan.mjs";
+import { diphthongs, plan, vowel } from "../plan.mjs";
 import { presets, rate } from "../singer.mjs";
 import { speech } from "../speech.mjs";
 import { markWords, nuclei, vowelEdge, wordEdges } from "./nuclei.mjs";
@@ -133,4 +135,37 @@ test("continuous gating changes a spoken glide but preserves adjacent vowels and
   assert.deepEqual(render(glide, nuclei.nj0), moving);
   for (const line of [[note("a", .14), note("ɪ", .10)], [[57, .24, "aɪ"]]])
     assert.deepEqual(render(line, nuclei.njv), render(line, nuclei.njw));
+});
+
+test("the two speech panels keep distinct diphthong and lexical boundaries", {
+  skip: !process.env.CMUDICT,
+}, () => {
+  const dictionary = parseDictionary(readFileSync(process.env.CMUDICT, "utf8"));
+  let joins = 0, hiatus = 0, glides = 0, affected = 0, interior = 0, resets = 0;
+  for (const name of ["nuclei", "joins"]) {
+    const groups = JSON.parse(readFileSync(new URL(name + "-lines.json", import.meta.url)));
+    for (const text of Object.values(groups).flat()) {
+      const { line } = speech(text, { dictionary });
+      const { notes, phones } = plan(markWords(line, text, dictionary));
+      const before = glides;
+      for (const [i, n] of notes.entries()) {
+        if (n.speech.wordStart && i) {
+          joins++;
+          if (!notes[i-1].group.coda.length && !n.group.onset.length) hiatus++;
+        }
+        if (diphthongs.includes(n.group.nucleus)) glides++;
+      }
+      if (glides > before) affected++;
+      for (const p of phones) {
+        if (!(p.symbol in vowel) || !diphthongs.includes(p.group.nucleus)) continue;
+        for (let i = Math.floor(p.start * 100); i * .01 < p.end; i++) {
+          const t = i * .01;
+          if (t < p.start || vowelEdge(p, t, true) < .03) continue;
+          interior++;
+          if (vowelEdge(p, t, false) <= .015) resets++;
+        }
+      }
+    }
+  }
+  assert.deepEqual([joins, hiatus, glides, affected, interior, resets], [505, 73, 168, 81, 1821, 503]);
 });
