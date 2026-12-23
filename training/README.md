@@ -76,6 +76,26 @@ The [corrected sweep](https://github.com/vaportown/voxel/actions/runs/5137589284
 
 Four of six phase settings tied the reference at 31 Wav2Vec2 and 18 Whisper edits. The diagnostic `pd2` changed mean UTMOS from 2.785 to 2.787. All eight aspiration settings added at least three Wav2Vec2 edits. None of the 14 settings qualified for a fresh test. All 240 singing comparisons matched.
 
+## Separate a stop release from /s/ and /z/
+
+Choose `phase-sibilants` to compare the same [eight word pairs](jet-lines.json) after *try*, *type*, and *write*. The carrier words share /aɪ/ and vary in other sounds. Each runner keeps all six recordings of a contrast together. The vowel context is an untreated control.
+
+The [sibilant experiment](jet.mjs) changes energy above 3.2 kHz following a damped stop release. Test a dip at the boundary, a shift in peak time, and a 4 dB boost for /s/ or cut for /z/. Compare all seven combinations against the unmodified speech reference. The fixed regression candidate `jt6` applies all three changes. Use the matched panel for /z/ because the 96 sentences have no eligible stop-to-/z/ join.
+
+[The run](https://github.com/vaportown/voxel/actions/runs/51376927480) found 24 of 48 individual CTC choices correct for `sm2`, 26 for `jt6`, and 35 for Kokoro. Both gains were after *type*, on *zone* and *zag*. The vowel controls kept the same levels, CTC costs, and transcripts. Open transcription on those 48 clips went from 98 and 50 edits to 99 and 51. On the 96-sentence regression set, `jt6` changed ten recordings and tied `sm2` at 62 and 20 edits. All 240 singing comparisons matched.
+
+### Recheck an archived speech comparison
+
+Run the paired scorer on saved transcripts with a named comparison voice. It validates the 96 sentences and the saved counts, then resamples whole sentences with the trial and comparison together. The interval describes variation across those sentences. Reuse of the same prompts limits conclusions about new text.
+
+```sh
+python3 training/paired_96.py path/to/jetcheck.json
+python3 training/flow_audit.py flow path/to/passage.json
+python3 training/flow_audit.py cycle path/to/cycletext.json
+```
+
+The last two commands look for target words both decoders recover from Kokoro. Of 96 targets, 80 met this criterion. Both decoders missed seven of those on `sm2`, including six in the aspirated group. This diagnostic excludes some hard prompts and counts exact spellings. Keep the original full-set scores alongside it. Inspect the whole word before attributing a miss to its initial consonant.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
