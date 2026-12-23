@@ -1,6 +1,6 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs set the OpenMP, OpenBLAS, and MKL thread limits to one. The two [speech fine-tunes](#compare-vowel-control-and-consonant-clarity) use two PyTorch threads. The timeout is ten minutes per job for the `phase` workers, `lab`, `lab-harmonics`, `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs set the OpenMP, OpenBLAS, and MKL thread limits to one. The two [speech fine-tunes](#compare-vowel-control-and-consonant-clarity) use two PyTorch threads. The three `phase-fieldfit` workers each have a 16-minute timeout. The timeout is ten minutes per job for the other `phase` workers, `lab`, `lab-harmonics`, `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Choose a runner limit for speech evaluations
 
@@ -347,6 +347,74 @@ Word edits appear in Whisper / Wav2Vec2 order. The reference transcripts match a
 | 50 rare sentences | 114 / 131 | 114 / 132 | 113 / 132 |
 
 All 240 singing hashes matched across 48 cases and five settings. The second evaluation reused the same renderer and weights. Recognizer scores and UTMOS cannot establish listener preference.
+
+## Learn a correction across speech sounds
+
+Fit three speech filters on public CPU runners. The second command evaluates the [committed weights](field-model.json). It does not replace them with the result of the first command.
+
+```sh
+gh workflow run envelope.yml -f model=phase-field-fit -f runners=4
+gh workflow run envelope.yml -f model=phase-field -f runners=4
+```
+
+[Training](https://github.com/vaportown/voxel/actions/runs/51409710008) used 112 sentences for three passes. Each fit learned 987 gains on the final 24 kHz signal. The [renderer](field.mjs) interpolates between three positions per phone across seven frequency bands up to 8 kHz. It treats stop closures and bursts separately. Corrections stay within 3 dB for vowels and 5 dB for consonants. Of 47 entries, 43 changed. The other four, /ɒ/, /ɜ/, /ɾ/, and /ʔ/, retain unity gain. Speech playback needs neither teacher audio nor a recognizer.
+
+The [joint fit](field_fit.py) adds Wav2Vec2 transcript loss to 24 times the mean cosine distance from Kokoro bf_emma at encoder layers 4 and 8. Compare intermediate representations on each recording's own time axis by aligning phone and release landmarks. [Wang et al.](https://www.isca-archive.org/ssw_2023/wang23_ssw.pdf) studied intermediate speech representations. The layers and weighting here are choices for this experiment.
+
+On 16 additional training-corpus sentences, the joint fit reduced transcript loss from 1.664 to 1.656 and cosine distance from 0.193 to 0.185. Transcript loss alone reached 1.497 and 0.208. Feature matching alone reached 1.692 and 0.183. These diagnostics reuse material from the base model.
+
+[Evaluation](https://github.com/vaportown/voxel/actions/runs/51411611111) fixed the joint fit as the primary candidate before scoring. The [first two panels](field-lines.json) each contain 24 ordinary sentences and 24 with difficult transitions. Whisper tiny.en transcribed audio without access to the text. Wav2Vec2 also supplied the training gradients. UTMOS estimates quality on the original signal and on a copy with trimmed edge silence and matched levels.
+
+| Voice | First 281 words, Whisper / Wav2Vec2 edits | Mean UTMOS | Next 286 words, Whisper / Wav2Vec2 edits | Mean UTMOS |
+| --- | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 17 / 56 | 2.878 | 22 / 62 | 2.861 |
+| Transcript `fd0` | 17 / 56 | 2.609 | | |
+| Features `fd2` | 15 / 50 | 2.872 | | |
+| Joint `fd1` | 15 / 49 | 2.825 | 18 / 47 | 2.810 |
+| Kokoro bf_emma | 4 / 25 | 4.324 | 5 / 23 | 4.322 |
+
+Over both panels, Whisper edits fell from 39 to 33. The paired 95% interval for the word error rate change spanned −2.31 to +0.18 percentage points. Wav2Vec2 edits fell from 118 to 96, with an interval from −6.50 to −1.43 points. Predicted quality fell 0.052 points, beyond the 0.03 limit. Keep `sm2` as the reference. All 240 singing hashes matched the previous run.
+
+### Test a neural decoder on the physical voice
+
+On a [third panel](resynthesis-lines.json), feed each Voxel waveform through the [Vocos](https://arxiv.org/abs/2306.00814) mel encoder and decoder. The [pinned model](https://huggingface.co/charactr/vocos-mel-24khz/blob/0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21/config.yaml) uses the voice's own 100-channel mel spectrogram. It receives no teacher audio. Reconstruction can change both phase and spectral detail. Match active RMS, cap peaks at 0.98, and retain every clip's length.
+
+On those 308 words, adding Vocos to `fd1` raised predicted quality from 2.711 to 2.994 and moved Whisper edits from 33 to 30. Adding it to `sm2` raised predicted quality from 2.772 to 3.043 and moved edits from 34 to 35. Choose the combination `vc1` for a [separate confirmation](https://github.com/vaportown/voxel/actions/runs/51413141830) on [48](rebuild-lines.json) plus [48 more sentences](restore-lines.json). Keep the first observation out of this estimate.
+
+```sh
+gh workflow run envelope.yml -f model=phase-field-repeat -f runners=6
+```
+
+Download the `research-phase-fieldrebuild` and `research-phase-fieldrestore` artifacts. To recompute the paired scores, run this from the repository root with both reports in your current directory. Each of the 2,000 draws resamples sentences within each panel and group. The `voxel-examples` artifact contains four Voxel settings on sentences 1, 3, 25, and 27 of the first confirmation panel.
+
+```sh
+python3.11 -m training.resynthesis fieldrebuild.json fieldrestore.json
+```
+
+| Voice on 587 new words | Whisper edits | Wav2Vec2 edits | UTMOS | Matched UTMOS |
+| --- | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 38 | 113 | 2.833 | 2.876 |
+| Joint `fd1` | 39 | 101 | 2.775 | 2.822 |
+| Reference with Vocos `vc0` | 47 | 126 | 3.099 | 3.124 |
+| Joint with Vocos `vc1` | 39 | 115 | 3.060 | 3.082 |
+| Kokoro bf_emma | 26 | 45 | 4.326 | 4.326 |
+
+Against `sm2`, `vc1` improved UTMOS on 83 of 96 sentences. The mean change was +0.227 (95% interval +0.185 to +0.267). This closes 15.2% of the predicted quality gap to Kokoro. At matched levels the gain was +0.206 (+0.165 to +0.247). Whisper edits changed by +3 and −2 on the two panels. The joint word error rate change was +0.17 percentage points (−1.19 to +1.53). Only the quality gain replicated. Neither recognizer nor UTMOS establishes human preference.
+
+The reference with Vocos alone scored highest among the Voxel variants for predicted quality but added nine Whisper edits. The joint filter recovered eight of them. On the 48 ordinary sentences, `vc1` made 19 Whisper edits against 16 for `sm2`. On the 48 transition sentences it made 20 against 22. Neither subset establishes a recognition gain.
+
+| Repeated set | Reference Whisper / Wav2Vec2 | Joint filter | Joint filter with Vocos |
+| --- | ---: | ---: | ---: |
+| 96 sentences | 20 / 62 | 15 / 59 | 19 / 64 |
+| 50 rare-word prompts | 114 / 131 | 97 / 127 | 104 / 128 |
+| 24 stop probes | 4 / 21 | 4 / 16 | 6 / 23 |
+| 24 short phrases | 5 / 24 | 5 / 18 | 6 / 25 |
+
+Keep resynthesis optional. The combined version took 207 ms per second of audio on the confirmation workers, including 50 ms for Vocos. These are warm elapsed times on shared CPUs excluding loading, disk access, and text processing. The [WAV adapter](vocoder.py) takes 20 ms to 30 seconds of mono 24 kHz PCM16 audio. Use the CPU dependencies from [the workflow](../.github/workflows/research.yml). The first call downloads 54.4 MB of pinned assets. Evaluation feeds float samples directly to Vocos, so results from a 16-bit WAV can differ.
+
+```sh
+python3.11 -m training.vocoder ./cache fd1.wav vc1.wav
+```
 
 ## Render the experimental singing voice
 
