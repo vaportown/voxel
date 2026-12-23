@@ -112,12 +112,22 @@ export function color(source) {
 export function codaMix(phones, weights) {
   const spans = [];
   for (let i = 2; i < phones.length; i++) {
-    const p = phones[i], closure = phones[i - 1], before = phones[i - 2];
-    if (p.symbol !== "p" || !p.burst || before.group !== p.group ||
-        !(before.symbol in vowel) || closure.start < p.group.start) continue;
+    const p = phones[i],
+      closure = phones[i - 1],
+      before = phones[i - 2];
+    if (
+      p.symbol !== "p" ||
+      !p.burst ||
+      before.group !== p.group ||
+      !(before.symbol in vowel) ||
+      closure.start < p.group.start
+    )
+      continue;
     const [shut, burst] = weights[p.linked ? "linked" : "final"];
     if (!shut && !burst) continue;
-    const start = closure.start * rate, edge = p.start * rate, end = p.end * rate;
+    const start = closure.start * rate,
+      edge = p.start * rate,
+      end = p.end * rate;
     const fade = Math.min(0.004 * rate, (edge - start) / 2, (end - edge) / 2);
     spans.push({ start, edge, end, fade, shut, burst });
   }
@@ -131,7 +141,8 @@ export function codaMix(phones, weights) {
     const { start, edge, end, fade, shut, burst } = span;
     if (i < start + fade) return 1 - shut * ease((i - start) / fade);
     if (i < edge - fade) return 1 - shut;
-    if (i < edge) return 1 - (shut + (burst - shut) * ease((i - edge + fade) / fade));
+    if (i < edge)
+      return 1 - (shut + (burst - shut) * ease((i - edge + fade) / fade));
     if (i < end - fade) return 1 - burst;
     return 1 - burst * ease((end - i) / fade);
   };

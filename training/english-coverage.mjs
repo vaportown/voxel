@@ -2,7 +2,7 @@
 // pronunciation once, including numbered variants. They do not measure usage
 // in conversation, or whether listeners recognize the resulting sounds.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseDictionary, pronounce, tokenize } from "../english.mjs";
 import { syllable } from "../plan.mjs";
@@ -10,9 +10,13 @@ import { coverage } from "./coverage.mjs";
 import { prepare } from "./phones.mjs";
 
 function contacts() {
-  const read = (name) => JSON.parse(readFileSync(new URL(name + ".json", import.meta.url)));
-  return [...read("conversation").filter((row) => row.split === "train"),
-    ...read("extended"), ...coverage()];
+  const read = (name) =>
+    JSON.parse(readFileSync(new URL(name + ".json", import.meta.url)));
+  return [
+    ...read("conversation").filter((row) => row.split === "train"),
+    ...read("extended"),
+    ...coverage(),
+  ];
 }
 
 const orders = ["phones", "diphones", "triphones"];
@@ -31,7 +35,7 @@ function phoneReader() {
   };
 }
 
-function knownPronunciation(word, phone) {
+function defaultPronunciation(word, phone) {
   let tokens;
   try {
     tokens = tokenize(word);
@@ -41,7 +45,10 @@ function knownPronunciation(word, phone) {
     if (/has no sung vowel|Split long words/.test(error.message)) return null;
     throw error;
   }
-  return tokens.some((token) => token.guessed) ? null : tokens.flatMap(phone).join(" ");
+  return {
+    guessed: tokens.some((token) => token.guessed),
+    phones: tokens.flatMap(phone).join(" "),
+  };
 }
 
 function tally(entries) {
@@ -68,8 +75,7 @@ function tally(entries) {
 // Greedy set cover, one vote per missing context type. An old score is
 // always an upper bound. Recheck only the highest bucket, moving candidates
 // down on demand. FIFO within each bucket makes ties reproducible.
-function plan(buckets, stats) {
-  const firstWords = [];
+function plan(buckets, stats, keys) {
   const milestones = {};
   const checkpoints = [];
   let words = 0;
@@ -77,7 +83,14 @@ function plan(buckets, stats) {
     milestones[name] = {};
     for (const unit of ["types", "occurrences"]) {
       const { total, seen } = stats[name][unit];
-      milestones[name][unit] = { seen, total, at90: null, at95: null, at99: null, at100: null };
+      milestones[name][unit] = {
+        seen,
+        total,
+        at90: null,
+        at95: null,
+        at99: null,
+        at100: null,
+      };
     }
   }
   function update() {
@@ -113,17 +126,87 @@ function plan(buckets, stats) {
         order.occurrences.seen += entry.count;
       }
       words++;
-      if (words <= 32) firstWords.push(candidate.word);
+      keys.push(candidate.word);
       update();
       if ([10, 32, 100, 250, 500, 1000, 2000, 5000].includes(words)) snapshot();
     }
     buckets[score] = null;
   }
   if (checkpoints.at(-1).words !== words) snapshot();
-  return { words, firstWords, checkpoints, milestones };
+  return { words, firstWords: keys.slice(0, 32), checkpoints, milestones };
 }
 
-export function englishCoverage(text, rows = contacts()) {
+// Partial Fisher-Yates shuffle of every selectable pronunciation, including
+// those that add nothing. Use xorshift32 and reject the uneven last interval
+// before reducing its nonzero outputs to an index.
+function randomBaseline(pool, stats, checkpoints, candidates, prefixes) {
+  const seed = 0x766f7865;
+  let state = seed;
+  function draw(n) {
+    const limit = Math.floor(0xffffffff / n) * n;
+    let value;
+    do {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      value = (state >>> 0) - 1;
+    } while (value >= limit);
+    return value % n;
+  }
+  // Compare at equal syllable budgets as well as equal word counts.
+  // The greedy order often starts with unusually long words.
+  const start = () =>
+    Object.fromEntries(orders.map((name) => [name, stats[name].types.seen]));
+  const counts = start(),
+    greedy = start(),
+    seen = new Set(),
+    selected = new Set();
+  let drawn = 0,
+    spent = 0,
+    limit = 0;
+  function add(candidate, set, sums) {
+    for (const entry of candidate.missing) {
+      if (!set.has(entry)) sums[entry.order]++;
+      set.add(entry);
+    }
+  }
+  function next() {
+    const i = draw(pool.length);
+    const chosen = pool[i];
+    pool[i] = pool.at(-1);
+    pool.pop();
+    return chosen;
+  }
+  const points = [],
+    budgets = [];
+  let candidate = pool.length ? next() : null;
+  const record = () => {
+    if (checkpoints[points.length]?.words === drawn)
+      points.push({ words: drawn, ...counts });
+  };
+  record();
+  function consume() {
+    add(candidate, seen, counts);
+    spent += candidate.syllables;
+    drawn++;
+    record();
+    candidate = pool.length ? next() : null;
+  }
+  for (const [i, choice] of candidates.entries()) {
+    add(choice, selected, greedy);
+    limit += choice.syllables;
+    if (!prefixes.has(i + 1)) continue;
+    while (candidate && spent + candidate.syllables <= limit) consume();
+    budgets.push({
+      greedy: { words: i + 1, syllables: limit, ...greedy },
+      random: { words: drawn, syllables: spent, ...counts },
+    });
+  }
+  while (drawn < checkpoints.at(-1).words) consume();
+  return { seed, checkpoints: points, budgets };
+}
+
+export function englishCoverage(text, rows = contacts(), { planFile } = {}) {
   const dictionary = parseDictionary(text);
   const phone = phoneReader();
   const contexts = new Map();
@@ -162,11 +245,23 @@ export function englishCoverage(text, rows = contacts()) {
     record(word);
   }
 
-  const builtIn = { eligibleHeadwords: 0, withoutGuess: 0, matchingAnyVariant: 0 };
+  const builtIn = {
+    eligibleHeadwords: 0,
+    withoutGuess: 0,
+    matchingAnyVariant: 0,
+  };
+  const unaided = {
+    eligibleHeadwords: 0,
+    guessed: 0,
+    rejected: 0,
+    guessedMatchingAnyVariant: 0,
+    matchingAnyVariant: 0,
+    matchRate: null,
+  };
   const pronunciations = new Map();
   const buckets = [];
+  const pool = [];
   let skippedNoVowel = 0;
-  let selectable = 0;
   // An alias lets the normal CMUdict converter handle even spellings that
   // contain punctuation. Only single English lexemes can enter the plan.
   const alias = new Map();
@@ -176,39 +271,84 @@ export function englishCoverage(text, rows = contacts()) {
       continue;
     }
     alias.set("entry", codes);
-    const phones = pronounce("entry", alias).flatMap(phone);
+    const parts = pronounce("entry", alias);
+    const phones = parts.flatMap(phone);
     const missing = new Set();
     record(phones, missing);
     const base = word.replace(/\(\d+\)$/, "");
     if (!/^'?[a-z]+(?:['-][a-z]+)*$/.test(base)) continue;
-    selectable++;
-    if (missing.size)
-      (buckets[missing.size] ??= []).push({ word, missing: [...missing] });
+    const candidate = { word, syllables: parts.length, missing: [...missing] };
+    pool.push(candidate);
+    if (missing.size) (buckets[missing.size] ??= []).push({ ...candidate });
 
     if (!pronunciations.has(base)) {
       builtIn.eligibleHeadwords++;
-      const known = knownPronunciation(base, phone);
-      if (known) builtIn.withoutGuess++;
-      pronunciations.set(base, known);
+      const result = defaultPronunciation(base, phone);
+      if (!result) unaided.rejected++;
+      else if (result.guessed) unaided.guessed++;
+      else builtIn.withoutGuess++;
+      pronunciations.set(base, result);
     }
-    if (pronunciations.get(base) && pronunciations.get(base) === phones.join(" ")) {
-      builtIn.matchingAnyVariant++;
+    const result = pronunciations.get(base);
+    if (result && result.phones === phones.join(" ")) {
+      if (result.guessed) unaided.guessedMatchingAnyVariant++;
+      else builtIn.matchingAnyVariant++;
       pronunciations.set(base, null);
     }
   }
-  if (dictionary.size === skippedNoVowel) throw Error("Provide pronunciations with vowels.");
+  if (dictionary.size === skippedNoVowel)
+    throw Error("Provide pronunciations with vowels.");
+  unaided.eligibleHeadwords = builtIn.eligibleHeadwords;
+  unaided.matchingAnyVariant =
+    builtIn.matchingAnyVariant + unaided.guessedMatchingAnyVariant;
+  if (unaided.eligibleHeadwords)
+    unaided.matchRate = unaided.matchingAnyVariant / unaided.eligibleHeadwords;
   const stats = {};
   const entries = [...contexts.values()];
-  for (const name of orders) stats[name] = tally(entries.filter((entry) => entry.order === name));
+  for (const name of orders)
+    stats[name] = tally(entries.filter((entry) => entry.order === name));
   const source = {
     sha256: createHash("sha256").update(text).digest("hex"),
-    pronunciations: dictionary.size - skippedNoVowel, skippedNoVowel, selectable,
+    pronunciations: dictionary.size - skippedNoVowel,
+    skippedNoVowel,
+    selectable: pool.length,
   };
-  return { source, training, builtIn, ...stats, plan: plan(buckets, stats) };
+  const keys = [];
+  const greedy = plan(buckets, stats, keys);
+  const byKey = new Map(pool.map((item) => [item.word, item]));
+  const prefixes = new Set(greedy.checkpoints.map((p) => p.words));
+  for (const order of Object.values(greedy.milestones))
+    for (const metric of Object.values(order))
+      for (const level of [90, 95, 99, 100]) prefixes.add(metric["at" + level]);
+  const random = randomBaseline(
+    pool,
+    stats,
+    greedy.checkpoints,
+    keys.map((key) => byKey.get(key)),
+    prefixes,
+  );
+  if (planFile !== undefined)
+    writeFileSync(planFile, JSON.stringify(keys, null, 2) + "\n", {
+      flag: "wx",
+    });
+  return { source, training, builtIn, ...stats, plan: greedy, unaided, random };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.length !== 3)
-    throw Error("Run node training/english-coverage.mjs /path/to/cmudict.dict");
-  console.log(JSON.stringify(englishCoverage(readFileSync(process.argv[2], "utf8")), null, 2));
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const [path, option, planFile] = process.argv.slice(2);
+  if (
+    !path ||
+    (process.argv.length !== 3 &&
+      (process.argv.length !== 5 || option !== "--plan" || !planFile))
+  )
+    throw Error(
+      "Run node training/english-coverage.mjs /path/to/cmudict.dict [--plan file.json]",
+    );
+  const report = englishCoverage(readFileSync(path, "utf8"), contacts(), {
+    planFile,
+  });
+  console.log(JSON.stringify(report, null, 2));
 }

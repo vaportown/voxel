@@ -6,12 +6,12 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit]
 permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit'
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -321,9 +321,9 @@ jobs:
           if-no-files-found: error
 
   judge:
-    if: github.event.repository.private == false && inputs.model == 'judge'
+    if: github.event.repository.private == false && (inputs.model == 'judge' || inputs.model == 'audit')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ inputs.model == 'audit' && 3 || 10 }}
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -347,7 +347,8 @@ jobs:
           cd pilot
           curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o cmudict.dict
           echo '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22  cmudict.dict' | sha256sum -c -
-          node "$GITHUB_WORKSPACE/training/english-coverage.mjs" cmudict.dict > coverage.json
+          node "$GITHUB_WORKSPACE/training/english-coverage.mjs" cmudict.dict --plan plan.json > coverage.json
+          node "$GITHUB_WORKSPACE/training/drills.mjs" cmudict.dict plan.json 75 > drills.json
           node "$GITHUB_WORKSPACE/training/auto-listen.mjs" > controls.json
           node "$GITHUB_WORKSPACE/training/quality-audit.mjs" > quality-audit.json
       - uses: actions/upload-artifact@v4
@@ -356,16 +357,21 @@ jobs:
           path: |
             ${{ runner.temp }}/pilot/coverage.json
             ${{ runner.temp }}/pilot/controls.json
+            ${{ runner.temp }}/pilot/plan.json
+            ${{ runner.temp }}/pilot/drills.json
             ${{ runner.temp }}/pilot/quality-audit.json
           retention-days: 1
           if-no-files-found: error
       - name: Install CPU decoders
+        if: inputs.model == 'judge'
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
       - name: Fit on 24 phrases and test on 24 new phrases and the matched 96
+        if: inputs.model == 'judge'
         run: python training/coda.py "$RUNNER_TEMP/pilot"
       - uses: actions/upload-artifact@v4
+        if: inputs.model == 'judge'
         with:
           name: coda
           path: ${{ runner.temp }}/pilot/coda-report.json
