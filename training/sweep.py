@@ -62,7 +62,7 @@ def replay_files(work, lane, stage):
              "out/recurrent.json", "out/dilated.json"]
     if stage == "regression":
         files.extend(["cache/plan.json", "cache/adapt-report.json"])
-    if (lane in shape_check.FLOW or lane in shape_check.BAR or lane in ("cycle", "flow", "guide", "diction", "words", "wordcheck")
+    if (lane in shape_check.FLOW or lane in shape_check.BAR or lane in ("dispersion", "cycle", "flow", "guide", "diction", "words", "wordcheck")
             or lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
         files.append("out/broad-net.json")
     return files
