@@ -346,7 +346,7 @@ The [follow-up](https://github.com/vaportown/voxel/actions/runs/51250992340) app
 | Unfiltered carrier | Unscored | 2,572 | 0 | 4.5 cents | 7.2 cents |
 | Singing | 131 / 50 | 2,442 | 1,292 | 1,190.9 cents | 735.9 cents |
 | Equal blend | 128 / 45 | 2,535 | 1,342 | 1,190.6 cents | 717.1 cents |
-| Speech | 136 / 34 | 2,540 | 1,337 | 1,189.9 cents | 715.5 cents |
+| Speech | 136 / 34 | 2,540 | 1,337 | 1,189.8 cents | 715.5 cents |
 | Singing with comb | 148 / 57 | 2,554 | 379 | 5.1 cents | 259.2 cents |
 | Speech with comb | 145 / 33 | 2,571 | 307 | 4.9 cents | 204.9 cents |
 
