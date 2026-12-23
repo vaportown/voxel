@@ -16,7 +16,9 @@ function copyBytes(source, limit) {
 
 async function readResponse(response) {
   if (!response.ok || !response.body) {
-    await response.body?.cancel();
+    // A cloned body may wait for its other reader to finish. Reject
+    // immediately even if that reader is waiting on verification.
+    void response.body?.cancel().catch(() => {});
     throw Error("Voice pack download failed with status " + response.status);
   }
   const reader = response.body.getReader();
@@ -27,7 +29,7 @@ async function readResponse(response) {
       const { done, value } = await reader.read();
       if (done) return bytes.subarray(0, offset);
       if (!(value instanceof Uint8Array) || value.length > maxBytes - offset) {
-        await reader.cancel();
+        void reader.cancel().catch(() => {});
         throw RangeError("Voice pack exceeds the download limit.");
       }
       bytes.set(value, offset);

@@ -185,3 +185,37 @@ test("package distribution only lists explicit runtime files", () => {
   for (const target of Object.values(manifest.exports))
     assert.ok(manifest.files.includes(target.slice(2)));
 });
+
+test(
+  "reject a bad download without waiting for the app's cache branch",
+  { timeout: 5000 },
+  async (t) => {
+    for (const status of [413, 200]) {
+      const original = new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(status === 413 ? 4 : 4194369));
+          },
+        }),
+        { status },
+      );
+      const branch = original.clone();
+      const cancel = () => {
+        void original.body.cancel().catch(() => {});
+      };
+      t.signal.addEventListener("abort", cancel, { once: true });
+      // A caller may keep the original stream untouched until verification
+      // finishes. Cancelling a tee waits for the other reader too.
+      try {
+        await assert.rejects(
+          loadVoicePack(branch, pin),
+          status === 413 ? /413/ : /exceeds/,
+        );
+        assert.equal(original.bodyUsed, false);
+      } finally {
+        t.signal.removeEventListener("abort", cancel);
+        await original.body.cancel();
+      }
+    }
+  },
+);
