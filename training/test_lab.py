@@ -43,3 +43,14 @@ class Lab(unittest.TestCase):
         self.assertEqual(combine([second], [first, first]), [first, second])
         with self.assertRaisesRegex(ValueError, "Conflicting"):
             combine([first], [dict(first, loss=0)])
+
+    def test_committed_history_keeps_distinct_observations(self):
+        from .lab_ledger import combine, read
+        history = read(Path(__file__).with_name("experiments.jsonl"))
+        self.assertEqual(history, combine(history))
+        first = [r for r in history if r["run"] == 51245570221]
+        second = [r for r in history if r["run"] == 51249788740]
+        self.assertEqual((len(first), len(second)), (24, 120))
+        self.assertEqual(sum("development" in r for r in second), 16)
+        self.assertEqual(sum("regression" in r for r in second), 4)
+        self.assertEqual([r["id"] for r in second if "fresh" in r], ["d2"])
