@@ -228,6 +228,69 @@ All voices assigned both recordings to the right words in all 16 pairs when requ
 
 On the 96 benchmark sentences, word edits rose from 62 / 20 to 63 / 22. The two extra Whisper edits split “somebody” into “some body.” Its character edits without spaces stayed at 51. Edits fell from 131 / 114 to 123 / 110 on 50 rare sentences, rose from 21 / 4 to 22 / 6 on 24 probes, and rose from 24 / 5 to 25 / 5 on 24 phrases. All 240 singing renders matched their pinned hashes.
 
+## Measure the interval from release to voicing
+
+Keep `sm2` for speech. To reproduce the [fit](https://github.com/vaportown/voxel/actions/runs/51398826995) and [evaluation](https://github.com/vaportown/voxel/actions/runs/51399584358), dispatch these workflows separately. Evaluation reads the committed [timing settings](vot-model.json).
+
+```sh
+gh workflow run envelope.yml -f model=phase-vot-fit -f runners=2
+gh workflow run envelope.yml -f model=phase-vot -f runners=4
+```
+
+Voice onset time measures the interval from the release burst to the start of periodic voicing. [Sonderegger and Keshet](https://pubmed.ncbi.nlm.nih.gov/23231126/) trained an estimator on human annotations. Voxel uses a [heuristic detector](vot-detect.mjs) on each final waveform. The score bounds its search for a transient and sustained low-frequency periodicity. Tests with known landmarks check the detector on synthetic signals. Human annotations were unavailable for the voices in this experiment.
+
+The [fit](vot-fit.mjs) tested 25 combinations of burst and voicing shifts per example. Each stop gets one setting across 15 vowel nuclei. The [renderer](vot.mjs) crossfades displaced sections of the same recording. Short intervals can limit or prevent a shift. The detector measured both voices in 132 of 135 training examples and all 45 validation examples. A missing measurement after an edit costs 120 ms on the same set of examples.
+
+| Stop | Requested burst advance | Requested voicing advance | Reference error | Combined error |
+| --- | ---: | ---: | ---: | ---: |
+| /p/ | 6 ms | 0 ms | 10.07 ms | 13.07 ms |
+| /t/ | 12 ms | 0 ms | 5.93 ms | 9.47 ms |
+| /k/ | 12 ms | 8 ms | 16.93 ms | 18.07 ms |
+
+[Mean absolute error](vot-report.json) fell from 14.45 to 10.59 ms in training and rose from 10.98 to 13.53 ms in a fourth carrier. The voicing adjustment alone reduced validation error to 10.24 ms.
+
+### Test words with four competing onsets
+
+The [48 sentences](vot-lines.json) use 271 words, including 16 /p/ targets, eight /t/, eight /k/, and 16 controls. The targets avoid earlier evaluation words and cached training pronunciations. The [six quartets](vot-choices.json) add a separate test. Each of 24 recordings competes against all four spellings in the same sentence. Some alternatives are names. Three comparison words appeared in earlier panels, “call,” “cut,” and “tall.” The first two also occurred in the training cache. All six /p/ targets are new.
+
+Read Wav2Vec2 first and Whisper second. Edits, misses, and predicted quality use the sentences. Choices use the quartets.
+
+| Voice | Word edits | Missed targets | Mean UTMOS | Correct choices out of 24 |
+| --- | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 73 / 51 | 24 / 15 | 2.837 | 22 |
+| Release `vt0` | 78 / 55 | 25 / 17 | 2.831 | 21 |
+| Combined `vt1` | 77 / 55 | 26 / 17 | 2.829 | 21 |
+| Voicing `vt2` | 73 / 51 | 23 / 15 | 2.835 | 22 |
+| Kokoro bf_emma | 25 / 10 | 10 / 4 | 4.319 | 23 |
+
+The eight /t/ sentences accounted for three extra Wav2Vec2 edits and all four extra Whisper edits with `vt1`. All 16 control transcripts stayed the same. The primary edit changed the measured RMS on 30 of the 32 eligible sentences. Equalizing active levels and trimming the edges gave mean UTMOS values of 2.876 for `sm2` and 2.878 for `vt1`. Paired 95% bootstrap intervals for the change in word error rate spanned −0.37 to +3.40 percentage points for Wav2Vec2 and +0.36 to +2.99 for Whisper.
+
+On the 96 benchmark sentences, edits rose from 62 / 20 to 65 / 21. On 50 rare sentences they rose from 131 / 114 to 132 / 115. The 24 probes went from 21 / 4 to 20 / 7 and the 24 phrases stayed at 24 / 5. All 240 singing hashes matched.
+
+### Separate the effects of context
+
+The [context test](https://github.com/vaportown/voxel/actions/runs/51400371783) uses `gh workflow run envelope.yml -f model=phase-vot-context -f runners=1`. It crosses /si/ and /sid/ with two word endings and two punctuation marks across five vowels and three stops. The [alternative rule](vot-context.mjs) chooses an edit per recording to approach the original training medians of 45, 71, and 61 ms for /p/, /t/, and /k/. It uses the rendered candidate measurements alone when selecting an edit.
+
+Across 120 new prompts, mean error was 12.12 ms for `sm2`, 15.10 ms for fixed shifts, and 14.23 ms for the alternative. The alternative helped /p/ alone, from 11.00 to 10.48 ms. Adding the preceding /d/ reduced mean lag by 3.83 ms in Kokoro and 4.10 ms in `sm2` across 60 matched comparisons. These measurements cover one carrier.
+
+### Test the opposite direction for /p/
+
+All six /p/ recordings had smaller margins against the nearest competing spelling when the burst moved earlier. The four-way choice switched from “posts” to “coasts.” The open Wav2Vec2 transcript changed from “posts” to “costs.”
+
+Run `gh workflow run envelope.yml -f model=phase-vot-later -f runners=4` to reproduce the [follow-up](https://github.com/vaportown/voxel/actions/runs/51401077038). Each of the [24 further sentences](vot-later.json) has one eligible /p/. Six targets begin the utterance, eight follow vowels, and ten follow consonants. The comparison fixed a 6 ms delay before scoring. Only the /p/ release can move.
+
+| Setting | Word edits | Missed targets | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| Reference `sm2` | 45 / 29 | 19 / 9 | 2.737 |
+| 6 ms earlier `lt0` | 46 / 31 | 19 / 10 | 2.733 |
+| 6 ms later `lt1` | 44 / 30 | 18 / 9 | 2.738 |
+| 12 ms later `lt2` | 47 / 29 | 18 / 8 | 2.740 |
+| Kokoro bf_emma | 12 / 8 | 7 / 4 | 4.309 |
+
+The 6 ms delay changed the RMS on 22 of the 24 sentences. Wav2Vec2 recovered “parent.” Whisper added an edit on “Pork roasts slowly over wood.” The paired 95% intervals for both word error changes and the quality difference include zero. The 12 ms delay recovered “parish” in Whisper, but Wav2Vec2 made two extra word edits overall.
+
+The 6 ms delay affected seven of the 96 benchmark sentences by RMS. Edits went from 62 / 20 to 62 / 19 as Whisper recovered “puppy” from “coffee.” The 24 probes went from 21 / 4 to 21 / 5 as Whisper changed “stop” to “start” in the airport question. Counts stayed at 131 / 114 on the rare set and 24 / 5 on the phrases. All 240 singing hashes matched again. Keep the delays experimental.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
