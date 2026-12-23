@@ -39,12 +39,13 @@ def ranking(rows, names):
     return result
 
 
+EXTRA = ("broad", "edges", "cues", "weights")
 SECOND = ("duel", "combine", "localized")
 
 
 def develop(work, lane):
     configs = json.loads(subprocess.check_output(["node", "shape-render.mjs", "grid"], cwd=t.HERE))[lane]
-    if lane == "broad":
+    if lane in EXTRA:
         names = ["m4", "k4", *configs]
         cases = sorted(prompts(names) + prompts(names, 1), key=lambda r: r["index"])
     else:
@@ -65,7 +66,7 @@ def main(work, lane):
     if lane == "refine":
         t.command(sys.executable, "shape_train.py", work)
         pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
-    if lane in SECOND or lane == "broad":
+    if lane in SECOND or lane in EXTRA:
         pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
         if pins != t.load(t.HERE, "shape-shortlist")["sha256"]:
             raise ValueError("Unexpected fine-tune")

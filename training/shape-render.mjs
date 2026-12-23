@@ -3,6 +3,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { weights, interpolate } from "./shape-weights.mjs";
+import { edges, focus } from "./shape-edge.mjs";
+import { cues, emphasize } from "./shape-cues.mjs";
 import { predictor } from "../contour.mjs";
 import { main, renderer as lab } from "./lab-render.mjs";
 import { renderer as phase } from "./phase-render.mjs";
@@ -59,8 +62,10 @@ const broad = {
   o2: { ...combine.k4, net: "broad-net" },
   o3: { ...combine.k4, net: "broad-net", raw: true },
 };
-export const families = { accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
+for (const grid of [weights, edges, cues])
+  for (const key of Object.keys(grid)) settings[key] = combine.k4;
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
 const shortlist = JSON.parse(readFileSync(new URL("shape-shortlist.json", import.meta.url)));
@@ -78,13 +83,22 @@ export function renderer(work) {
   const original = phase(work);
   const candidate = lab(work, (name, source, inputs) => {
     const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode } = settings[name] ?? {};
-    const predict = nets[net] ??= build[net](load("out/" + net));
+    const predict = Object.hasOwn(weights, name)
+      ? nets[name] ??= predictWide(interpolate(load("out/context-net"), load("out/dynamic"), weights[name]))
+      : nets[net] ??= build[net](load("out/" + net));
     const prediction = predict(inputs, inputs.map(prior), gain);
     shapeSource(source, prediction, inputs, model, { ...d2, amount });
     if (Object.hasOwn(accents, pitch)) accent(source, inputs, prediction, accents[pitch]);
     const change = clarity[detail ?? name];
     const rows = raw ? prediction : change ? enhance(inputs, prediction, change)
       : contrast(inputs, prediction, details.m4);
+    if (Object.hasOwn(edges, name)) {
+      const backup = nets.wide(inputs, inputs.map(prior), 1);
+      shapeSource(source, backup, inputs, model, d2);
+      const restored = edges[name].backup === "m4" ? contrast(inputs, backup, details.m4) : backup;
+      focus(source.score.phones, inputs, rows, restored, edges[name]);
+    }
+    if (Object.hasOwn(cues, name)) emphasize(source.score.phones, inputs, rows, cues[name]);
     if (region) localize(source.score.phones, inputs, prediction, rows, region);
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
     if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode });
