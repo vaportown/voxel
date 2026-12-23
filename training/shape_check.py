@@ -15,13 +15,14 @@ else:
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-FIXED = {"placetext": "place", "placepairs": "place", "placecheck": "place",
+FIXED = {"transferplace": "clock", "clockpairs": "clock", "clockcheck": "clock",
+         "placetext": "place", "placepairs": "place", "placecheck": "place",
          "shared": "shared", "barpairs": "bar", "barcheck": "bar", "jetpairs": "jet", "jetcheck": "jet"}
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
-PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs")
-FRESH = (*PAIRS, "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs")
+FRESH = (*PAIRS, "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -39,7 +40,7 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
     if flow in FIXED:
         # Set the regression candidate before measuring the contextual contrasts.
         first = {"jet": JET_NAMES, "bar": BAR_NAMES, "shared": flow_audit.SHARED,
-                 "place": place_audit.NAMES}[FIXED[flow]][0]
+                 "place": place_audit.NAMES, "clock": place_audit.REPEAT}[FIXED[flow]][0]
         if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
                 sha256((work / "out/broad-net.json").read_bytes()).hexdigest() != phone_select.BROAD):
             raise ValueError("Unexpected speech models for fixed comparison")
@@ -90,10 +91,10 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
-    if flow == "placetext":
-        return place_audit.sentences()
-    if flow == "placepairs":
-        return place_audit.pairs()
+    if flow in ("placetext", "transferplace"):
+        return place_audit.sentences(repeat=flow == "transferplace")
+    if flow in ("placepairs", "clockpairs"):
+        return place_audit.pairs(repeat=flow == "clockpairs")
     if flow == "shared":
         return [dict(index=i, set=g, text=text, names=list(flow_audit.SHARED))
                 for i, (g, text) in enumerate(flow_audit.manifest("dispersion"))]
@@ -127,17 +128,17 @@ def rate(work, rows):
 
 
 def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, flow=None):
-    if flow == "placepairs":
+    if flow in ("placepairs", "clockpairs"):
         # Validate all rows together but exclude the two motivating
         # examples and their foils from every fresh aggregate.
-        contrasts = place_audit.contrasts(rows)
+        contrasts = place_audit.contrasts(rows, repeat=flow == "clockpairs")
         end = contrasts["combined"]["sentences"]
         rows, anchors = rows[:end], rows[end:]
     quality = phase.means(rows)
     baseline = flow_audit.CONTROLS[0] if flow else word_audit.CONTROLS[0] if words else "m4"
     report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline=baseline))
     if flow in PAIRS:
-        if flow == "placepairs":
+        if flow in ("placepairs", "clockpairs"):
             report.update(audit=contrasts, anchorRows=anchors)
         elif flow == "jetpairs":
             report["audit"] = jet_audit.summarize(rows, JET_NAMES)
@@ -149,8 +150,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
-    elif flow == "placetext":
-        report["audit"] = place_audit.summarize(report)
+    elif flow in ("placetext", "transferplace"):
+        report["audit"] = place_audit.summarize(report, repeat=flow == "transferplace")
     elif flow == "shared":
         report["audit"] = flow_audit.shared_summary(report)
     elif flow:

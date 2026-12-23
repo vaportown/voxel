@@ -60,7 +60,7 @@ class Assemble(unittest.TestCase):
                 sweep.assemble("listening", "fresh", cases[:6], bundles)
 
     def test_stop_pairs_and_balanced_sentence_blocks_share_a_worker(self):
-        for lane, count in (("placetext", 48), ("placepairs", 36)):
+        for lane, count in (("placetext", 48), ("placepairs", 36), ("transferplace", 48), ("clockpairs", 36)):
             cases = sweep.shape_check.confirm_cases("pc2", flow=lane)
             blocks = [sweep.positions(lane, count, i, 2) for i in range(2)]
             self.assertEqual(sorted(sum(blocks, [])), list(range(len(cases))))

@@ -31,6 +31,25 @@ class PlaceAudit(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.summarize(dict(rows=rows, winner="pc0"))
 
+    def test_replication_is_separate_and_uses_the_p_clock(self):
+        original = audit.sentences()
+        new = audit.sentences(repeat=True)
+        self.assertEqual(len(new), 48)
+        self.assertFalse({r["text"] for r in original} & {r["text"] for r in new})
+        self.assertTrue(all(r["names"] == list(audit.REPEAT) for r in new))
+        rows = audit.pairs(repeat=True)
+        self.assertTrue(all("clock" not in r for r in audit.pairs()))
+        for a, b in zip(rows[::2], rows[1::2], strict=True):
+            self.assertEqual((a["clock"], b["clock"]), (a["text"], a["text"]))
+        for row in rows:
+            names = row.pop("names")
+            row["losses"] = {n: [1., 2.] for n in names}
+            row["heard"] = {n: dict(ctc=row["target"], whisper="") for n in names}
+        self.assertEqual(audit.contrasts(rows, repeat=True)["challenger"], "pc3")
+        rows[1]["clock"] = rows[1]["text"]
+        with self.assertRaises(ValueError):
+            audit.contrasts(rows, repeat=True)
+
     def test_contrast_order_and_repeated_examples(self):
         rows = audit.pairs()
         self.assertEqual(len(rows), 36)

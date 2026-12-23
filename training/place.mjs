@@ -10,6 +10,7 @@ export const place = {
   pc0: { edge: true, burst: false },
   pc1: { edge: false, burst: true },
   pc2: { edge: true, burst: true },
+  pc3: { edge: true, burst: true, directional: true },
 };
 const stop = p => p?.symbol === "p" || p?.symbol === "k";
 const joined = (a, b) => a?.linked && a.group === b?.group && Math.abs(a.end - b.start) < 1e-7;
@@ -17,13 +18,15 @@ const fade = seconds => .5 + .5 * Math.cos(Math.PI * Math.min(1, seconds / .04))
 
 function weight(phones, j, t, mode) {
   const p = phones[j];
-  if (stop(p) && p.burst && mode.burst) return 1;
+  // pc3 leaves codas to the preceding vowel and onsets to the release.
+  if (stop(p) && p.burst && mode.burst)
+    return !mode.directional || p.start < p.group.start ? 1 : 0;
   if (!mode.edge || !Object.hasOwn(vowel, p.symbol)) return 0;
   // Approach a coda closure or leave an onset burst. Stay inside the
   // adjacent vowel segment, including only the near segment of a diphthong.
   const left = phones[j - 1], right = phones[j + 1];
   return Math.max(
-    stop(left) && left.burst && joined(left, p) ? fade(t - p.start) : 0,
+    !mode.directional && stop(left) && left.burst && joined(left, p) ? fade(t - p.start) : 0,
     stop(right) && !right.burst && joined(p, right) ? fade(p.end - t) : 0,
   );
 }
@@ -50,14 +53,24 @@ export function distinguish(line, score, rows, mode, predict) {
     p.start !== score.phones[j].start || p.end !== score.phones[j].end))
     throw Error("Stop substitution changed the frame clock");
   const inputs = [...frames(other, rows.length, score.lead, foil, 4)];
-  const counter = predict(inputs);
-  if (counter.length !== rows.length) throw Error("Mismatched stop predictions");
+  // m4 reads four neighboring outputs of predictWide. Each output
+  // reads up to twelve more prior frames. Both stop at a null input.
+  // Keep the full clock so nearby edits can share their context.
+  const radius = 4 + 12;
+  const sparse = Array(inputs.length).fill(null);
+  const amounts = new Float64Array(inputs.length);
   let j = 0;
-  return rows.map((row, i) => {
+  for (let i = 0; i < inputs.length; i++) {
+    if (!inputs[i]) continue;
     const t = i * .01;
-    while (j < score.phones.length && score.phones[j].end <= t) j++;
-    if (!inputs[i]) return row;
-    const amount = weight(score.phones, j, t, mode);
-    return amount ? separate(row, counter[i], amount) : row;
-  });
+    while (score.phones[j].end <= t) j++;
+    amounts[i] = weight(score.phones, j, t, mode);
+    if (!amounts[i]) continue;
+    for (let k = i; k >= i - radius && inputs[k]; k--) sparse[k] = inputs[k];
+    for (let k = i + 1; k <= i + radius && inputs[k]; k++) sparse[k] = inputs[k];
+  }
+  if (!amounts.some(Boolean)) return rows;
+  const counter = predict(sparse);
+  if (counter.length !== rows.length) throw Error("Mismatched stop predictions");
+  return rows.map((row, i) => amounts[i] ? separate(row, counter[i], amounts[i]) : row);
 }

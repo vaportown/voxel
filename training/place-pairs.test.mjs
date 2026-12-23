@@ -5,6 +5,7 @@ import { parseDictionary } from "../english.mjs";
 import { plan, vowel } from "../plan.mjs";
 import { speech } from "../speech.mjs";
 import { prepare } from "./phones.mjs";
+import { matchStopClock } from "./place-clock.mjs";
 import { history, read, words } from "./place-history.mjs";
 
 const { frames, pairs } = read("place-pairs");
@@ -104,4 +105,25 @@ test("CMUdict, the teacher, and the planner swap only /p/ and /k/ at the intende
     assert.deepEqual(releases, onset ? { aspirated: 16, damped: 0, final: 0 }
       : { aspirated: 4, damped: 4, final: 8 });
   }
+});
+
+test("the diagnostic can hold the /p/ clock and vary only one segment", {
+  skip: !process.env.CMUDICT,
+}, () => {
+  const dictionary = parseDictionary(readFileSync(process.env.CMUDICT, "utf8"));
+  const line = s => speech(s, { dictionary }).line;
+  let changed = 0;
+  for (const group of Object.values(pairs)) {
+    for (const [i, pair] of group.entries()) {
+      const [a, b] = pair.map(w => line(frames[i].replace("_", w)));
+      assert.deepEqual(matchStopClock(a, a, "p"), a);
+      const matched = matchStopClock(a, b, "k");
+      assert.deepEqual(matched.map(n => n[2]), b.map(n => n[2]));
+      assert.deepEqual(matched.map(n => n.with(2, "")), a.map(n => n.with(2, "")));
+      if (plan(b).seconds !== plan(matched).seconds) changed++;
+      assert.throws(() => matchStopClock(b, a, "p"), /single/);
+      assert.throws(() => matchStopClock(a, a, "k"), /context/);
+    }
+  }
+  assert.ok(changed > 0);
 });

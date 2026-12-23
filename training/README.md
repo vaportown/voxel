@@ -134,6 +134,28 @@ The three fewer Wav2Vec2 edits for `pc2` came from the coda group. Its paired 95
 
 The primary trial met the [initial criteria](https://github.com/vaportown/voxel/pull/31). On the 96-sentence benchmark it reduced edits from 62 / 20 to 61 / 18. The 50 rare sentences improved from 131 / 114 to 125 / 101, but the 24 probes rose from 21 / 4 to 22 / 8 and the 24 phrases from 24 / 5 to 24 / 8. Keep `sm2` as the reference pending independent replication. All 240 singing waveforms matched the [reference](https://github.com/vaportown/voxel/commit/8963867e3229bdba9f5db56817ddbac8035afac9).
 
+## Check which side of a stop benefits from contrast
+
+Use `gh workflow run envelope.yml -f model=phase-clock -f runners=4` to test `pc3`. It changes the burst at the start of a syllable and the vowel approaching /p/ or /k/ at the end. [The second panel](replicate-lines.json) has 48 sentences, 302 words, and different targets from the first panel. The two panels match stressed vowels, sentence positions, and punctuation for the 32 stop targets. Each includes 16 sentences without either stop.
+
+[The second run](https://github.com/vaportown/voxel/actions/runs/51383853974) also revisited the 16 spelling contrasts. Both Voxel readings follow the [/p/ member's planned timing and pitch inputs](place-clock.mjs). The accent model can adjust the pitch trajectory. Kokoro uses its own timing. These repeated words are a separate diagnostic.
+
+The extra prediction keeps four frames of temporal context plus the widest 12-frame predictor lag on either side of each change. On the 32 new sentences with a stop, `pc3` sent 1,058 of 5,680 active frames through that second prediction. [The equivalence test](place.test.mjs) checks the outermost dependencies against full prediction. The main prediction and waveform synthesis run for the full utterance.
+
+| Voice | Wav2Vec2 / Whisper edits | Target misses | Mean UTMOS | Matched timing choices out of 32 |
+| --- | ---: | ---: | ---: | ---: |
+| sm2 | 52 / 36 | 16 / 13 | 2.815 | 23 |
+| pc1 | 54 / 37 | 18 / 13 | 2.813 | 24 |
+| pc2 | 56 / 37 | 18 / 13 | 2.815 | 25 |
+| pc3 | 54 / 38 | 17 / 14 | 2.814 | 24 |
+| Kokoro bf_emma | 21 / 13 | 8 / 6 | 4.294 | 31 |
+
+The first panel's improvement did not repeat. Across both panels (602 words), `sm2` had 104 / 54 edits, `pc2` had 105 / 55, and `pc1` had 104 / 50. The four fewer Whisper edits for `pc1` came from a gain of five on the first panel and a loss of one on the second. Exact word scoring also counts homophones as misses. For the target “poll,” Wav2Vec2 changed “cole” to “pole” under all three trials. Check the pair scores separately before attributing a spelling error to a particular sound.
+
+With matched phone boundaries, all five settings assigned 16 of 16 pairs correctly. The individual choices revealed more variation. For /p/ the reference, `pc3`, and `pc2` scored 8, 9, and 10 out of 16. For /k/ they each scored 15. In the original sentence both recognizers heard “tip” with `pc3`. Whisper heard “palm” while Wav2Vec2 heard “calm.”
+
+On the 96-sentence benchmark, `pc3` reduced edits from 62 / 20 to 61 / 18. The 50 rare sentences improved from 131 / 114 to 125 / 104. The 24 probes rose from 21 / 4 to 21 / 5, and the 24 phrases from 24 / 5 to 24 / 6. Whisper changed “stop” to “start” and “tap” to “tab.” These two increases failed the [regression criteria](https://github.com/vaportown/voxel/pull/32). Keep `sm2` as the experimental reference. All 240 singing waveforms matched the reference samples.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
