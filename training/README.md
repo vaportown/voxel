@@ -112,7 +112,7 @@ Count a primary improvement only if the total number of edits drops, neither rec
 | fx0 | 65 / 28 | 24 / 8 | 2.784 |
 | Kokoro bf_emma | 25 / 12 | 12 / 2 | 4.311 |
 
-The primary trial lost 0.039 UTMOS points, with a paired 95% interval from −0.053 to −0.023. Both word error rate intervals include zero. The combination had one fewer Whisper edit and lost 0.033 predicted quality points. Keep `sm2` as the experimental reference. All 240 singing comparisons matched the reference samples.
+The primary trial lost 0.0385 UTMOS points, with a paired 95% interval from −0.053 to −0.023. Both word error rate intervals include zero. The combination had one fewer Whisper edit and lost 0.033 predicted quality points. Keep `sm2` as the experimental reference. All 240 singing comparisons matched the reference samples.
 
 ## Render the experimental singing voice
 
