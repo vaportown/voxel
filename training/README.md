@@ -1,6 +1,19 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs set the OpenMP, OpenBLAS, and MKL thread limits to one. The two [speech fine-tunes](#compare-vowel-control-and-consonant-clarity) use two PyTorch threads. The timeout is ten minutes per job for the `phase` runs, `lab`, `lab-harmonics`, `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs set the OpenMP, OpenBLAS, and MKL thread limits to one. The two [speech fine-tunes](#compare-vowel-control-and-consonant-clarity) use two PyTorch threads. The timeout is ten minutes per job for the `phase` workers, `lab`, `lab-harmonics`, `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+
+## Choose a runner limit for speech evaluations
+
+Set `runners` to 1, 2, 4, or 6 for a `phase` sweep. The default is six standard Ubuntu runners per dispatch. Use a smaller limit when other projects need capacity. Preview the job split locally or start a sweep on GitHub.
+
+```sh
+python3 training/sweep_plan.py phase-switch 4
+gh workflow run envelope.yml -f model=phase-transfer -f runners=6
+```
+
+With four runners, `phase-switch` splits the voicing prompts across three workers and runs the range check on the fourth. With six, `phase-transfer` assigns three workers each to fresh speech and regression tests. The planner also splits prompt sets for `phase-clarify`, `phase-combine`, `phase-evaluate`, and `phase-voice`. Each fit runs once. Submitting the same model, ref, and saved input IDs cancels its previous run, even if you change the runner limit. Different sweeps can overlap.
+
+Planning has a six-minute timeout and prepares a cache of verified weights for split jobs. Each report job has three minutes to check all its parts, restore prompt order, and score the full set. Download the `research-phase-*` artifacts within one day. The `slice-phase-*` artifacts contain intermediate results.
 
 ## Choose a training batch without listening to clips
 

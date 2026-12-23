@@ -7,6 +7,11 @@ on:
         description: Training reference
         default: envelope
         options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch]
+      runners:
+        type: choice
+        description: Maximum concurrent runners for a phase sweep
+        default: '6'
+        options: ['1', '2', '4', '6']
       replay:
         description: Optional Contacts feature run ID for adapt
         type: string
@@ -19,6 +24,11 @@ on:
         description: Saved continuation run ID for heldout scoring with previous
         type: string
         required: false
+# A replacement sweep with a different runner budget supersedes the old one.
+# Distinct comparisons, including different saved fits, can finish independently.
+concurrency:
+  group: voxel-fit-${{ github.ref }}-${{ inputs.model }}-${{ inputs.previous }}-${{ inputs.replay }}-${{ inputs.candidate }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -597,30 +607,109 @@ jobs:
             ${{ runner.temp }}/pilot/ridge.json
             ${{ runner.temp }}/pilot/adapt-report.json
 
-  phase:
+  phase-plan:
     if: github.event.repository.private == false && startsWith(inputs.model, 'phase')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      workers: ${{ steps.plan.outputs.workers }}
+      collect: ${{ steps.plan.outputs.collect }}
+      limit: ${{ steps.plan.outputs.limit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          MODEL: ${{ inputs.model }}
+          RUNNERS: ${{ inputs.runners || '6' }}
+        run: python3 training/sweep_plan.py "$MODEL" "$RUNNERS" >> "$GITHUB_OUTPUT"
+
+      # A cache miss costs one set of downloads, regardless of shard count.
+      - name: Look up pinned speech judges
+        if: steps.plan.outputs.collect != '[]'
+        id: judges
+        uses: actions/cache@v5
+        with:
+          lookup-only: true
+          path: ${{ runner.temp }}/judges
+          key: voxel-judges-${{ hashFiles('training/recognize.py', 'training/whisper_check.py', 'training/lab_quality.py') }}
+      - name: Fetch and verify Wav2Vec2, Whisper, and UTMOS
+        if: steps.judges.outcome == 'success' && steps.judges.outputs.cache-hit != 'true'
+        run: python3 training/sweep.py prefetch "$RUNNER_TEMP/judges" judges
+      - name: Look up the pinned teacher for fresh speech
+        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback')
+        id: teacher
+        uses: actions/cache@v5
+        with:
+          lookup-only: true
+          path: ${{ runner.temp }}/teacher
+          key: voxel-teacher-${{ hashFiles('training/teacher.py') }}
+      - name: Fetch and verify Kokoro and bf_emma
+        if: steps.teacher.outcome == 'success' && steps.teacher.outputs.cache-hit != 'true'
+        run: python3 training/sweep.py prefetch "$RUNNER_TEMP/teacher" teacher
+
+  # Flatten the lanes and prompt partitions into one bounded matrix.
+  phase:
+    needs: phase-plan
+    if: needs.phase-plan.result == 'success'
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.phase-plan.outputs.limit) }}
       matrix:
-        lane: >-
-          ${{ fromJSON(
-            inputs.model == 'phase' && '["blends","synths","wide","singing"]' ||
-            inputs.model == 'phase-probe' && '["regression","pulses","pace","filters","oracle"]' ||
-            inputs.model == 'phase-sequence' && '["gru","conv","aligned"]' ||
-            inputs.model == 'phase-voice' && '["mask","ranges"]' ||
-            inputs.model == 'phase-switch' && '["voicing","range"]' ||
-            inputs.model == 'phase-transfer' && '["holdback","recheck"]' ||
-            inputs.model == 'phase-clarify' && '["edges","cues","weights"]' ||
-            inputs.model == 'phase-spectrum' && '["envelope","broad","winner"]' ||
-            inputs.model == 'phase-evaluate' && '["held","again","register","anchor"]' ||
-            inputs.model == 'phase-combine' && '["duel","combine","localized"]' ||
-            inputs.model == 'phase-diagnostics' && '["cross","scale","melody"]' ||
-            inputs.model == 'phase-shape' && '["accents","clarity","sequence","strength","refine","split"]' ||
-            inputs.model == 'phase-refine' && '["impulses","details"]' ||
-            '["confirm","repeat","thirds"]') }}
+        include: ${{ fromJSON(needs.phase-plan.outputs.workers) }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/research.yml
     with:
-      lane: phase-${{ matrix.lane }}
+      lane: ${{ matrix.lane }}
+      part: ${{ matrix.part }}
+      parts: ${{ matrix.parts }}
+
+  phase-reports:
+    needs: [phase-plan, phase]
+    if: ${{ !cancelled() && needs.phase-plan.result == 'success' && needs.phase-plan.outputs.collect != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.phase-plan.outputs.limit) }}
+      matrix:
+        include: ${{ fromJSON(needs.phase-plan.outputs.collect) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: slice-${{ matrix.lane }}-*
+          path: ${{ runner.temp }}/slices
+      - name: Score the complete panel in its original order
+        env:
+          LANE: ${{ matrix.lane }}
+          PARTS: ${{ matrix.parts }}
+        run: |
+          root="$RUNNER_TEMP/slices"
+          python training/sweep.py collect "$root" "${LANE#phase-}" "$PARTS"
+          if [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ]; then
+            work="$root/slice-$LANE-0"
+            curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o "$work/cmudict.dict"
+            node training/search-controls.mjs "$work" shape
+            node training/phase-replay.mjs "$work" "$RUNNER_TEMP/held.wav"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-${{ matrix.lane }}
+          path: ${{ runner.temp }}/slices/slice-${{ matrix.lane }}-0/out
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,61 @@
+"""Allocate independent speech evaluations within one dispatch's runner limit."""
+import json
+import sys
+
+# Maximum shards per lane. Keep fits and controls on a single runner each.
+SWEEPS = {
+    "phase": dict(blends=1, synths=1, wide=1, singing=1),
+    "phase-probe": dict(regression=1, pulses=1, pace=1, filters=1, oracle=1),
+    "phase-sequence": dict(gru=1, conv=1, aligned=1),
+    "phase-refine": dict(impulses=1, details=1),
+    "phase-check": dict(confirm=1, repeat=1, thirds=1),
+    "phase-shape": dict(accents=1, clarity=1, sequence=1, strength=1, refine=1, split=1),
+    "phase-diagnostics": dict(cross=1, scale=1, melody=1),
+    "phase-combine": dict(duel=2, combine=2, localized=2),
+    "phase-evaluate": dict(held=2, again=2, register=1, anchor=1),
+    "phase-spectrum": dict(envelope=1, broad=1, winner=1),
+    "phase-clarify": dict(edges=2, cues=2, weights=2),
+    "phase-voice": dict(mask=1, ranges=4),
+    "phase-transfer": dict(holdback=3, recheck=3),
+    "phase-switch": dict(voicing=4, range=1),
+}
+
+
+def plan(model, runners=6):
+    if model not in SWEEPS:
+        raise ValueError("Choose a phase model from the workflow.")
+    if str(runners) not in ("1", "2", "4", "6"):
+        raise ValueError("Choose 1, 2, 4, or 6 runners.")
+    limit = int(runners)
+    caps = SWEEPS[model]
+    # When lanes already outnumber runners, max-parallel queues the excess.
+    # Otherwise balance spare workers across lanes without adding another wave.
+    counts = dict.fromkeys(caps, 1)
+    for _ in range(limit - len(counts)):
+        eligible = [name for name in caps if counts[name] < caps[name]]
+        if not eligible:
+            break
+        counts[min(eligible, key=counts.get)] += 1
+
+    workers, collect = [], []
+    for name, parts in counts.items():
+        lane = "phase-" + name
+        workers.extend(dict(lane=lane, part=i, parts=parts) for i in range(parts))
+        if parts > 1:
+            collect.append(dict(lane=lane, parts=parts))
+    return dict(workers=workers, collect=collect, limit=limit)
+
+
+def main(args):
+    if len(args) not in (1, 2):
+        raise SystemExit("Run python3 training/sweep_plan.py MODEL [RUNNERS].")
+    try:
+        result = plan(*args)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    for key, value in result.items():
+        print(f"{key}={json.dumps(value, separators=(',', ':'))}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

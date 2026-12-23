@@ -45,37 +45,63 @@ def equal_edges(pcm):
     return np.pad(audio, 3600)
 
 
-def confirm(work, winner, holdback=False):
-    import numpy as np
+def confirm_cases(winner, holdback=False):
     names = [winner, *shape_audit.controls(holdback)]
-    cases = [dict(index=i, set=group, text=text, names=names)
-             for i, (group, text) in enumerate(shape_audit.manifest(holdback))]
-    rows = t.run(work, "fresh", cases, renderer="shape-render.mjs")
-    quality = phase.rating(work, "fresh", rows, range(len(rows)))
-    report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline="m4"))
-    report["audit"] = shape_audit.summarize(report, holdback)
+    return [dict(index=i, set=group, text=text, names=names)
+            for i, (group, text) in enumerate(shape_audit.manifest(holdback))]
+
+
+def rate(work, rows):
+    """Use local render positions for audio files and preserve global prompt indices."""
+    import numpy as np
+    phase.rating(work, "fresh", rows, range(len(rows)))
     predict = phase.lab_quality.predictor(work)
     for i, r in enumerate(rows):
-        for name in names:
+        for name in r["heard"]:
             pcm = np.fromfile(work / f"fresh-{i}-{name}.f32", dtype="<f4")
             r["quality"][name]["equalEdges"] = predict(phase.lab_quality.wave16(equal_edges(pcm)))
-    report["equalEdges"] = {n: fmean(r["quality"][n]["equalEdges"] for r in rows) for n in names}
+
+
+def confirm_report(winner, rows, holdback=False):
+    quality = phase.means(rows)
+    report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline="m4"))
+    report["audit"] = shape_audit.summarize(report, holdback)
+    report["equalEdges"] = {n: fmean(r["quality"][n]["equalEdges"] for r in rows) for n in quality}
     print("Paired", report["audit"]["combined"]["values"], "Matched levels", report["equalEdges"])
     return report
 
 
-def regression(work, winner, comparison):
-    t.check(work / "cache")
-    groups = t.previous(work / "cache")
+def confirm(work, winner, holdback=False):
+    cases = confirm_cases(winner, holdback)
+    rows = t.run(work, "fresh", cases, renderer="shape-render.mjs")
+    rate(work, rows)
+    return confirm_report(winner, rows, holdback)
+
+
+def regression_cases(work, winner, comparison):
+    # Assign the baseline sentinels in each complete group before splitting rows.
     cases = []
-    for rows in groups.values():
+    for rows in t.previous(work / "cache").values():
         for i, row in enumerate(rows):
             row["names"] = [winner, comparison] + (["base"] if i in (0, len(rows)//2, len(rows)-1) else [])
             cases.append(row)
-    t.run(work, "regression", cases, renderer="shape-render.mjs")
-    return dict(winner=winner, comparison=comparison, rows=cases,
+    return cases
+
+
+def regression_report(winner, comparison, rows):
+    groups = {k: [] for k in t.REGRESSION}
+    for row in rows:
+        groups[row["set"]].append(row)
+    return dict(winner=winner, comparison=comparison, rows=rows,
                 scores={k: t.summarize(r) for k, r in groups.items()},
-                costs={n: phase.lab.cost(cases, n) for n in (winner, comparison, "base")})
+                costs={n: phase.lab.cost(rows, n) for n in (winner, comparison, "base")})
+
+
+def regression(work, winner, comparison):
+    t.check(work / "cache")
+    cases = regression_cases(work, winner, comparison)
+    rows = t.run(work, "regression", cases, renderer="shape-render.mjs")
+    return regression_report(winner, comparison, rows)
 
 
 def main(work, lane):

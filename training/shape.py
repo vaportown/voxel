@@ -43,7 +43,7 @@ EXTRA = ("voicing", "ranges", "broad", "edges", "cues", "weights")
 SECOND = ("duel", "combine", "localized")
 
 
-def develop(work, lane):
+def development_cases(lane):
     configs = json.loads(subprocess.check_output(["node", "shape-render.mjs", "grid"], cwd=t.HERE))[lane]
     if lane in EXTRA:
         names = ["m4", "k4", "rp2", *configs] if lane == "voicing" else ["m4", "k4", *configs]
@@ -51,13 +51,24 @@ def develop(work, lane):
     else:
         names = ["m4", "n5", *configs]
         cases = prompts(names, lane in SECOND)
-    rows = t.run(work, "develop", cases, renderer="shape-render.mjs")
+    return configs, cases
+
+
+def development_report(configs, rows):
     scores = t.summarize(rows, baseline="m4")
-    quality = phase.rating(work, "develop", rows, range(len(rows)))
-    candidates = ranking(rows, names)
+    candidates = ranking(rows, rows[0]["heard"])
+    quality = {r["id"]: r["utmos"] for r in candidates}
     best = phase_select.decision(candidates)
-    print(lane, best, candidates, flush=True)
     return dict(rows=rows, configs=configs, scores=scores, quality=quality, candidates=candidates, best=best)
+
+
+def develop(work, lane):
+    configs, cases = development_cases(lane)
+    rows = t.run(work, "develop", cases, renderer="shape-render.mjs")
+    phase.rating(work, "develop", rows, range(len(rows)))
+    report = development_report(configs, rows)
+    print(lane, report["best"], report["candidates"], flush=True)
+    return report
 
 
 def main(work, lane):
