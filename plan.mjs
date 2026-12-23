@@ -344,3 +344,51 @@ export function plan(line, lead = 0.2) {
   contacts(phones);
   return { notes, phones, seconds: t, lead };
 }
+
+// A dry take starts at frame zero. Resample the rounded source length
+// exactly once. Round each absolute boundary separately to avoid drift.
+export function timeline(line, { lead = 0.2, sampleRate = 24000 } = {}) {
+  if (!Number.isFinite(sampleRate) || sampleRate < 8000 || sampleRate > 192000)
+    throw RangeError("Use a sample rate from 8000 through 192000 Hz.");
+  const score = plan(line, lead);
+  const frames = Math.round(
+    (Math.round(score.seconds * 24000) * sampleRate) / 24000,
+  );
+  const boundary = (t) =>
+    Math.min(frames, Math.max(0, Math.round(t * sampleRate)));
+  const phones = score.phones
+    .map(({ symbol, start, end, burst }) => {
+      const startFrame = boundary(start),
+        endFrame = boundary(end);
+      return {
+        ipa: symbol,
+        startFrame,
+        endFrame,
+        start: startFrame / sampleRate,
+        end: endFrame / sampleRate,
+        burst,
+      };
+    })
+    .filter((p) => p.startFrame < p.endFrame);
+  const sounds = phones.map(({ start, end, ipa }) => [start, end, ipa]);
+  function phoneAt(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return null;
+    let lo = 0,
+      hi = phones.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (phones[mid].end <= seconds) lo = mid + 1;
+      else hi = mid;
+    }
+    const phone = phones[lo];
+    return phone && seconds >= phone.start ? phone : null;
+  }
+  return {
+    frames,
+    duration: frames / sampleRate,
+    sampleRate,
+    phones,
+    sounds,
+    phoneAt,
+  };
+}

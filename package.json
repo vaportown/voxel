@@ -1,0 +1,32 @@
+{
+  "name": "voxel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Program English speech and four-part singing in a browser or in Node.",
+  "homepage": "https://tune.build/voxel",
+  "repository": "github:vaportown/voxel",
+  "license": "SEE LICENSE IN LICENSE",
+  "exports": {
+    "./speech": "./speech.mjs",
+    "./singing": "./singing.mjs",
+    "./album": "./album.mjs",
+    "./plan": "./plan.mjs",
+    "./worklet": "./worklet.mjs",
+    "./processor": "./processor.mjs",
+    "./worker": "./render-worker.mjs",
+    "./cpu-speech": "./cpu-speech.mjs"
+  },
+  "sideEffects": ["./processor.mjs", "./render-worker.mjs"],
+  "files": [
+    "*.d.mts",
+    "accents.mjs", "album.mjs", "contacts.mjs", "contacts-profile.mjs",
+    "contour.mjs", "contour-profile.mjs", "cpu/*.mjs", "cpu-speech.mjs",
+    "delivery-profile.mjs", "english.mjs", "envelope.mjs", "native-rate.mjs",
+    "plan.mjs", "processor.mjs", "profile.mjs", "prosody.mjs", "quality.mjs",
+    "render-worker.mjs", "rhythm.mjs", "score.mjs", "singer.mjs", "singing.mjs",
+    "singing-core.mjs", "singing-profile.mjs", "song-profile.mjs", "speech.mjs",
+    "timing.mjs", "tract.mjs", "trajectory.mjs", "worklet.mjs"
+  ],
+  "scripts": { "test": "node --test" }
+}

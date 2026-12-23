@@ -33,11 +33,23 @@ const files = new Map(
     "quality.mjs",
     "clarity.mjs",
     "player.mjs",
+    "worklet.mjs",
+    "render-worker.mjs",
+    "processor.mjs",
+    "native-rate.mjs",
+    "singing.mjs",
+    "singing-core.mjs",
+    "album.mjs",
+    "cpu-speech.mjs",
+    "cpu/acoustic.mjs",
+    "cpu/field.mjs",
+    "cpu/waveform.mjs",
+    "cpu/weights.mjs",
     "wav.mjs",
   ].map((file) => ["/" + file, readFileSync(new URL(file, import.meta.url))]),
 );
 createServer((req, res) => {
-  const path = req.url === "/" ? "/index.html" : req.url;
+  const path = req.url === "/" ? "/index.html" : req.url.split("?")[0];
   if (!files.has(path)) return res.writeHead(404).end();
   res.writeHead(200, {
     "content-type":
