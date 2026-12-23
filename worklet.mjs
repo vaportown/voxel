@@ -1,3 +1,4 @@
+import { weightsFor } from "./pack-state.mjs";
 import { timeline } from "./plan.mjs";
 
 const registrations = new WeakMap();
@@ -22,6 +23,7 @@ function pool(limit, url) {
   const idle = [],
     queue = [];
   const active = new Set();
+  const loaded = new WeakMap();
   function create() {
     if (url) return new Worker(url, { type: "module" });
     return new Worker(new URL("./render-worker.mjs", import.meta.url), {
@@ -53,7 +55,11 @@ function pool(limit, url) {
           );
         worker.onmessageerror = () =>
           finish(job, new Error("Cannot decode Voxel audio."), null, true);
-        worker.postMessage(job.data);
+        const { weights } = job.data;
+        const reuse = weights && loaded.get(worker) === weights;
+        worker.postMessage(
+          reuse ? { ...job.data, weights: "reuse" } : job.data,
+        );
       } catch (error) {
         finish(job, error, null, true);
       }
@@ -73,6 +79,8 @@ function pool(limit, url) {
         job.worker.onerror =
         job.worker.onmessageerror =
           null;
+      if (error || !job.data.weights) loaded.delete(job.worker);
+      else loaded.set(job.worker, job.data.weights);
       if (terminate) job.worker.terminate();
       else idle.push(job.worker);
     }
@@ -177,7 +185,7 @@ function playback(context, timing, pcm, takes) {
 // graph, and the common start time for a group of prepared takes.
 export function createVoxel(
   context,
-  { workers = 2, processorURL, workerURL } = {},
+  { workers = 2, processorURL, workerURL, pack: defaultPack } = {},
 ) {
   if (!context?.audioWorklet)
     throw Error("Voxel requires AudioWorklet in a secure context.");
@@ -190,7 +198,13 @@ export function createVoxel(
   return {
     async prepare(
       line,
-      { preset, voice = {}, lead = voice.lead ?? 0.2, signal } = {},
+      {
+        preset,
+        voice = {},
+        lead = voice.lead ?? 0.2,
+        signal,
+        pack = defaultPack,
+      } = {},
     ) {
       const alive = signal
         ? AbortSignal.any([lifetime.signal, signal])
@@ -204,6 +218,10 @@ export function createVoxel(
         preset,
         sampleRate,
       });
+      const mode = line.some((row) => row.length === 4) ? "speech" : "singing";
+      data.weights = weightsFor(pack, mode);
+      if (data.weights && preset === "physical")
+        throw Error("The physical preset does not use a voice pack.");
       const module = register(
         context,
         processorURL ?? new URL("./processor.mjs?no-inline", import.meta.url),

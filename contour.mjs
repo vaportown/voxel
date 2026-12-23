@@ -238,7 +238,7 @@ export function predictor(model) {
     )
       throw Error("Invalid speech model weights");
     input = b.length;
-    return { weights: Float32Array.from(w, (x) => x * s), bias: b };
+    return { weights: Float32Array.from(w, (x) => x * s), bias: b.slice() };
   });
   return (features) => {
     if (features === null) return new Float32Array(40).fill(-120);

@@ -1,11 +1,73 @@
 // Optional. Use an installed playwright-core and its Chromium and WebKit builds.
-// The eight channels are inspected in memory. Nothing reaches the sound device.
+// All channels are inspected in memory. Nothing reaches the sound device.
 import { spawn } from "node:child_process";
+import { webcrypto } from "node:crypto";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import singing from "../english-singing.mjs";
 
 const { chromium, webkit } = createRequire(import.meta.url)("playwright-core");
+
+// Sign two releases with identical metadata. Only the model differs.
+async function fixtures() {
+  const { subtle } = webcrypto;
+  const key = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  const publicKey = new Uint8Array(await subtle.exportKey("spki", key.publicKey));
+  const id = "browser-test", revision = 1;
+  async function sign(model) {
+    const payload = Buffer.from(JSON.stringify({
+      format: "voxel-voice-v1", id, revision, language: "en", singing: model,
+    }));
+    const signature = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, payload);
+    return Buffer.concat([Buffer.from(signature), payload]);
+  }
+  const alternate = structuredClone(singing);
+  alternate.song.layers[2].b[8] += 0.5;
+  alternate.speech.layers[2].b[12] -= 0.5;
+  return { pin: { id, revision, publicKey: [...publicKey] }, files: new Map([
+    ["/first.vxp", await sign(singing)], ["/second.vxp", await sign(alternate)],
+  ]) };
+}
+
+async function exercisePacks(pin) {
+  console.debug("downloading signed voices");
+  const { loadVoicePack } = await import("/packs.mjs");
+  const { createVoxel } = await import("/worklet.mjs");
+  const load = async path => loadVoicePack(await fetch(path), { ...pin, publicKey: new Uint8Array(pin.publicKey) });
+  const first = await load("/first.vxp"), second = await load("/second.vxp");
+  const line = [[53, 0.3, "ɑ"], [67, 0.2, "-"]];
+  const order = [first, first, second, second, undefined, second];
+  const context = new OfflineAudioContext(order.length, 48000, 48000);
+  const voxel = createVoxel(context, { workers: 1 });
+  try {
+    const tracks = context.createChannelMerger(order.length);
+    tracks.connect(context.destination);
+    const takes = [];
+    for (const [i, pack] of order.entries()) {
+      if (!pack) await window.checkPackImports();
+      console.debug("preparing voice " + i);
+      const take = await voxel.prepare(line, { pack });
+      take.node.connect(tracks, 0, i);
+      take.start(0);
+      takes.push(take);
+    }
+    const buffer = await context.startRendering();
+    await Promise.all(takes.map(t => t.ended));
+    const a = buffer.getChannelData(0), b = buffer.getChannelData(2);
+    for (const [i, pack] of order.entries()) {
+      const data = buffer.getChannelData(i);
+      const expected = pack === second ? b : a;
+      if (!data.every((x, j) => Number.isFinite(x) && x === expected[j]) ||
+          !data.some(x => Math.abs(x) > 0.001))
+        throw Error("Voice changed on reuse or switching at take " + i);
+    }
+    if (!a.some((x, i) => Math.abs(x - b[i]) > 0.001))
+      throw Error("Two different packs produced the same voice");
+  } finally {
+    voxel.close();
+  }
+}
 
 async function exercise(rate) {
   const { fromAlbum } = await import("/album.mjs");
@@ -96,6 +158,7 @@ async function exercise(rate) {
   }
 }
 
+const { pin, files } = await fixtures();
 const server = spawn(process.execPath, [fileURLToPath(new URL("../serve.mjs", import.meta.url)), "0"],
   { stdio: ["ignore", "pipe", "inherit"] });
 try {
@@ -108,19 +171,35 @@ try {
       for (const rate of [44100, 48000]) {
         const page = await browser.newPage();
         let timer, stage = "loading modules";
+        const requests = new Set();
+        page.on("request", req => requests.add(new URL(req.url()).pathname));
+        await page.exposeFunction("checkPackImports", () => {
+          if (page.workers().length !== 1 || !requests.has("/singing-engine.mjs"))
+            throw Error("Expected one external singing worker");
+          for (const path of ["/english-singing.mjs", "/song-profile.mjs", "/contour-profile.mjs",
+            "/english-speech.mjs", "/contacts-profile.mjs", "/cpu/weights.mjs"])
+            if (requests.has(path)) throw Error("External voice also fetched " + path);
+        });
         page.on("console", message => { stage = message.text(); });
         // Use a blank document on the server origin without loading the studio.
         await page.route("**/*", route => {
           const url = route.request().url();
           if (url === origin + "/")
             return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
-          return url.startsWith(origin + "/") ? route.continue() : route.abort();
+          if (!url.startsWith(origin + "/")) return route.abort();
+          const body = files.get(new URL(url).pathname);
+          return body ? route.fulfill({ contentType: "application/octet-stream", body }) : route.continue();
         });
         await page.goto(origin);
         try {
           const timeout = new Promise((_, reject) => {
             timer = setTimeout(() => reject(Error([engine.name(), rate, "stalled", stage].join(" "))), 30000);
           });
+          if (rate === 48000) {
+            await Promise.race([page.evaluate(exercisePacks, pin), timeout]);
+            if (!requests.has("/english-singing.mjs")) throw Error("Missing bundled singing fallback");
+            console.log(engine.name(), "signed packs, reuse, switching, and default passed");
+          }
           const rms = await Promise.race([page.evaluate(exercise, rate), timeout]);
           console.log(engine.name(), rate, "Hz, channel RMS", rms);
         } finally {

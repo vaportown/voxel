@@ -1,0 +1,26 @@
+// A pack can be in use by several scenes. Never replace another voice's
+// predictors. Drop the compiled weights when their owner is collected.
+const renderers = new WeakMap();
+
+async function compile(mode, weights) {
+  if (mode === "speech") {
+    const { createSpeechRenderer } = await import("./speech-engine.mjs");
+    return createSpeechRenderer(weights);
+  }
+  const { createSingingRenderer } = await import("./singing-engine.mjs");
+  return createSingingRenderer(weights);
+}
+
+export async function renderPack(mode, weights, line, voice, preset) {
+  if (!weights) {
+    if (mode === "speech") {
+      const { renderSpeech } = await import("./cpu-speech.mjs");
+      return renderSpeech(line, voice, preset);
+    }
+    const { renderSinging } = await import("./singing.mjs");
+    return renderSinging(line, voice, preset);
+  }
+  if (!renderers.has(weights)) renderers.set(weights, compile(mode, weights));
+  const render = await renderers.get(weights);
+  return render(line, voice, preset);
+}

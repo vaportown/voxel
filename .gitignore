@@ -4,3 +4,20 @@ cmudict.dict
 .DS_Store
 
 __pycache__/
+
+# External voice packs, local credentials, and unpublished models
+*.vxp
+*.jwk
+*.key
+*.pem
+.env
+.env.*
+*.safetensors
+*.ckpt
+*.onnx
+*.pt
+*.pth
+*.tgz
+/private/
+/checkpoints/
+/releases/
