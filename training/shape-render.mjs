@@ -12,6 +12,7 @@ import { contrast, details } from "./phase-detail.mjs";
 import { filtered, filters } from "./phase-filter.mjs";
 import { accents, accent } from "./shape-accent.mjs";
 import { clarity, enhance } from "./shape-contrast.mjs";
+import { controls, controlled } from "./shape-scale.mjs";
 import { synthesize, sources } from "./shape-source.mjs";
 import { predictRecurrent } from "./phase-gru.mjs";
 import { predictDilated } from "./phase-conv.mjs";
@@ -51,11 +52,12 @@ export function renderer(work) {
     const change = clarity[detail ?? name];
     const rows = raw ? prediction : change ? enhance(inputs, prediction, change)
       : contrast(inputs, prediction, details.m4);
+    if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
     if (Object.hasOwn(sources, name)) return synthesize(source, inputs, rows, sources[name]);
     return filtered(source, inputs, rows, filters.f2);
   });
   return (name, line, voice) => {
-    const selected = Object.hasOwn(settings, name) || name === "sham";
+    const selected = Object.hasOwn(controls, name) || Object.hasOwn(settings, name) || name === "sham";
     return (selected ? candidate : original)(name, line, voice);
   };
 }

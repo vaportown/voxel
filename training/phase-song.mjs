@@ -133,7 +133,7 @@ export function correct(pcm, cycles, groups, name) {
   return out;
 }
 
-function measure(line) {
+export function measure(line) {
   const singer = new Singer(line);
   const cycles = new Float64Array(singer.frames + 1);
   let previous = 0;
