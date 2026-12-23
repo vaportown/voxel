@@ -40,6 +40,9 @@ class SweepPlan(unittest.TestCase):
 
     def test_other_sweeps_only_run_each_lane_once(self):
         groups = {
+            "phase-tract": "tract",
+            "phase-registers": "bass",
+            "phase-phonetics": "phonetics",
             "phase": "blends synths wide singing",
             "phase-probe": "regression pulses pace filters oracle",
             "phase-sequence": "gru conv aligned",

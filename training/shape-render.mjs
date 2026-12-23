@@ -70,6 +70,7 @@ for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
 for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
 for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) settings[id] = { ...combine.k4, ...patch };
+settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
@@ -103,11 +104,12 @@ export function renderer(work) {
       phoneMap ??= JSON.parse(readFileSync(new URL("phone-map.json", import.meta.url)));
       rows = guide(inputs, rows, phoneMap, guidance[name]);
     }
-    if (Object.hasOwn(smooth, name)) {
+    const broad = name === "st0" ? smooth.sm2 : smooth[name];
+    if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
       shapeSource(source, secondary, inputs, model, { ...d2, amount });
-      rows = correctBroad(rows, contrast(inputs, secondary, details.m4), inputs, smooth[name]);
+      rows = correctBroad(rows, contrast(inputs, secondary, details.m4), inputs, broad);
     }
     if (Object.hasOwn(edges, name)) {
       const backup = nets.wide(inputs, inputs.map(prior), 1);
