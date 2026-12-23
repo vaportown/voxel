@@ -10,7 +10,7 @@ const saved = structuredClone(line);
 const reference = render("m4", line);
 assert.deepEqual(render("sham", line), reference);
 const fingerprints = new Set();
-const lanes = process.argv[3] ? [process.argv[3]] : Object.keys(families).filter(k => k !== "refine");
+const lanes = process.argv[3] ? [process.argv[3]] : ["accents", "clarity", "strength", "sequence", "split"];
 for (const id of ["m4", ...lanes.flatMap(k => Object.keys(families[k]))]) {
   const wave = render(id, line);
   assert.equal(wave.length, reference.length);

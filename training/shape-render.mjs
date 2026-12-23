@@ -12,6 +12,7 @@ import { contrast, details } from "./phase-detail.mjs";
 import { filtered, filters } from "./phase-filter.mjs";
 import { accents, accent } from "./shape-accent.mjs";
 import { clarity, enhance } from "./shape-contrast.mjs";
+import { localize } from "./shape-region.mjs";
 import { controls, controlled } from "./shape-scale.mjs";
 import { synthesize, sources } from "./shape-source.mjs";
 import { predictRecurrent } from "./phase-gru.mjs";
@@ -33,8 +34,31 @@ const refine = {
   u2: { net: "dynamic", amount: 1.5 }, u3: { net: "dynamic", amount: 2 },
   u4: { net: "dynamic", raw: true }, u5: { net: "dynamic", detail: "y6" },
 };
-export const families = { accents, clarity, sequence, strength, refine, split: sources };
+// Combinations were chosen from the first half of the retired panel.
+// Keep the second half separate until the shortlist is frozen.
+const combine = {
+  k0: { ...refine.u2, pitch: "x3" },
+  k1: { ...refine.u2, pitch: "x4" },
+  k2: { ...refine.u2, pitch: "x3", detail: "y6" },
+  k3: { ...refine.u2, pitch: "x3", gain: .7 },
+  k4: { ...refine.u2, pitch: "x3", split: "z5" },
+  k5: { ...refine.u2, pitch: "x3", detail: "y5" },
+};
+const localized = {
+  l0: { ...refine.u2, pitch: "x3", region: "vowel" },
+  l1: { ...refine.u2, pitch: "x3", region: "edge" },
+  l2: { ...refine.u2, pitch: "x3", region: "vowel", detail: "y5" },
+  l3: { ...refine.u2, pitch: "x3", region: "edge", detail: "y5" },
+  l4: { ...refine.u2, pitch: "x4", region: "vowel", detail: "y6" },
+  l5: { ...refine.u2, pitch: "x4", region: "edge", detail: "y6" },
+};
+export const families = { accents, clarity, sequence, strength, refine, split: sources, combine, localized };
 const settings = Object.assign({}, ...Object.values(families));
+const shortlist = JSON.parse(readFileSync(new URL("shape-shortlist.json", import.meta.url)));
+families.duel = Object.fromEntries(Object.entries(shortlist.best).map(([lane, id]) => {
+  if (!Object.hasOwn(families[lane], id)) throw Error("Unknown finalist in " + lane);
+  return [id, settings[id]];
+}));
 
 export function renderer(work) {
   const load = name => JSON.parse(readFileSync(join(work, name + ".json")));
@@ -44,16 +68,17 @@ export function renderer(work) {
   const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide };
   const original = phase(work);
   const candidate = lab(work, (name, source, inputs) => {
-    const { net = "wide", gain = 1, amount = 1, detail, raw } = settings[name] ?? {};
+    const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region } = settings[name] ?? {};
     const predict = nets[net] ??= build[net](load("out/" + net));
     const prediction = predict(inputs, inputs.map(prior), gain);
     shapeSource(source, prediction, inputs, model, { ...d2, amount });
-    if (Object.hasOwn(accents, name)) accent(source, inputs, prediction, accents[name]);
+    if (Object.hasOwn(accents, pitch)) accent(source, inputs, prediction, accents[pitch]);
     const change = clarity[detail ?? name];
     const rows = raw ? prediction : change ? enhance(inputs, prediction, change)
       : contrast(inputs, prediction, details.m4);
+    if (region) localize(source.score.phones, inputs, prediction, rows, region);
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
-    if (Object.hasOwn(sources, name)) return synthesize(source, inputs, rows, sources[name]);
+    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, sources[split]);
     return filtered(source, inputs, rows, filters.f2);
   });
   return (name, line, voice) => {

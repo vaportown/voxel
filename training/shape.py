@@ -39,10 +39,13 @@ def ranking(rows, names):
     return result
 
 
+SECOND = ("duel", "combine", "localized")
+
+
 def develop(work, lane):
     configs = json.loads(subprocess.check_output(["node", "shape-render.mjs", "grid"], cwd=t.HERE))[lane]
     names = ["m4", "n5", *configs]
-    rows = t.run(work, "develop", prompts(names), renderer="shape-render.mjs")
+    rows = t.run(work, "develop", prompts(names, lane in SECOND), renderer="shape-render.mjs")
     scores = t.summarize(rows, baseline="m4")
     quality = phase.rating(work, "develop", rows, range(len(rows)))
     candidates = ranking(rows, names)
@@ -57,6 +60,10 @@ def main(work, lane):
     if lane == "refine":
         t.command(sys.executable, "shape_train.py", work)
         pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+    if lane in SECOND:
+        pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+        if pins != t.load(t.HERE, "shape-shortlist")["sha256"]:
+            raise ValueError("Unexpected fine-tune")
     t.command("node", "shape-smoke.mjs", work, lane)
     data = develop(work, lane)
     phase.save(work, lane, dict(models=pins, **data))
