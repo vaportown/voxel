@@ -44,7 +44,7 @@ function filtered(source, line, profile) {
   const stream = new SpectralStream(
     source,
     envelopes(source, line, profile),
-    source.spoken ? undefined : sungMix(source.score),
+    source.spoken || profile.version === 3 ? undefined : sungMix(source.score),
   );
   stream.set = (changes) => source.set(changes);
   return stream;

@@ -39,7 +39,7 @@ def labels(work, part):
             print(f"Worker {part} aligned {index//2+1} examples")
 
 
-def fit(work, expanded=False):
+def fit(work, expanded=False, initialize=None):
     import torch
     import numpy as np
     torch.manual_seed(917)
@@ -60,11 +60,19 @@ def fit(work, expanded=False):
     y = (rows[:, -m:].clamp(-105, 0) + 60) / 20
     net = torch.nn.Sequential(torch.nn.Linear(n, 80), torch.nn.SiLU(),
                               torch.nn.Linear(80, 64), torch.nn.SiLU(), torch.nn.Linear(64, m))
-    optimizer = torch.optim.AdamW(net.parameters(), lr=.004)
-    for epoch in range(70):
-        if epoch == 50:
-            optimizer.param_groups[0]["lr"] = .001
-        for batch in torch.randperm(len(rows)).split(256):
+    if initialize is not None:
+        if version != 3 or expanded:
+            raise ValueError("Expected pitch-conditioned singing examples")
+        initialize(net)
+        name = "song"
+        epochs, decay, lr, size = 26, 20, .0014, 512
+    else:
+        epochs, decay, lr, size = 70, 50, .004, 256
+    optimizer = torch.optim.AdamW(net.parameters(), lr=lr)
+    for epoch in range(epochs):
+        if epoch == decay:
+            optimizer.param_groups[0]["lr"] = lr / 4
+        for batch in torch.randperm(len(rows)).split(size):
             optimizer.zero_grad()
             error = net(x[batch]) - y[batch]
             loss = (error**2 + .18*error.abs()).mean()
@@ -82,6 +90,8 @@ def fit(work, expanded=False):
         error = (net(x)-y).abs().mean().item()*20
     stats = dict(parameters=sum(p.numel() for p in net.parameters()), frames=len(x),
                  train_mae_db=round(error, 3))
+    if version == 3:
+        stats.update(shape["counts"])
     print(stats)
     (work / f"{name}-metrics.json").write_text(json.dumps(stats, allow_nan=False))
     (work / f"{name}.json").write_text(json.dumps(dict(version=version, layers=layers),

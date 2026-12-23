@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song]
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: ${{ inputs.model == 'context' && 10 || inputs.model == 'trajectory' && 8 || inputs.model == 'conversation' && 5 || 3 }}
+    timeout-minutes: ${{ (inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || inputs.model == 'conversation' && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -47,6 +47,9 @@ jobs:
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
+      - name: Fit sung phonetics and test two registers at two note lengths
+        if: inputs.model == 'song'
+        run: python training/song.py "$RUNNER_TEMP/pilot"
       - name: Compare corpus size and consonant context in speech and singing
         if: inputs.model == 'context'
         run: python training/experiment.py "$RUNNER_TEMP/pilot" --context
@@ -108,3 +111,7 @@ jobs:
             ${{ runner.temp }}/pilot/expanded.json
             ${{ runner.temp }}/pilot/expanded-metrics.json
             ${{ runner.temp }}/pilot/transitions.json
+            ${{ runner.temp }}/pilot/song.json
+            ${{ runner.temp }}/pilot/song-metrics.json
+            ${{ runner.temp }}/pilot/song-ctc.json
+            ${{ runner.temp }}/pilot/song-whisper.json

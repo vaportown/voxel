@@ -12,6 +12,44 @@ const side = alphabet.length + 1;
 const stops = "ptkbdɡ";
 export const contextDimensions = dimensions + 2 * side + 18 + stops.length;
 
+// Singing appends score information. The v2 speech vectors remain an
+// exact prefix, so fitting can start with their weights and zero new inputs.
+export const sungDimensions = contextDimensions + 12;
+function scoreFeatures(score) {
+  const { notes } = score;
+  const first = new Map();
+  for (const [i, note] of notes.entries()) {
+    if (note.speech) throw Error("Expected a singing score");
+    if (!note.hold) first.set(note.group, i);
+  }
+  let index = 0;
+  return (x, group, time) => {
+    index = Math.max(index, first.get(group));
+    while (notes[index + 1]?.group === group && notes[index].end <= time)
+      index++;
+    const n = notes[index];
+    const pitch = Math.max(-1, Math.min(1, (n.pitch - 60) / 18));
+    const duration = n.end - n.start;
+    x.set(
+      [
+        pitch,
+        pitch * pitch,
+        Math.min(1, duration),
+        Math.min(1, group.end - group.start),
+        Math.max(0, Math.min(1, (time - n.start) / duration)),
+        Math.max(0, Math.min(1, (time - group.start) / 0.3)),
+        Math.max(0, Math.min(1, (group.finish - time) / 0.3)),
+        +n.hold,
+        +!!notes[index + 1]?.hold,
+        ...[48, 60, 72].map((center) =>
+          Math.max(0, 1 - Math.abs(n.pitch - center) / 12),
+        ),
+      ],
+      contextDimensions,
+    );
+  };
+}
+
 // Each stop consists of a closure and release with one place of articulation.
 // Look through equal symbols in linear time, stopping at every scored rest.
 function neighbors(phones, step) {
@@ -69,14 +107,21 @@ export function* frames(
   score = plan(line, lead),
   version = 1,
 ) {
-  if (version !== 1 && version !== 2) throw Error("Unknown contour version");
+  if (![1, 2, 3].includes(version)) throw Error("Unknown contour version");
   const { phones } = score;
-  const left = version === 2 && neighbors(phones, -1);
-  const right = version === 2 && neighbors(phones, 1);
+  const musical = version === 3 && scoreFeatures(score);
+  const left = version >= 2 && neighbors(phones, -1);
+  const right = version >= 2 && neighbors(phones, 1);
   const cursor = offsets.map(() => 0);
   for (let frame = 0; frame < count; frame++) {
     const t = frame * 0.01;
-    const x = new Float32Array(version === 2 ? contextDimensions : dimensions);
+    const x = new Float32Array(
+      version === 3
+        ? sungDimensions
+        : version === 2
+          ? contextDimensions
+          : dimensions,
+    );
     let current;
     for (const [j, offset] of offsets.entries()) {
       const time = t + offset;
@@ -113,20 +158,25 @@ export function* frames(
       ],
       dimensions - extra,
     );
-    if (version === 2)
-      context(x, current, left[cursor[2]], right[cursor[2]], t);
+    if (version >= 2) context(x, current, left[cursor[2]], right[cursor[2]], t);
+    if (musical) musical(x, g, t);
     yield x;
   }
 }
 
 export function predictor(model) {
   if (
-    (model?.version !== 1 && model?.version !== 2) ||
+    ![1, 2, 3].includes(model?.version) ||
     !Array.isArray(model.layers) ||
     model.layers.length !== 3
   )
     throw Error("Expected a three-layer speech model");
-  const expected = model.version === 2 ? contextDimensions : dimensions;
+  const expected =
+    model.version === 3
+      ? sungDimensions
+      : model.version === 2
+        ? contextDimensions
+        : dimensions;
   let input = expected;
   const layers = model.layers.map(({ w, b, s }, i) => {
     if (

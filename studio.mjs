@@ -35,6 +35,7 @@ const delivery = {
   speed: 1,
   pitch: 175,
   expression: 1,
+  intonation: el("intonation").value,
   rhythm: 1,
   dictionary: null,
 };
@@ -115,6 +116,10 @@ function useContour() {
   return el(mode === spoken ? "contour" : "sungContour").checked;
 }
 el("contour").onchange = el("sungContour").onchange = refresh;
+el("intonation").onchange = (event) => {
+  delivery.intonation = event.target.value;
+  refresh();
+};
 function compare(level) {
   if (delivery.rhythm === level && spoken.voice.articulation === level) return;
   delivery.rhythm = spoken.voice.articulation = level;

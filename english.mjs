@@ -354,6 +354,33 @@ function lookup(word, dictionary) {
 const lexeme = /\/[^/\s]+\/|'?[a-z]+(?:['-][a-z]+)*(?:\(\d+\))?|\d+|[^\s]/gu;
 const pauses = { ",": ",", ";": ",", ":": ",", "—": ",", "–": ",", "…": ".", ".": ".", "?": "?", "!": "!" };
 
+// Dots mark syllable boundaries inside one word. A stress mark can also
+// start the next syllable, as in /həˈloʊ/. Keep /hˈə/ as one syllable.
+function explicitWord(word) {
+  const text = word.slice(1, -1);
+  const marked = /[ˈˌ']/u.test(text);
+  const parts = text.split(".").flatMap((part) => {
+    const split = part.split(/(?=[ˈˌ'])/u);
+    if (split.length < 2) return split;
+    try {
+      syllable(split[0]);
+      return split;
+    } catch {
+      return [part];
+    }
+  });
+  return parts.map((ipa, i) => {
+    syllable(ipa);
+    const marks = ipa.match(/[ˈˌ']/gu) ?? [];
+    if (marks.length > 1)
+      throw Error("Use at most one stress mark per IPA syllable.");
+    const stress = marks[0] === "ˌ" ? 2 : marked && !marks.length ? 0 : 1;
+    const token = { word, ipa, stress };
+    if (i) token.continuation = true;
+    return token;
+  });
+}
+
 // This permissive path is for speech. The singing CLI keeps strict
 // dictionary lookup so a spelling guess cannot change a note count.
 export function tokenize(text, dictionary = null) {
@@ -386,9 +413,7 @@ export function tokenize(text, dictionary = null) {
     } else if (/^\d/.test(token)) {
       for (const word of numberWords(token)) addWord(word);
     } else if (token.startsWith("/") && token.length > 2) {
-      const value = token.slice(1, -1);
-      syllable(value);
-      result.push({ word: token, ipa: value, stress: value.includes("ˌ") ? 2 : 1 });
+      result.push(...explicitWord(token));
     } else if (!"“”\"'".includes(token)) {
       throw Error(`Unsupported character “${token}”. Use English words or /IPA/ syllables.`);
     }
