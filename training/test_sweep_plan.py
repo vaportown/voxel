@@ -21,6 +21,7 @@ class SweepPlan(unittest.TestCase):
         self.assertEqual(result["collect"], collect)
 
     def test_sharded_sweeps(self):
+        self.assert_matrix("phase-sibilants", 6, dict(jetpairs=3, jetcheck=2, safety=1))
         self.assert_matrix("phase-fricatives", 6, dict(barpairs=3, barcheck=2, safety=1))
         self.assert_matrix("phase-hearing", 6, dict(cycletext=2, cyclepairs=2, cyclecheck=2))
         self.assert_matrix("phase-listen", 6, dict(passage=2, listening=2, flowcheck=2))

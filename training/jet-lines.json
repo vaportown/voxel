@@ -1,0 +1,22 @@
+{
+  "frames": [
+    "Can you @ _ again?",
+    "I would like to @ _.",
+    "Now @ _ on your own.",
+    "When can we @ _?",
+    "Do you want to @ _?",
+    "Would you @ _ here?",
+    "We agreed to @ _.",
+    "Let me @ _ one more time."
+  ],
+  "pairs": [
+    ["sue", "zoo"],
+    ["sewn", "zone"],
+    ["sag", "zag"],
+    ["sing", "zing"],
+    ["seal", "zeal"],
+    ["sip", "zip"],
+    ["sap", "zap"],
+    ["sink", "zinc"]
+  ]
+}

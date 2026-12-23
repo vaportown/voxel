@@ -39,7 +39,7 @@ def _choices(measures):
                 hits={e: sum(hit[e] for _, hit in measures) for e in listening.ENGINES})
 
 
-def _block(rows, names):
+def block(rows, names):
     pairs = list(zip(rows[::2], rows[1::2], strict=True))
     words = {frozenset((a["target"], b["target"])) for a, b in pairs}
     values = {}
@@ -60,10 +60,10 @@ def summarize(rows, names):
     listening.validate_rows(rows, names, cases(names))
 
     def contexts(group):
-        return {key: _block([r for r in group if r["context"] == key], names) for key in CONTEXTS}
+        return {key: block([r for r in group if r["context"] == key], names) for key in CONTEXTS}
 
-    report = dict(challenger=names[0], combined=_block(rows, names), **contexts(rows))
+    report = dict(challenger=names[0], combined=block(rows, names), **contexts(rows))
     for group in GROUPS:
         subset = [r for r in rows if r["group"] == group]
-        report[group] = {**_block(subset, names), **contexts(subset)}
+        report[group] = {**block(subset, names), **contexts(subset)}
     return report
