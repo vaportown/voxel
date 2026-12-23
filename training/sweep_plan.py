@@ -21,6 +21,7 @@ SWEEPS = {
     "phase-landing": dict(landing=1),
     "phase-onsets": dict(entry=1, rare=1),
     "phase-listen": dict(passage=2, listening=2, flowcheck=2),
+    "phase-periodicity": dict(periodicity=1),
     "phase-flow": dict(flow=5, safety=1),
     "phase-diction": dict(diction=4),
     "phase-timbre": dict(vowels=1, sustain=1),

@@ -38,8 +38,52 @@ jobs:
           path: ${{ runner.temp }}/singing.json
           retention-days: 1
           if-no-files-found: error
+  periodicity:
+    if: github.event.repository.private == false && inputs.lane == 'phase-periodicity'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/teacher
+          key: voxel-teacher-${{ hashFiles('training/teacher.py') }}
+      - name: Fit four periodicity estimates from training sentences
+        run: |
+          work="$RUNNER_TEMP/teacher"
+          mkdir -p "$work"
+          python -m pip install --quiet uv==0.8.22
+          uv pip install --python "$(command -v python)" --torch-backend cpu \
+            torch==2.6.0+cpu praat-parselmouth==0.4.5 -r training/requirements.txt
+          python -m unittest training.test_cycle_fit
+          node --test training/cycle-features.test.mjs
+          node training/cycle-fit.mjs "$work" prepare
+          python training/sweep.py prefetch "$work" teacher
+          export WORK="$work"
+          seq 0 3 | xargs -P4 -n1 python -c 'import os, sys; from pathlib import Path; from training.experiment import labels; labels(Path(os.environ["WORK"]), int(sys.argv[1]), parts=4, tokens=True)'
+          node training/cycle-fit.mjs "$work" map
+          python training/cycle_fit.py "$work"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-phase-periodicity
+          path: ${{ runner.temp }}/teacher/out
+          retention-days: 1
+          if-no-files-found: error
   measure:
-    if: github.event.repository.private == false && inputs.lane != 'phase-safety'
+    if: github.event.repository.private == false && inputs.lane != 'phase-safety' && inputs.lane != 'phase-periodicity'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

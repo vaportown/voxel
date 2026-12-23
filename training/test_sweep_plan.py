@@ -47,6 +47,7 @@ class SweepPlan(unittest.TestCase):
         groups = {
             "phase-landing": "landing",
             "phase-onsets": "entry rare",
+            "phase-periodicity": "periodicity",
             "phase-timbre": "vowels sustain",
             "phase-tract": "tract",
             "phase-registers": "bass",
