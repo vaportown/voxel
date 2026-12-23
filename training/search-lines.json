@@ -1,0 +1,31 @@
+{
+  "screen": {
+    "camp": ["The girls slept at camp.", "Camp begins on Tuesday.", "Does camp end before lunch?"],
+    "train": ["Train tickets cost more today.", "Can the train cross here?", "Who missed the morning train?"],
+    "coat": ["Please hang my coat inside.", "She needs a thicker coat.", "Coat both sides with oil."],
+    "park": ["Park near the dark gate.", "I saw the park first.", "He ran through the park."]
+  },
+  "develop": {
+    "lamp": ["The lamp broke last night.", "Lamp shades come in pairs.", "Did you move that lamp?", "This lamp is too bright."],
+    "damp": ["Damp towels smell bad.", "My socks felt damp again.", "The basement seems damp today.", "The soil was quite damp."],
+    "try": ["Try baking bread with honey.", "I can try again later.", "Will you try this soup?", "Give the puzzle another try."],
+    "dry": ["Dry your hands on this.", "We keep dry beans here.", "Is the paint dry already?", "Our laundry stayed dry."],
+    "back": ["Back away from that ledge.", "The dog ran back home.", "Who came back early?", "I put the keys back."],
+    "bag": ["Bag the fruit separately.", "Her bag fell apart.", "A small bag will do.", "Put them in my bag."],
+    "cab": ["Cab drivers know these streets.", "A cab pulled up outside.", "Is your cab already here?", "We shared a yellow cab."]
+  },
+  "fresh": {
+    "clamp": ["Clamp those boards together.", "The clamp held both pipes.", "Your clamp is on backwards.", "Who borrowed the steel clamp?"],
+    "stump": ["Stump removal takes patience.", "A stump blocked our path.", "The stump attracted insects.", "We sat on a stump."],
+    "plump": ["Plump berries covered the bushes.", "Two plump birds perched nearby.", "That plump orange looks ripe.", "The kitten seems quite plump."],
+    "treat": ["Treat those boots with wax.", "I saved a treat for later.", "Would a treat interest him?", "She earned a special treat."],
+    "drift": ["Drift slowly toward the shore.", "A drift blocked the driveway.", "They drift apart each year.", "Watch those clouds drift."],
+    "trim": ["Trim your beard before dinner.", "The trim feels quite smooth.", "We trim our trees in spring.", "Give the hedge a trim."],
+    "drip": ["Drip some water onto paper.", "The drip kept me awake.", "A steady drip annoyed us.", "I heard the faucet drip."],
+    "peck": ["Peck gently at the seeds.", "A sharp peck startled me.", "The hens peck under bushes.", "She gave him a peck."],
+    "peg": ["Peg each corner firmly.", "My peg snapped in half.", "This peg already fits.", "Hang your scarf on that peg."],
+    "dock": ["Dock the boat beside us.", "The dock shook beneath them.", "Their dock extends across the pond.", "They sailed past our dock."],
+    "bud": ["Bud growth slowed in winter.", "One bud fell from the stem.", "The bud opened before dawn.", "Look at that tiny bud."],
+    "flight": ["Flight delays ruined our plans.", "Which flight arrives at noon?", "My flight landed in Denver.", "We booked a direct flight."]
+  }
+}

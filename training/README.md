@@ -1,16 +1,16 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes per job for `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Choose a training batch without listening to clips
 
-Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations or [extend the pilot](#measure-300-more-pronunciations). Choose `heldout` to compare the saved profiles on 50 new sentences. Use `phrases` to [train on connected phrases](#train-on-connected-phrases).
+Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations or [extend the pilot](#measure-300-more-pronunciations). Choose `heldout` to compare the saved profiles on 50 new sentences. Use `phrases` to [train on connected phrases](#train-on-connected-phrases) and `research` to [compare acoustic changes in parallel](#compare-acoustic-changes-in-parallel).
 
 ```sh
 gh workflow run envelope.yml -f model=audit
 ```
 
-Each option uses one standard Linux runner in a public repository. The audit has a three-minute limit. The training and recognition options have ten minutes each and limit numerical libraries to one thread per process. No job schedules another run, installs weights, or calls a paid model API. Download the artifacts within one day.
+Each job uses one standard Linux runner in a public repository. The audit has a three-minute limit. The training and recognition options have ten minutes each and limit numerical libraries to one thread per process. No job schedules another run, installs weights, or calls a paid model API. Download the artifacts within one day.
 
 ### Check controls and pick new pronunciations
 
@@ -194,6 +194,82 @@ Mean absolute error across 40 bands fell by 0.0225 dB on the new phrases. The 95
 The job took 292 seconds on one standard public Linux runner. Feature preparation took 91.1 seconds and the output layer fit took 0.395 seconds. All 92,924 cached training frames matched byte for byte. The 11,377 cached probe frames kept their features and targets. Only their sentence indices changed. The combined archive contains 121,727 training frames and 15,501 probe frames. Both recognizers reproduced all 340 earlier reference transcripts.
 
 In the `adaptation` artifact, `adapt-report.json` calls the saved reference `source` and the phrase fit `fitted`. On the 24 new phrases, `teacher` is Kokoro with `bf_emma` driven by Voxel’s CMUdict phone mapping. That comparison includes the teacher’s own timing. The `ridge-features` archive keeps 775 training rows and 90 probes. The probe order is 24 phrases, 22 later drills, 12 earlier drills, and 32 ordinary sentences. The `advance` flag in `ridge.json` tracks the two older acoustic checks. The phrase run always scores all four recognition sets and leaves the default voice unchanged.
+
+### Compare acoustic changes in parallel
+
+[Run a search](tournament.py) on the [cached phrase features](#train-on-connected-phrases) with one public Linux job for speech candidates and another for acoustic and singing diagnostics. A third job scores two finalists. Each job has a ten-minute limit. The [workflow](../.github/workflows/research.yml) requires the original `ridge-features`, `coverage`, and `adaptation` artifacts from [run 51241943559](https://github.com/vaportown/voxel/actions/runs/51241943559). The hosted copy expires after one day. The validation job depends on the shortlist and can overlap with diagnostics.
+
+```sh
+gh workflow run envelope.yml -f model=research
+```
+
+For an archived run, download `research-diagnose` and `research-validate` into the same directory. [Recalculate comparisons](rescore.py) from `diagnose.json` and `validate.json` without inference. The output `paired.json` keeps repeated target words and lyrics together in 2,000 paired bootstrap draws. It also reports a secondary edit count after folding a fixed list of spelling variants. The per-sentence intervals in the input files describe individual takes.
+
+```sh
+python3.11 training/rescore.py /path/to/results
+```
+
+The [eight physical variants](intervene.mjs) and 16 output projections share one speech score and the same projection renderer. Four physical variants shift the predicted release of /p t k/ by up to 10 or 20 ms in either direction. Four vary low-frequency energy during closure or move its onset after an aspirated release. These are spectral changes. The excitation and phone clock stay fixed. The [16 output projections](weight_search.py) fit the output weights and bias from 121,727 cached frames. Combine four frame weightings with two strengths of regularization and an optional penalty on errors in the change between adjacent frames. Keep the earlier fit as a control.
+
+1. Screen on [12 sentences](search-lines.json) with Wav2Vec2. Keep the leading candidate in each group, two more by score, and one seeded draw from the rest. Rank by word edits, then target matches, character edits, and normalized CTC loss.
+2. On 28 different sentences, rank the six by summed word edits across Wav2Vec2 and Whisper, then target matches and character edits.
+3. Score the two finalists on 194 regression sentences. Reuse the saved phrase model's transcripts after matching the model and inputs by digest and rechecking 12 examples with both recognizers. Lock the challenger with fewer total edits, breaking ties on character edits.
+4. Compare that challenger, the earlier phrase fit, the shipped Source voice, and Kokoro bf_emma on 48 sentences with 12 new target words. Use CMUdict for all four and Kokoro's own timing for its reference. These sentences retire from blind testing after this run.
+
+[The parallel run](https://github.com/vaportown/voxel/actions/runs/51245570221) fitted all 16 output layers in 2.22 seconds including process startup. The randomly retained candidate, `w12`, gave stop closures three times and releases eight times the weight of vowel centers. It used a ridge penalty of 0.005 and no derivative penalty. It reached the final alongside `late10`, which delayed the release envelope. The 28 development sentences produced 38 / 24 word edits with the earlier fit, 36 / 22 with the delay, and 33 / 26 with the weighted fit. All pairs below list Wav2Vec2 first and Whisper second.
+
+| Regression set | Words | Earlier phrase fit | Delayed release | Stop-weighted projection |
+| --- | ---: | ---: | ---: | ---: |
+| 96 benchmark | 658 | 82 / 25 | 83 / 27 | 82 / 25 |
+| 50 rare words | 342 | 136 / 108 | 142 / 111 | 138 / 100 |
+| 24 /p/ | 152 | 31 / 15 | 35 / 16 | 33 / 15 |
+| 24 connected phrases | 136 | 28 / 14 | 33 / 16 | 29 / 13 |
+
+The earlier fit scored 439 edits across all regression sets and both recognizers. The two challengers scored 463 and 435. The search locked `w12` before the fresh test. On the same 96 sentences, [Classic](https://github.com/vaportown/voxel/actions/runs/51225475309) scored 95 / 42 edits, and the [historical comparison](https://github.com/vaportown/voxel/actions/runs/51229016639) reported 84 / 27 edits for Source and 37 / 13 for Kokoro with native British English text processing.
+
+A separate [71-second Classic check](https://github.com/vaportown/voxel/actions/runs/51248024891) used the same 48 prompts and dictionary after selection. Run `gh workflow run envelope.yml -f model=research-classic` to score only the default voice. Its `research-classic` artifact contains `classic.json`.
+
+| Fresh test, 239 words | Word edits | Target hits out of 48 | Exact sentences out of 48 |
+| --- | ---: | ---: | ---: |
+| Classic default | 104 / 66 | 12 / 19 | 2 / 13 |
+| Optional Source | 87 / 71 | 12 / 17 | 5 / 9 |
+| Earlier phrase fit | 89 / 88 | 11 / 18 | 4 / 12 |
+| Stop-weighted projection | 82 / 86 | 12 / 20 | 5 / 12 |
+| Kokoro bf_emma | 20 / 12 | 42 / 41 | 37 / 39 |
+
+Relative to the earlier phrase fit, the challenger improved 9 sentences and regressed on 2 with Wav2Vec2. Whisper improved on 2 and regressed on 1. The 95% intervals for the change in word error rate were −6.28 to 0.00 and −2.93 to +0.84 percentage points, resampling 12 target words with four contexts each.
+
+The [control test](search-controls.mjs) recorded 32 of 32 changes in the predicted direction for the challenger and 32 for the earlier fit. Four warm renders of one 2.09-second sentence averaged 66.7 ms for the challenger and 63.7 ms for the earlier fit on the same Linux runner. These timings exclude text preparation and startup.
+
+**Keep the stop-weighted projection experimental.** Classic remains the default. Source is opt-in. The stop-weighted model tied the earlier phrase fit on the 96 sentences. It made seven fewer Wav2Vec2 errors and two fewer Whisper errors on the 48 fresh sentences, but both intervals included zero. Kokoro retained a large lead. These short sentences concentrate on difficult consonants. They do not estimate English coverage.
+
+One five-word sentence, “She earned a special treat,” produced 24 Whisper edits from repeated letters with both experimental fits and zero with Classic, Source, or Kokoro. Keeping every sentence gives 86 errors for the stop-weighted model, 66 for Classic, and 71 for Source. Omitting that sentence gives 62, 66, and 71 on 234 words. Keep the full result for decisions. Folding spelling variants changed none of the fresh counts. On the 96, the folded counts were 80 / 24 for the challenger and 79 / 23 for the earlier fit.
+
+### Where the speech errors changed
+
+A [diagnostic substitution](intervene.mjs) replaced the predicted 40-band envelope with aligned Kokoro targets on the 24 connected phrases. Voxel supplied the excitation, pitch, timing, and projection in every condition. The control matched the unmodified renderer sample for sample. Smooth the mask over one adjacent frame on each side. A complementary mask replaces everything except the named region. The table counts word edits out of 136 words.
+
+| Region | Only this region, Wav2Vec2 | Only this region, Whisper | All except this region, Wav2Vec2 | All except this region, Whisper |
+| --- | ---: | ---: | ---: | ---: |
+| Stop closures and bursts | 30 | 11 | 23 | 8 |
+| Vowel edges | 28 | 8 | 22 | 6 |
+| Other consonants | 25 | 10 | 28 | 9 |
+| Vowel centers | 28 | 13 | 19 | 6 |
+
+The phrase fit made 28 and 14 edits. Replacing all regions gave 21 and 6. The [original teacher audio](#train-on-connected-phrases) scored 9 and 2. Replacing consonants and vowel edges together fixed more sentences than it damaged, 9 to 1 on Wav2Vec2 and 5 to 1 on Whisper. Replacing only non-stop consonants recovered “trunk” in all four contexts on both recognizers, up from two each. The substitution affected the entire sentence. It cannot isolate /r/ from the surrounding sounds or supply a deployable correction. Only six target words contributed to the comparison.
+
+### Which filter carries the lyrics
+
+[Cross two filters](crossover.mjs) at full strength on 16 lyrics, each sung at F3 and F4 with 270 and 560 ms notes. Keep consonants and the nearest 30 ms of the vowel together. Fade to the center filter over the next 60 ms. Word edits cover 340 words. Pitch and level changes are means across 64 takes. Pitch tracking searches within two semitones of the score and cannot detect octave errors. Ripple measures the mean absolute level change over a 20 ms hop inside held vowels.
+
+| Consonants and edges | Vowel centers | Wav2Vec2 edits | Whisper edits | Pitch error in cents | Ripple in dB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Singing | Singing | 193 | 78 | 10.5 | 0.73 |
+| Speech | Singing | 197 | 77 | 11.1 | 0.62 |
+| Singing | Speech | 189 | 48 | 14.9 | 0.53 |
+| Speech | Speech | 180 | 51 | 15.0 | 0.41 |
+
+With singing edges, switching to speech vowel centers improved Whisper on 18 takes and hurt it on 4. The 95% interval for the word error change runs from −13.4 to −4.4 percentage points when resampling entire lyrics. Wav2Vec2 improved on 15 and regressed on 15, with an interval from −6.9 to +4.5 points. Of the 30 fewer Whisper errors, 24 came from the 560 ms notes. The speech centers also raised average sustain level by 2.2 dB and increased measured pitch error. Test level-matched vowel centers on new lyrics before drawing conclusions about the filter. No listener preference was measured.
 
 ## Measure filtered voice quality
 

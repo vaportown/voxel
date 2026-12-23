@@ -1,0 +1,78 @@
+name: Compare voice candidates
+on:
+  workflow_call:
+    inputs:
+      lane:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LANE: ${{ inputs.lane }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: mkdir -p "$RUNNER_TEMP/work"
+      - name: Restore the connected phrase features, profile, and coverage plan
+        if: inputs.lane != 'classic'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '51241943559'
+          pattern: '{ridge-features,adaptation,coverage}'
+          merge-multiple: true
+          path: ${{ runner.temp }}/work/cache
+      - name: Restore the selected candidates from this run
+        if: inputs.lane == 'validate'
+        uses: actions/download-artifact@v4
+        with:
+          name: research-search
+          path: ${{ runner.temp }}/work/out
+      - name: Verify the pronunciation dictionary
+        working-directory: ${{ runner.temp }}/work
+        run: |
+          mkdir -p out
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o cmudict.dict
+          echo '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22  cmudict.dict' | sha256sum -c -
+      - name: Install CPU decoders and the teacher for validation
+        run: |
+          python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          if [ "$LANE" = validate ]; then
+            python -m pip install --quiet -r training/requirements.txt
+          else
+            python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
+          fi
+      - name: Check fitting, scoring, and rendering
+        if: inputs.lane == 'search'
+        run: |
+          python3 -m unittest training.test_weight_search training.test_tournament
+          CMUDICT="$RUNNER_TEMP/work/cmudict.dict" node --test training/intervene.test.mjs training/crossover.test.mjs training/search-lines.test.mjs
+      - name: Compare candidates
+        run: python training/tournament.py "$RUNNER_TEMP/work" "$LANE"
+      - name: Check the locked voice controls and warm render time
+        if: inputs.lane == 'validate'
+        run: node training/search-controls.mjs "$RUNNER_TEMP/work"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-${{ inputs.lane }}
+          path: ${{ runner.temp }}/work/out
+          retention-days: 1
+          if-no-files-found: error
