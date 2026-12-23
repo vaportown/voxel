@@ -11,6 +11,10 @@ on:
         description: Optional Contacts feature run ID for adapt
         type: string
         required: false
+      previous:
+        description: Optional 75-pronunciation pilot run ID for a 300-pronunciation continuation of adapt
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -394,10 +398,20 @@ jobs:
           pattern: contacts-features-*
           merge-multiple: true
           path: ${{ runner.temp }}/replay
-      - name: Fit one output layer on the first 75 pronunciations
+      - name: Restore the previous projection and all 465 training rows and 44 probes
+        if: inputs.model == 'adapt' && inputs.previous != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous }}
+          pattern: '{ridge-features,adaptation}'
+          merge-multiple: true
+          path: ${{ runner.temp }}/previous
+      - name: Fit one output layer on the combined training features
         if: inputs.model == 'adapt'
         env:
           REPLAY: ${{ inputs.replay }}
+          PREVIOUS: ${{ inputs.previous }}
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
@@ -406,17 +420,10 @@ jobs:
           if [ -n "$REPLAY" ]; then
             args+=(--replay "$RUNNER_TEMP/replay")
           fi
+          if [ -n "$PREVIOUS" ]; then
+            args+=(--previous "$RUNNER_TEMP/previous")
+          fi
           python training/adapt.py "$RUNNER_TEMP/pilot" run "${args[@]}"
-      - uses: actions/upload-artifact@v4
-        if: inputs.model == 'adapt' && !cancelled()
-        with:
-          name: adaptation
-          retention-days: 1
-          if-no-files-found: error
-          path: |
-            ${{ runner.temp }}/pilot/adapted.json
-            ${{ runner.temp }}/pilot/ridge.json
-            ${{ runner.temp }}/pilot/adapt-report.json
       - uses: actions/upload-artifact@v4
         if: inputs.model == 'adapt'
         with:
@@ -428,3 +435,17 @@ jobs:
             ${{ runner.temp }}/pilot/dimensions.json
             ${{ runner.temp }}/pilot/train.f32
             ${{ runner.temp }}/pilot/probe.f32
+            ${{ runner.temp }}/pilot/batch.json
+      - name: Compare the pilot and continuation on the same 24 probes and 96 sentences
+        if: inputs.model == 'adapt' && inputs.previous != ''
+        run: python training/adapt.py "$RUNNER_TEMP/pilot" score --previous "$RUNNER_TEMP/previous"
+      - uses: actions/upload-artifact@v4
+        if: inputs.model == 'adapt' && !cancelled()
+        with:
+          name: adaptation
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pilot/adapted.json
+            ${{ runner.temp }}/pilot/ridge.json
+            ${{ runner.temp }}/pilot/adapt-report.json

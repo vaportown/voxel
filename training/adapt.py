@@ -1,4 +1,4 @@
-"""Pay for ASR only when both acoustic probes improve after quantization."""
+"""Gate pilot decoding on acoustic errors. Measure the follow-up against the saved pilot."""
 import argparse
 import json
 import os
@@ -55,8 +55,11 @@ def combine(work, split):
     return report
 
 
-def run(work, cache):
-    command("node", "adapt.mjs", work, "prepare")
+def run(work, cache, previous=None):
+    command("node", "adapt.mjs", work, "prepare", *([previous] if previous else []))
+    if previous:
+        replay.check_pilot(work, previous)
+        cache = previous
     if cache:
         manifest = load(work, "manifest")
         # The old acoustic cache already includes the ordinary probes.
@@ -76,34 +79,48 @@ def run(work, cache):
     if cache:
         if cache == work or shape["probe"]["rows"] != shape["drillProbes"]:
             raise ValueError("Expected a separate replay directory and only drill probes")
-        replay.combine(work, cache, shape)
+        if previous:
+            replay.append(work, cache, shape)
+        else:
+            replay.combine(work, cache, shape)
     bench.save(work / "dimensions.json", shape)
     seconds = monotonic() - start
-    ridge.fit(work)
+    ridge.fit(work, load(previous, "adapted") if previous else None)
     result = load(work, "ridge")
     result.update(featureSeconds=round(seconds, 3), commit=os.getenv("GITHUB_SHA"),
                   advance=advance(result))
     bench.save(work / "ridge.json", result)
     print(result, flush=True)
-    if not result["advance"]:
-        return
+    if not previous and result["advance"]:
+        score(work)
+
+
+def score(work, previous=None):
     coda.quality96.prefetch(work)
-    command("node", "adapt.mjs", work, "render")
+    command("node", "adapt.mjs", work, "render", *([previous] if previous else []))
     parallel(*[(command, sys.executable, "adapt.py", work, "decode", str(i))
                for i in range(bench.PARTS)])
-    bench.save(work / "adapt-report.json", {s: combine(work, s) for s in ("probe", "benchmark")})
+    report = {s: combine(work, s) for s in ("probe", "benchmark")}
+    if previous:
+        report["source"] = "75-pronunciation pilot"
+    bench.save(work / "adapt-report.json", report)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
-    parser.add_argument("stage", choices=("labels", "decode", "run"))
+    parser.add_argument("stage", choices=("labels", "decode", "run", "score"))
     parser.add_argument("part", type=int, nargs="?", choices=range(bench.PARTS))
-    parser.add_argument("--replay", type=Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--replay", type=Path)
+    group.add_argument("--previous", type=Path)
     args = parser.parse_args()
     work = args.work.resolve()
+    previous = args.previous.resolve() if args.previous else None
     if args.stage == "run":
-        run(work, args.replay.resolve() if args.replay else None)
+        run(work, args.replay.resolve() if args.replay else None, previous)
+    elif args.stage == "score":
+        score(work, previous)
     elif args.stage == "labels":
         experiment.labels(work, args.part, bench.PARTS, tokens=True)
     else:

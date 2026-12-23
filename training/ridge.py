@@ -29,7 +29,7 @@ def projection(base, x, y, penalty):
     return dict(s=scale, w=codes.flatten().tolist(), b=bias.tolist())
 
 
-def fit(work):
+def fit(work, previous=None):
     import numpy as np
     import torch
     torch.set_num_threads(1)
@@ -54,6 +54,9 @@ def fit(work):
     adapted = dict(version=4, layers=[*initial["layers"][:-1], layer])
     payload = json.dumps(adapted, allow_nan=False, separators=(",", ":")).encode()
     candidate = load(adapted)
+    # The previous fit is only a reference. Center the solve on the same
+    # initial model so the replayed examples enter exactly once.
+    reference = load(previous) if previous is not None else base
 
     # Use the same per-frame 40-band MAE as contacts.acoustic. A probe
     # subset can lack an entire consonant group, so report only the mean.
@@ -61,7 +64,7 @@ def fit(work):
         def mae(model):
             errors = (model(inputs) - targets).abs().mean(1) * 20
             return round(errors.mean().item(), 4)
-        return dict(before=mae(base), after=mae(candidate))
+        return dict(before=mae(reference), after=mae(candidate))
 
     px, py, *_ = contacts.rows(work, shape, "probe")
     ids = np.memmap(work / "probe.f32", dtype="<f4", mode="r").reshape(
@@ -74,6 +77,17 @@ def fit(work):
                   updatedParameters=sum(p.numel() for p in base[-1].parameters()),
                   train=score(x, y), probe=score(px, py),
                   drills=score(px[:cut], py[:cut]), ordinary=score(px[cut:], py[cut:]))
+    if "freshDrillProbes" in shape:
+        end = shape["train"]["rows"] + shape["freshDrillProbes"]
+        split = int(np.searchsorted(ids, end))
+        if not 0 < split < cut:
+            raise ValueError("Expected both fresh and cached drill probes")
+        report["fresh"] = score(px[:split], py[:split])
+        report["cached"] = score(px[split:cut], py[split:cut])
+        report["freshRows"] = []
+        for i in range(shape["train"]["rows"], end):
+            a, b = np.searchsorted(ids, [i, i + 1])
+            report["freshRows"].append(dict(frames=int(b - a), **score(px[a:b], py[a:b])))
     metrics = json.dumps(report, allow_nan=False, indent=2)
     (work / "adapted.json").write_bytes(payload)
     (work / "ridge.json").write_text(metrics)

@@ -9,7 +9,7 @@ import { speech } from "../speech.mjs";
 import { renderVoice, renderWithProfile } from "../voice.mjs";
 import { challenge, confirm, generalization } from "./challenge.mjs";
 
-const [dir, stage] = process.argv.slice(2);
+const [dir, stage, previous] = process.argv.slice(2);
 const load = (name) => JSON.parse(readFileSync(join(dir, name + ".json")));
 const source = (name) =>
   JSON.parse(readFileSync(new URL(name + ".json", import.meta.url)));
@@ -21,12 +21,17 @@ const dictionary = parseDictionary(
 
 if (stage === "prepare") {
   const plan = load("plan");
-  const train = drills(plan, dictionary, 75);
-  const tests = drills(plan.slice(75), dictionary, 25);
+  // The first run trained on 1–75 and reserved 76–100 for validation.
+  const start = previous ? 100 : 0;
+  const count = previous ? 300 : 75;
+  const held = previous ? 50 : 25;
+  const end = start + count + held;
+  const train = drills(plan.slice(start), dictionary, count);
+  const tests = drills(plan.slice(start + count), dictionary, held);
   const ordinary = [...source("unseen"), ...source("novel")];
   const rows = [...train, ...tests, ...ordinary];
   if (
-    new Set(plan.slice(0, 100)).size !== 100 ||
+    new Set(plan.slice(0, end)).size !== end ||
     ordinary.length !== 32 ||
     new Set(rows.map((r) => r.text)).size !== rows.length
   )
@@ -39,8 +44,16 @@ if (stage === "prepare") {
   );
   save("initial", initial);
   save("drill-count", tests.length);
+  if (previous)
+    save("batch", {
+      train: plan.slice(start, start + count),
+      probe: plan.slice(start + count, end),
+    });
 } else if (stage === "render") {
   const profile = load("adapted");
+  const reference = previous
+    ? JSON.parse(readFileSync(join(previous, "adapted.json")))
+    : null;
   const probe = source("coda-lines").filter((r) => r.split === "probe");
   const benchmark = [
     ...challenge().slice(12),
@@ -52,7 +65,9 @@ if (stage === "prepare") {
     for (const [i, { text, target }] of rows.entries()) {
       const { line, guesses } = speech(text, target ? { dictionary } : {});
       if (guesses.length) throw Error("Missing pronunciation.");
-      const source = renderVoice(line, {}, "source");
+      const source = reference
+        ? renderWithProfile(line, {}, reference, "projection")
+        : renderVoice(line, {}, "source");
       const candidate = renderWithProfile(line, {}, profile, "projection");
       if (source.length !== candidate.length) throw Error("Timing changed.");
       const files = [source, candidate].map((pcm, j) => {
