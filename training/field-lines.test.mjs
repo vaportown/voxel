@@ -11,7 +11,7 @@ import { history, read, triples, words } from "./place-history.mjs";
 function panels() {
   const field = read("field-lines");
   assert.deepEqual(Object.keys(field), ["first", "second"]);
-  return [field.first, field.second, read("resynthesis-lines")];
+  return [field.first, field.second, read("resynthesis-lines"), read("rebuild-lines"), read("restore-lines")];
 }
 
 test("field and resynthesis panels share no three-word sequence with training or earlier panels", () => {

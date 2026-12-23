@@ -11,14 +11,17 @@ else:
 
 NAMES = ("vc1","vc0","fd1","sm2","teacher")
 SOURCES = {"vc1":"fd1", "vc0":"sm2"}
+PANELS = ("resynthesis", "rebuild", "restore")
 
 
-def sentences():
-    groups = json.loads(Path(__file__).with_name("resynthesis-lines.json").read_bytes())
+def sentences(panel="resynthesis"):
+    if panel not in PANELS:
+        raise ValueError("Unknown resynthesis panel")
+    groups = json.loads(Path(__file__).with_name(panel + "-lines.json").read_bytes())
     return field_audit.panel(groups,NAMES)
 
 
-def render(work, assigned, rows, info, path):
+def render(work, assigned, rows, info, path, *, regression=False):
     import numpy as np
     if __package__:
         from . import vocoder
@@ -26,13 +29,25 @@ def render(work, assigned, rows, info, path):
         import vocoder
     synth = vocoder.predictor(work)
     for i in assigned:
-        if rows[i]["names"] != list(NAMES):
+        names = rows[i]["names"]
+        if regression:
+            if len(names) != len(set(names)) or set(names) not in ({"vc1", "sm2"}, {"vc1", "sm2", "base"}):
+                raise ValueError("Unexpected regression voices")
+        elif names != list(NAMES):
             raise ValueError("Unexpected resynthesis voices")
         item = info[str(i)]
         raw = item["metrics"]
-        variants = {}
+        scored = [n for n in names if n != "teacher"]
+        if set(raw) != {SOURCES.get(n, n) for n in scored}:
+            raise ValueError("Missing or unexpected source render")
+        variants = dict(raw)
         for name, source in SOURCES.items():
-            pcm = np.fromfile(path(i,source), dtype="<f4")
+            if name not in scored:
+                continue
+            source_file = path(i,source)
+            if source_file.stat().st_size != 4 * item["samples"]:
+                raise ValueError("Mismatched vocoder input length")
+            pcm = np.fromfile(source_file, dtype="<f4")
             start = monotonic()
             result = synth(pcm)
             extra = (monotonic()-start)*1000
@@ -44,11 +59,13 @@ def render(work, assigned, rows, info, path):
             variants[name] = dict(peak=float(np.abs(result).max()), rms=float(np.sqrt((result**2).mean())),
                                   rail=int((np.abs(result)>=.999).sum()), ms=raw[source]["ms"]+extra,
                                   vocoderMs=extra, seconds=len(pcm)/24000)
-        item["metrics"] = {**variants,**raw}
+        # Regression uses fd1 only to make vc1. Keep the original comparison
+        # order and optional baseline sentinel in the scored row.
+        item["metrics"] = {n: variants[n] for n in scored}
 
 
-def summarize(report):
-    audit = field_audit.measure(report,NAMES,sentences())
+def summarize(report, panel="resynthesis"):
+    audit = field_audit.measure(report,NAMES,sentences(panel))
     rows = report["rows"]
     cost = {}
     for name,source in SOURCES.items():

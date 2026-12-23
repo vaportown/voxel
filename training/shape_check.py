@@ -15,7 +15,8 @@ else:
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-FIXED = {"fieldvocoder": "resynthesis", "fieldtext": "field", "fieldconfirm": "fieldconfirm", "fieldcheck": "field",
+RESYNTHESIS = {"fieldvocoder": "resynthesis", "fieldrebuild": "rebuild", "fieldrestore": "restore"}
+FIXED = {**dict.fromkeys(RESYNTHESIS, "resynthesis"), "fieldback": "resynthesis", "fieldtext": "field", "fieldconfirm": "fieldconfirm", "fieldcheck": "field",
          "feedbackrepeat": "feedbackrepeat", "feedbackhalf": "feedbackrepeat",
          "feedbacktext": "feedback", "feedbackcheck": "feedback",
          "votlate": "later", "votback": "later",
@@ -28,8 +29,8 @@ FIXED = {"fieldvocoder": "resynthesis", "fieldtext": "field", "fieldconfirm": "f
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
 PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs", "labialpairs", "wavepairs", "votchoices")
-FRESH = (*PAIRS, "fieldvocoder", "fieldtext", "fieldconfirm", "feedbackrepeat", "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("fieldcheck", "feedbackhalf", "feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+FRESH = (*PAIRS, *RESYNTHESIS, "fieldtext", "fieldconfirm", "feedbackrepeat", "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("fieldback", "fieldcheck", "feedbackhalf", "feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -112,8 +113,8 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
-    if flow == "fieldvocoder":
-        return resynthesis.sentences()
+    if flow in RESYNTHESIS:
+        return resynthesis.sentences(RESYNTHESIS[flow])
     if flow in ("fieldtext", "fieldconfirm"):
         return field_audit.sentences(second=flow == "fieldconfirm")
     if flow == "feedbackrepeat":
@@ -199,8 +200,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
-    elif flow == "fieldvocoder":
-        report["audit"] = resynthesis.summarize(report)
+    elif flow in RESYNTHESIS:
+        report["audit"] = resynthesis.summarize(report, RESYNTHESIS[flow])
     elif flow in ("fieldtext", "fieldconfirm"):
         report["audit"] = field_audit.summarize(report, second=flow == "fieldconfirm")
     elif flow == "feedbacktext":
