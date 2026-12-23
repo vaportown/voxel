@@ -13,6 +13,7 @@ import { correct } from "./lab-predict.mjs";
 import { shapeSource } from "./lab-source.mjs";
 import { singVariants, songCases, songNames } from "./lab-song.mjs";
 import { matchStopClock } from "./place-clock.mjs";
+import { obstruents } from "./protect.mjs";
 import { prepare } from "./phones.mjs";
 import { pathToFileURL } from "node:url";
 
@@ -93,7 +94,12 @@ export function main(work, phase, part, factory = renderer) {
         item.input = prepare({ text, lexicon, split: "probe" }).input;
       }
     }
+    const protect = row.names.includes("pr1");
+    if (protect) item.obstruents = obstruents(line);
     for (const requested of row.names) {
+      // One fd1 render feeds all reconstructions. Regression omits fd1
+      // from the reported voices but uses it for the same comparison.
+      if (protect && (requested === "pr1" || requested === "pr2" || requested === "pr3")) continue;
       // Fresh panels score both source waveforms. Regression needs a private
       // fd1 take so the evaluator can synthesize vc1 before recognition.
       if (requested === "teacher" || (phase === "fresh" && (requested === "vc1" || requested === "vc0"))) continue;

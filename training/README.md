@@ -416,6 +416,72 @@ Keep resynthesis optional. The combined version took 207 ms per second of audio 
 python3.11 -m training.vocoder ./cache fd1.wav vc1.wav
 ```
 
+## Preserve consonants during neural reconstruction
+
+Use the [planned consonant times](protect.mjs) to retain parts of the input to Vocos. Compare the high-frequency correction (`pr1`) with the same reconstruction before correction (`vc1`). Run the [speech and singing comparison](https://github.com/vaportown/voxel/actions/runs/51416357631) on public CPU workers.
+
+```sh
+gh workflow run envelope.yml -f model=phase-protect -f runners=4
+```
+
+The [first](protect-lines.json) and [second](retain-lines.json) panels each contain 24 ordinary sentences and 24 with difficult transitions. Each group covers 15 stressed vowels and 24 consonants. The test excludes three-word sequences in the earlier panels and training lists. All three corrections share one joint filter render (`fd1`) and one Vocos decode per sentence. Kokoro bf_emma uses the same pronunciations on its own clock.
+
+The [correction](protect.py) uses the original speech on stop releases and fricatives. It fades in over the preceding 4 ms and out over the following 12 ms. Overlapping fades take the larger weight. Outside these intervals the decoder samples stay unchanged.
+
+| Setting | Signal inside the interval |
+| --- | --- |
+| `pr1`, primary | Add the high-frequency part of `fd1` minus `vc1` using a symmetric 97-tap filter at 1.6 kHz. |
+| `pr2` | Replace the entire frequency range with `fd1`. |
+| `pr3` | Adjust short-time magnitudes above a 1.3 to 1.9 kHz crossover toward `fd1` while retaining decoder phase. Limit the gain to 0.25 through 4. |
+
+[Measure the change from the physical source](release_error.py) with 8 ms Hann windows centered in each event. Average absolute level changes across windows and four bands from 2 to 11.5 kHz, then give each burst or fricative equal weight within its group. These values measure fidelity to `fd1`. Use open transcription separately to measure intelligibility.
+
+| Setting | 554 bursts, dB | 492 fricatives, dB | Whisper edits | Wav2Vec2 edits | UTMOS | Matched UTMOS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Voxel reference `sm2` | | | 40 | 103 | 2.886 | 2.910 |
+| Joint filter `fd1` | | | 38 | 81 | 2.843 | 2.866 |
+| Vocos `vc1` | 3.381 | 1.974 | 36 | 94 | 3.143 | 3.155 |
+| High frequencies `pr1` | 0.011 | 0.007 | 34 | 89 | 3.124 | 3.135 |
+| Full band `pr2` | 0.003 | 0.001 | 41 | 86 | 3.041 | 3.053 |
+| Magnitudes `pr3` | 2.134 | 1.506 | 33 | 87 | 3.140 | 3.151 |
+| Kokoro bf_emma | | | 14 | 44 | 4.318 | 4.320 |
+
+On 559 words, `pr1` retained 92.7% of the predicted quality gain that `vc1` had over `sm2`. Compared with `vc1`, mean UTMOS fell 0.019 points (paired 95% interval −0.028 to −0.010), or 0.020 after level matching and edge trimming (−0.032 to −0.008). Both means met the 0.03 loss limit. The matched interval includes slightly larger losses. Against `sm2`, the gain was 0.238 (0.198 to 0.279). The correction added 1.19 ms per second of speech to the warm render on the CPU workers.
+
+Whisper tiny.en counted 17 edits for both `vc1` and `pr1` on the first panel. On the second, edits fell from 19 to 17. The combined word error rate change was −0.36 percentage points (−1.77 to +0.92). Normalizing spellings and numbers gave the same counts. Dictionary consonant edits from the Whisper transcripts fell from 35 to 33 out of 1,453 reference consonants. Kokoro had 15. The pronunciation dictionary lacked two transcript words for `vc1`, one for `pr1`, and one for Kokoro.
+
+The high-frequency correction passed the acoustic preservation test. The recognition change remains uncertain. For example, Whisper recovered “closed our garage” but changed “delayed” to “to lay” on another sentence. Full-band replacement reproduced more of the source energy and lost 0.102 UTMOS points. The magnitude correction kept more predicted quality but left larger energy differences. The two alternatives were diagnostic. None of these measures establishes listener preference.
+
+### Check for regressions
+
+On 194 repeated prompts, Whisper counted six fewer edits with `pr1` than with `vc1`. Wav2Vec2 counted nine more. Each cell below lists Whisper edits followed by Wav2Vec2 edits. Keep these prompts separate from the two new panels.
+
+| Voice | 96 sentences | 50 rare targets | 24 stop probes | 24 phrases |
+| --- | ---: | ---: | ---: | ---: |
+| Voxel reference `sm2` | 20 / 62 | 114 / 131 | 4 / 21 | 5 / 24 |
+| Vocos `vc1` | 19 / 64 | 104 / 128 | 6 / 23 | 6 / 25 |
+| High frequencies `pr1` | 17 / 66 | 102 / 132 | 5 / 27 | 5 / 24 |
+
+All 240 singing output hashes matched the [previous reconstruction study](https://github.com/vaportown/voxel/pull/37) across 48 scores and five settings. The correction remains optional for speech. Neither default voice changed.
+
+### Recompute scores or try a new line
+
+Download `research-phase-fieldprotect` and `research-phase-fieldretain` and put their reports alongside the [pinned dictionary](https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict). The [scorer](protect_audit.py) takes 2,000 paired draws of whole sentences within each panel and group. The [secondary scores](consonant_audit.py) normalize selected spellings and small numbers across all voices. Compare dictionary consonant sequences with one unmatched symbol per unknown transcript word. Transcripts can miss acoustic distinctions.
+
+```sh
+python3.11 -m training.protect_audit fieldprotect.json fieldretain.json cmudict.dict
+```
+
+For one Voxel speech WAV on the default clock, supply the same text and dictionary that produced the audio. This example uses the built-in lexicon. The timing check verifies duration and sample rate. Two sentences of the same length can have different consonant times. Use the [Vocos dependencies](../.github/workflows/research.yml) for the last command.
+
+```sh
+node speak.mjs "Please put the box on the table." --out line.wav
+node training/protect.mjs "Please put the box on the table." line.json
+python3.11 -m training.vocoder ./cache line.wav protected.wav --events line.json
+```
+
+This example uses the command-line voice. The evaluation used the experimental joint filter and floating-point input. Omit `--events` for Vocos alone. With timing supplied, use `--mode pr2` or `--mode pr3` to try the two alternatives.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

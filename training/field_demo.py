@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import wave
 
-from . import resynthesis
+from . import protect, resynthesis
 
 
 def export(work, out, parts):
@@ -14,12 +14,16 @@ def export(work, out, parts):
         raise ValueError("Expected one or two workers")
     # Part zero gets these rows in both the single and split run.
     rows = json.loads((work / "fresh.json").read_bytes())
-    if rows != resynthesis.sentences("rebuild")[::parts]:
+    if rows == protect.sentences("fieldprotect")[::parts]:
+        voices = protect.NAMES[:-1]
+    elif rows == resynthesis.sentences("rebuild")[::parts]:
+        voices = ("sm2", "fd1", "vc0", "vc1")
+    else:
         raise ValueError("Unexpected speech panel")
     indices = [i // parts for i in (0, 2, 24, 26)]
     out.mkdir()
     sizes = {}
-    for name in ("sm2", "fd1", "vc0", "vc1"):
+    for name in voices:
         with wave.open(str(out / (name + ".wav")), "wb") as dest:
             dest.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
             for i in indices:

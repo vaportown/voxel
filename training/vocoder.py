@@ -79,7 +79,40 @@ def predictor(work):
     return lambda pcm: _resynthesize(pcm, decode)
 
 
-def convert(cache, source, output):
+def _protection(path, frames, mode):
+    import json
+    from functools import partial
+    if __package__:
+        from . import protect
+    else:
+        import protect
+
+    if mode is not None and mode not in protect.MODES:
+        raise ValueError("Unknown consonant protection mode")
+    with path.open("rb") as file:
+        raw = file.read(1_048_577)
+    if len(raw) > 1_048_576:
+        raise ValueError("Timing file exceeds 1 MiB")
+    try:
+        timing = json.loads(raw)
+    except RecursionError as e:
+        raise ValueError("Invalid timing JSON") from e
+    if (not isinstance(timing, dict) or set(timing) != {"rate", "samples", "events"}
+            or type(timing["rate"]) is not int or timing["rate"] != protect.RATE
+            or type(timing["samples"]) is not int or timing["samples"] != frames):
+        raise ValueError("Speech timing must match the WAV rate and sample count")
+    events = timing["events"]
+    limit = (frames + .5) / protect.RATE
+    if (not isinstance(events, list) or len(events) > 10000
+            or any(not isinstance(e, list) or len(e) != 3 or
+                   any(type(t) not in (int, float) or not 0 <= t <= limit for t in e[:2]) for e in events)):
+        raise ValueError("Invalid speech timing events")
+    # Validate order, kinds and clock bounds before fetching the decoder.
+    protect.gate(frames, events)
+    return partial(protect.restore, events=events, mode=mode or "pr1")
+
+
+def convert(cache, source, output, *, events=None, mode=None):
     """Process one 24 kHz mono PCM16 replay, retaining its exact sample count."""
     import wave
     import numpy as np
@@ -111,7 +144,12 @@ def convert(cache, source, output):
     pcm = np.maximum(-1., np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32767)
     if not pcm.any():
         raise ValueError("Silent WAV input")
+    if events is None and mode is not None:
+        raise ValueError("--mode requires --events")
+    restore = _protection(events, frames, mode) if events is not None else None
     y = predictor(cache)(pcm)
+    if restore is not None:
+        y = restore(pcm, y)
     if y.shape != pcm.shape or not np.isfinite(y).all() or not 0 < np.abs(y).max() <= 1:
         raise ValueError("Invalid Vocos output")
     with output.open("xb") as file, wave.open(file, "wb") as clip:
@@ -119,15 +157,21 @@ def convert(cache, source, output):
         clip.writeframes(np.rint(y * 32767).astype("<i2").tobytes())
 
 
-if __name__ == "__main__":
+def main(argv=None):
     import argparse
 
     parser = argparse.ArgumentParser(description=convert.__doc__)
     parser.add_argument("cache", type=Path, metavar="CACHE")
     parser.add_argument("source", type=Path, metavar="SOURCE.wav")
     parser.add_argument("output", type=Path, metavar="OUTPUT.wav")
-    args = parser.parse_args()
+    parser.add_argument("--events", type=Path, help="Speech timing JSON from training/protect.mjs")
+    parser.add_argument("--mode", choices=("pr1", "pr2", "pr3"), help="Protection mode with --events (default pr1)")
+    args = parser.parse_args(argv)
     try:
-        convert(args.cache, args.source, args.output)
+        convert(args.cache, args.source, args.output, events=args.events, mode=args.mode)
     except (OSError, ValueError) as error:
         parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

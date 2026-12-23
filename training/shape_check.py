@@ -6,17 +6,18 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat, field_audit, resynthesis
+    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat, field_audit, resynthesis, protect
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat, field_audit, resynthesis
+    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat, field_audit, resynthesis, protect
 
 
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
 RESYNTHESIS = {"fieldvocoder": "resynthesis", "fieldrebuild": "rebuild", "fieldrestore": "restore"}
-FIXED = {**dict.fromkeys(RESYNTHESIS, "resynthesis"), "fieldback": "resynthesis", "fieldtext": "field", "fieldconfirm": "fieldconfirm", "fieldcheck": "field",
+FIXED = {**dict.fromkeys((*protect.PANELS, "fieldregress"), "protect"),
+         **dict.fromkeys(RESYNTHESIS, "resynthesis"), "fieldback": "resynthesis", "fieldtext": "field", "fieldconfirm": "fieldconfirm", "fieldcheck": "field",
          "feedbackrepeat": "feedbackrepeat", "feedbackhalf": "feedbackrepeat",
          "feedbacktext": "feedback", "feedbackcheck": "feedback",
          "votlate": "later", "votback": "later",
@@ -29,8 +30,8 @@ FIXED = {**dict.fromkeys(RESYNTHESIS, "resynthesis"), "fieldback": "resynthesis"
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
 PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs", "labialpairs", "wavepairs", "votchoices")
-FRESH = (*PAIRS, *RESYNTHESIS, "fieldtext", "fieldconfirm", "feedbackrepeat", "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("fieldback", "fieldcheck", "feedbackhalf", "feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+FRESH = (*PAIRS, *protect.PANELS, *RESYNTHESIS, "fieldtext", "fieldconfirm", "feedbackrepeat", "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("fieldregress", "fieldback", "fieldcheck", "feedbackhalf", "feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -50,7 +51,7 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
         first = {"jet": JET_NAMES, "bar": BAR_NAMES, "shared": flow_audit.SHARED,
                  "place": place_audit.NAMES, "clock": place_audit.REPEAT,
                  "labial": labial_audit.NAMES, "wave": stop_wave_audit.NAMES,
-                 "resynthesis": resynthesis.NAMES, "field": field_audit.NAMES, "fieldconfirm": field_audit.SECOND,
+                 "protect": protect.NAMES, "resynthesis": resynthesis.NAMES, "field": field_audit.NAMES, "fieldconfirm": field_audit.SECOND,
                  "feedbackrepeat": feedback_repeat.NAMES, "feedback": feedback_audit.NAMES,
                  "vot": vot_audit.NAMES, "later": vot_audit.LATER}[FIXED[flow]][0]
         if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
@@ -58,7 +59,7 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
             raise ValueError("Unexpected speech models for fixed comparison")
         lock = dict(winner=first, comparison="sm2", run="fixed-" + FIXED[flow],
                     sha256={**pins, "broad-net": phone_select.BROAD})
-        if FIXED[flow] in ("resynthesis", "field", "fieldconfirm"):
+        if FIXED[flow] in ("protect", "resynthesis", "field", "fieldconfirm"):
             lock["field"] = field_audit.verify()
         if FIXED[flow] in ("feedback", "feedbackrepeat"):
             lock["feedback"] = feedback_audit.verify()
@@ -113,6 +114,8 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow in protect.PANELS:
+        return protect.sentences(flow)
     if flow in RESYNTHESIS:
         return resynthesis.sentences(RESYNTHESIS[flow])
     if flow in ("fieldtext", "fieldconfirm"):
@@ -200,6 +203,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
+    elif flow in protect.PANELS:
+        report["audit"] = field_audit.measure(report, protect.NAMES, protect.sentences(flow))
     elif flow in RESYNTHESIS:
         report["audit"] = resynthesis.summarize(report, RESYNTHESIS[flow])
     elif flow in ("fieldtext", "fieldconfirm"):
@@ -238,9 +243,10 @@ def confirm(work, winner, holdback=False, *, clarity=False, words=False, flow=No
 def regression_cases(work, winner, comparison):
     # Assign the baseline sentinels in each complete group before splitting rows.
     cases = []
+    cohort = [winner, "vc1", comparison] if winner == "pr1" else [winner, comparison]
     for rows in t.previous(work / "cache").values():
         for i, row in enumerate(rows):
-            row["names"] = [winner, comparison] + (["base"] if i in (0, len(rows)//2, len(rows)-1) else [])
+            row["names"] = cohort + (["base"] if i in (0, len(rows)//2, len(rows)-1) else [])
             cases.append(row)
     return cases
 
