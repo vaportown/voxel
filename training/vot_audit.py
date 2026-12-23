@@ -17,6 +17,7 @@ else:
 
 
 NAMES = ("vt1", "vt0", "vt2", "sm2", "teacher")
+LATER = ("lt1", "lt0", "lt2", "sm2", "teacher")
 GROUPS = dict(p=16, t=8, k=8, control=16)
 STOPS = "ptkg"
 MODEL = "3d174d30c12f36f0a4b95efa91e7c7919ed786ba9413296e61ff2f56ee0eb5a9"
@@ -34,10 +35,12 @@ def verify():
     return MODEL
 
 
-def _panel():
-    groups = json.loads(Path(__file__).with_name("vot-lines.json").read_bytes())
-    if (not isinstance(groups, dict) or tuple(groups) != tuple(GROUPS) or
-            any(not isinstance(groups[g], list) or len(groups[g]) != n for g, n in GROUPS.items())):
+def _panel(later=False):
+    sizes = {"p": 24} if later else GROUPS
+    groups = ({"p": json.loads(Path(__file__).with_name("vot-later.json").read_bytes())}
+              if later else json.loads(Path(__file__).with_name("vot-lines.json").read_bytes()))
+    if (not isinstance(groups, dict) or tuple(groups) != tuple(sizes) or
+            any(not isinstance(groups[g], list) or len(groups[g]) != n for g, n in sizes.items())):
         raise ValueError("Unexpected VOT sentence groups")
     prompts, targets = [], []
     for group, items in groups.items():
@@ -48,7 +51,7 @@ def _panel():
                     not re.fullmatch(r"[A-Z][a-z]*(?: [a-z]+){4,8}[.?]", item["text"])):
                 raise ValueError("Invalid VOT prompt")
             targets.append(item["target"])
-            prompts.append(dict(index=len(prompts), text=item["text"], set=group, names=list(NAMES)))
+            prompts.append(dict(index=len(prompts), text=item["text"], set=group, names=list(LATER if later else NAMES)))
     if len(set(targets)) != len(targets):
         raise ValueError("Repeated target word")
     for prompt, target in zip(prompts, targets, strict=True):
@@ -57,11 +60,11 @@ def _panel():
     return prompts, targets
 
 
-def sentences():
-    return _panel()[0]
+def sentences(later=False):
+    return _panel(later)[0]
 
 
-def _validate(rows, planned, field):
+def _validate(rows, planned, field, names=NAMES):
     if not isinstance(rows, list) or len(rows) != len(planned):
         raise ValueError("Incomplete VOT panel")
     for row, case in zip(rows, planned, strict=True):
@@ -71,7 +74,7 @@ def _validate(rows, planned, field):
                 any(k in row for k in ("input", "clock", "foil"))):
             raise ValueError("Unexpected VOT prompt, timing, or order")
         for key in ("heard", field):
-            if not isinstance(row.get(key), dict) or set(row[key]) != set(NAMES):
+            if not isinstance(row.get(key), dict) or set(row[key]) != set(names):
                 raise ValueError("Missing VOT voice")
         for heard in row["heard"].values():
             if (not isinstance(heard, dict) or set(heard) != set(phase.ENGINES) or
@@ -79,15 +82,16 @@ def _validate(rows, planned, field):
                 raise ValueError("Expected both open transcripts")
 
 
-def summarize(report):
-    if report.get("winner") != NAMES[0]:
+def summarize(report, later=False):
+    names = LATER if later else NAMES
+    if report.get("winner") != names[0]:
         raise ValueError("Expected the fixed VOT comparison")
-    prompts, targets = _panel()
+    prompts, targets = _panel(later)
     rows = report.get("rows")
-    _validate(rows, prompts, "quality")
+    _validate(rows, prompts, "quality", names)
     words = []
-    data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in NAMES}
-    misses = {n: {e: [] for e in phase.ENGINES} for n in NAMES}
+    data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in names}
+    misses = {n: {e: [] for e in phase.ENGINES} for n in names}
     for row, target in zip(rows, targets, strict=True):
         ref = row["text"][:-1].lower().split()
         words.append(len(ref))
@@ -110,6 +114,9 @@ def summarize(report):
             value["targetMisses"] = {e: sum(values[i] for i in ids) for e, values in misses[name].items()}
         return result
 
+    if later:
+        return dict(winner=names[0], seed=phase.SEED, draws=phase.DRAWS,
+                    combined=block([list(range(len(rows)))]))
     # Preserve the 16/8/8 stop mix in each paired draw, including the treated-only summary.
     strata = [[i for i, r in enumerate(rows) if r["set"] == group] for group in GROUPS]
     return dict(winner=NAMES[0], seed=phase.SEED, draws=phase.DRAWS,

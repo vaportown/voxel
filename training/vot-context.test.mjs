@@ -8,7 +8,7 @@ import { events } from "./vot.mjs";
 
 test("cross the three factors independently with unseen words and one eligible onset", () => {
   const rows = panel();
-  const prior = new Set(drills().map(r => r.input.slice(0,-1).split(" ").find(w => w.includes("ˈ"))));
+  const prior = new Set(drills().flatMap(r => r.input.slice(0,-1).split(" ")));
   assert.equal(new Set(rows.map(r => r.input)).size,120);
   for (const row of rows) {
     assert.ok(!prior.has(row.input.slice(0,-1).split(" ").at(-1)));

@@ -21,6 +21,7 @@ SWEEPS = {
     "phase-landing": dict(landing=1),
     "phase-onsets": dict(entry=1, rare=1),
     "phase-vot-context": dict(votcontext=1),
+    "phase-vot-later": dict(votlate=1, votback=2, safety=1),
     "phase-vot": dict(vottext=2, votchoices=1, votcheck=2, safety=1),
     "phase-vot-fit": dict(votfit=2),
     "phase-wave-fit": dict(wavefit=2),

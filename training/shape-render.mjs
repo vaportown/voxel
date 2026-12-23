@@ -22,7 +22,7 @@ import { smooth, correctBroad } from "./phone-broad.mjs";
 import { boundary, applyBoundary } from "./word-boundary.mjs";
 import { vowels, restoreVowels } from "./word-vowels.mjs";
 import { dispersion, selective } from "./dispersion.mjs";
-import { applyVot, events, validate as validateVot, vot } from "./vot.mjs";
+import { applyVot, events, later, validate as validateVot, vot } from "./vot.mjs";
 import { applyWave, stops, validateWave, wave } from "./stop-wave.mjs";
 import { applyLabial, labial, transitions, validateLabial } from "./labial.mjs";
 import { distinguish, place } from "./place.mjs";
@@ -80,7 +80,7 @@ const diction = {
   wv0: { ...boundary.wb2, ...vowels.vv0 },
   wv1: { ...boundary.wb2, ...vowels.vv2 },
 };
-export const families = { vot, wave, labial, place, jets, dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { later, vot, wave, labial, place, jets, dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
@@ -89,7 +89,7 @@ for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) set
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
 // The joint condition changes the two excitation paths on the same clock.
 settings.fx0 = settings.st0;
-for (const id of Object.keys({ ...place, ...labial, ...wave, ...vot })) settings[id] = settings.sm2;
+for (const id of Object.keys({ ...place, ...labial, ...wave, ...vot, ...later })) settings[id] = settings.sm2;
 for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...jets, ...families.dispersion })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
@@ -129,7 +129,7 @@ export function renderer(work) {
     const carrier = name === "fx0" ? flow.ft2 : flow[name];
     const bar = bars[name], jet = jets[name], phaseShift = dispersion[name];
     const excitation = carrier && (state => excite(state, carrier));
-    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] || labial[name] || wave[name] || vot[name] ? smooth.sm2 : smooth[name];
+    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] || labial[name] || wave[name] || vot[name] || later[name] ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
@@ -170,6 +170,10 @@ export function renderer(work) {
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
     if (Object.hasOwn(sources, split)) {
       const pcm = synthesize(source, inputs, rows, { ...sources[split], scaleMode, unvoiced, excitation, periodicity, bar, jet, phaseShift });
+      if (Object.hasOwn(later, name)) {
+        const onsets = events(source.score).filter(e => e.stop === "p");
+        return applyVot(pcm, onsets, { p: { advance: later[name], delay: 0 } }, vot.vt0);
+      }
       if (vot[name]) {
         votModel ??= validateVot(JSON.parse(readFileSync(new URL("vot-model.json", import.meta.url))));
         return applyVot(pcm, events(source.score), votModel, vot[name]);

@@ -19,6 +19,21 @@ def recorded(rows):
 
 
 class VotAudit(unittest.TestCase):
+    def test_later_panel_is_independent_and_keeps_its_own_voice_order(self):
+        earlier = audit._panel()[1]
+        prompts, words = audit._panel(later=True)
+        self.assertEqual(len(set(words)), 24)
+        self.assertTrue(set(words).isdisjoint(earlier))
+        self.assertEqual(prompts, sweep.shape_check.confirm_cases("lt1", flow="votlate"))
+        rows = recorded(prompts)
+        rows[0]["heard"]["lt1"]["ctc"] = ""
+        result = audit.summarize(dict(winner="lt1", rows=rows), later=True)["combined"]
+        self.assertEqual(result["targets"], 24)
+        self.assertEqual(list(result["values"]), list(audit.LATER))
+        self.assertEqual(result["values"]["lt1"]["targetMisses"]["ctc"], 1)
+        with self.assertRaises(ValueError):
+            audit.summarize(dict(winner="vt1", rows=rows))
+
     def test_verify_rejects_changed_model_or_validation_count(self):
         model = b"{}"
         digest = sha256(model).hexdigest()

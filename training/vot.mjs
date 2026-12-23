@@ -9,6 +9,9 @@ export const vot = {
   vt1: { release: true, voice: true },
   vt2: { release: false, voice: true },
 };
+// Contrast both directions at the same distance from the original /p/.
+// Negative advances delay the burst. All other sounds keep their own clock.
+export const later = { lt1: -6, lt2: -12, lt0: 6 };
 export const symbols = ["p", "t", "k"];
 
 export function events(score) {
