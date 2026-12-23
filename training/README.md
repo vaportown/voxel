@@ -96,6 +96,24 @@ python3 training/flow_audit.py cycle path/to/cycletext.json
 
 The last two commands look for target words both decoders recover from Kokoro. Of 96 targets, 80 met this criterion. Both decoders missed seven of those on `sm2`, including six in the aspirated group. This diagnostic excludes some hard prompts and counts exact spellings. Keep the original full-set scores alongside it. Inspect the whole word before attributing a miss to its initial consonant.
 
+## Compare excitation changes on the same words
+
+Use `phase-shared` to measure the learned 7% blend `cy0`, the inverse filter and consonant setting `ft2`, and their combination `fx0` against `sm2` and Kokoro. [All 48 sentences](dispersion-lines.json) were separate from the previous panels. The test uses the same dictionary, target words, and sentence draws across all five voices. Kokoro supplies its own timing. The primary comparison tests `cy0` against `sm2`. The other settings describe how the two changes interact.
+
+Count a primary improvement only if the total number of edits drops, neither recognizer makes more errors, and mean UTMOS drops by at most 0.03. Count exact target misses separately. The [scorer](flow_audit.py) keeps the original order of ordinary, voiced, and aspirated prompts when it calculates paired intervals.
+
+[The shared comparison](https://github.com/vaportown/voxel/actions/runs/51378335408) did not reproduce the improvement in the 96-sentence regression. Each row covers 291 words and 48 targets. Counts list Wav2Vec2 first and Whisper second.
+
+| Voice | Word edits | Target misses | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| sm2 | 65 / 29 | 25 / 8 | 2.817 |
+| cy0 | 68 / 29 | 25 / 9 | 2.778 |
+| ft2 | 60 / 32 | 25 / 8 | 2.824 |
+| fx0 | 65 / 28 | 24 / 8 | 2.784 |
+| Kokoro bf_emma | 25 / 12 | 12 / 2 | 4.311 |
+
+The primary trial lost 0.039 UTMOS points, with a paired 95% interval from −0.053 to −0.023. Both word error rate intervals include zero. The combination had one fewer Whisper edit and lost 0.033 predicted quality points. Keep `sm2` as the experimental reference. All 240 singing comparisons matched the reference samples.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
