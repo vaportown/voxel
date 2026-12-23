@@ -1,14 +1,19 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { consonant, diphthongs, syllable, vowel } from "../plan.mjs";
+import { consonant, diphthongs, syllabics, syllable, vowel } from "../plan.mjs";
 import { parseScore } from "../score.mjs";
 import { speech } from "../speech.mjs";
 import { renderVoice } from "../voice.mjs";
 import { prepare } from "./phones.mjs";
 
 const consonants = [...consonant, "tʃ", "dʒ"];
+const nuclei = [...Object.keys(vowel), ...diphthongs];
 export const inventory = {
-  nucleus: [...Object.keys(vowel), ...diphthongs],
+  nucleus: [
+    ...nuclei,
+    ...syllabics,
+    ...nuclei.map((s) => s[0] + "\u0303" + s.slice(1)),
+  ],
   onset: consonants,
   coda: consonants,
 };
@@ -24,7 +29,10 @@ function counts(rows) {
     for (const { ipa } of prepare(row).tokens) {
       const parts = syllable(ipa);
       data.syllables++;
-      data.nucleus[parts.nucleus]++;
+      const key = parts.nasal
+        ? parts.nucleus[0] + "\u0303" + parts.nucleus.slice(1)
+        : parts.nucleus;
+      data.nucleus[key]++;
       // The planner realizes each affricate in two steps. Count it once
       // inside a syllable margin, never across a syllable boundary.
       for (const part of ["onset", "coda"]) {

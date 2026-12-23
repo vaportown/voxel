@@ -223,6 +223,12 @@
         monospace;
       min-height: 180px;
     }
+    #listenLink {
+      margin: 4px 0 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
     #ipa {
       margin-top: 10px;
       font-size: 14px;
@@ -403,6 +409,12 @@
       <span id="time"></span>
     </div>
     <p id="info" role="status"></p>
+    <p id="listenLink">
+      <a href="./listen.html" target="_blank" rel="noopener"
+        >Try the listening test ↗</a
+      >
+      <span>Compare words like ship and sheep.</span>
+    </p>
     <section>
       <div>
         <div class="row">
@@ -410,6 +422,17 @@
           <button id="reset">Reset text</button>
         </div>
         <textarea id="score" spellcheck="false" rows="4"></textarea>
+        <div class="row compare">
+          <label for="accent">Pronunciation</label>
+          <select id="accent" aria-describedby="accentHelp">
+            <option value="default">Dictionary</option>
+            <option value="us">US English</option>
+            <option value="gb">British English</option>
+          </select>
+          <p id="accentHelp">
+            A few regional rules shape the words. IPA stays as written.
+          </p>
+        </div>
         <details id="ipa">
           <summary>Listen to IPA sounds</summary>
           <p>
@@ -417,7 +440,9 @@
             Your draft stays in the editor.
           </p>
           <div id="ipaStatus" role="status"></div>
+          <label><input id="nasal" type="checkbox" /> Nasalize vowels</label>
           <div id="ipaVowels"></div>
+          <div id="ipaSyllabics"></div>
           <label>
             Consonant position
             <select id="ipaPosition">

@@ -2,7 +2,7 @@
 // ahead by at most the 30 ms analysis window and preserves score length.
 import { Singer, rate } from "./singer.mjs";
 import { vowel } from "./plan.mjs";
-import { frames, predictor } from "./contour.mjs";
+import { frames, predictor, gestureMix } from "./contour.mjs";
 import model from "./contour-profile.mjs";
 import songModel from "./song-profile.mjs";
 import { SpectralStream } from "./trajectory.mjs";
@@ -42,10 +42,13 @@ function sungMix({ phones }) {
 }
 
 function filtered(source, line, profile) {
+  const edges =
+    source.spoken || profile.version === 3 ? undefined : sungMix(source.score);
+  const gestures = gestureMix(source.score.phones);
   const stream = new SpectralStream(
     source,
     envelopes(source, line, profile),
-    source.spoken || profile.version === 3 ? undefined : sungMix(source.score),
+    edges && gestures ? (i) => edges(i) * gestures(i) : (edges ?? gestures),
   );
   stream.set = (changes) => source.set(changes);
   return stream;

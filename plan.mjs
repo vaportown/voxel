@@ -15,6 +15,7 @@ export const vowel = {
   u: [330, 850, 2330],
   ʌ: [670, 1310, 2620],
   ə: [510, 1510, 2670],
+  ɜ: [570, 1480, 2470],
   ɝ: [510, 1380, 1720],
   ɚ: [450, 1400, 1780],
 };
@@ -39,12 +40,15 @@ const friction = {
   ð: [4600, 4800, 0.09, 0.41],
 };
 const stop = { p: 1200, b: 1100, t: 5400, d: 4500, k: 2650, ɡ: 2350 };
-const length = (c) => {
+export function consonantDuration(c) {
   if (c in friction) return friction[c][3] ? 0.091 : 0.139;
   if (c in stop) return 0.076;
+  if (c === "ɾ") return 0.026;
+  if (c === "ʔ") return 0.058;
   return c === "h" ? 0.101 : 0.098;
-};
-const total = (chars) => chars.reduce((sum, c) => sum + length(c), 0);
+}
+const total = (chars) =>
+  chars.reduce((sum, c) => sum + consonantDuration(c), 0);
 
 export const diphthongs = Object.freeze([
   "aɪ",
@@ -56,6 +60,7 @@ export const diphthongs = Object.freeze([
   "ɛə",
   "ʊə",
 ]);
+export const syllabics = Object.freeze(["n̩", "m̩", "l̩", "ŋ̍"]);
 
 // Use only phones that the tract can synthesize. A tie may connect the
 // two vowels of a diphthong or the closure and frication of CH and JH.
@@ -64,35 +69,51 @@ export const consonant = Object.keys({
   ...friction,
   ...stop,
   h: 0,
+  ɾ: 0,
+  ʔ: 0,
 }).join("");
 const vowels = Object.keys(vowel).join("");
 const cluster = `([${consonant}]*)`;
 // Accept one mark before the nucleus. A mark between vowels starts
 // another syllable, even when those vowels could form a diphthong.
-const stress = new RegExp(`^${cluster}[ˈˌ]`, "u");
-const nucleus = `([${vowels}])(?:[͜͡]?([${vowels}])̯?)?`;
+const stress = new RegExp(`^${cluster}[ˈˌ](?=[${consonant}${vowels}])`, "u");
+const duration = new RegExp(`([${vowels}˞]̯?̃?|[̩̍])[ːˑ:]`, "gu");
+const nucleus = `([${vowels}])̃?(?:[͜͡]?([${vowels}])̯?̃?)?`;
 const pattern = new RegExp(`^${cluster}${nucleus}${cluster}$`, "u");
+const syllabic = new RegExp(
+  `^${cluster}(${syllabics.join("|")})${cluster}$`,
+  "u",
+);
 
 export function syllable(text) {
   if (typeof text !== "string") throw TypeError("Expected an IPA syllable.");
   const ipa = text
-    .normalize("NFC")
+    .normalize("NFD")
     .replace(/^['‘’]/u, "ˈ")
     .replaceAll("g", "ɡ")
     .replaceAll("r", "ɹ")
-    .replace(/([aeiouɑæɒɔəɚɛɜɝɪʊʌ˞])[ːˑ:]/gu, "$1")
+    .replaceAll("ŋ̩", "ŋ̍")
+    .replace(duration, "$1")
     .replace(/ʧ|t[͜͡]ʃ/gu, "tʃ")
     .replace(/ʤ|d[͜͡]ʒ/gu, "dʒ")
     .replace(stress, "$1")
-    .replace(/ɜ[˞ɹ]/gu, "ɝ")
-    .replaceAll("ə˞", "ɚ");
+    .replace(/ɜ(̃?)[˞ɹ]/gu, "ɝ$1")
+    .replace(/ə(̃?)˞/gu, "ɚ$1");
   const m = pattern.exec(ipa);
   if (m) {
     const [, onset, first, last = "", coda] = m;
     const pair = first + last;
     const nucleus = pair === "əʊ" ? "oʊ" : pair === "eə" ? "ɛə" : pair;
-    if (!last || diphthongs.includes(nucleus))
-      return { onset: [...onset], nucleus, coda: [...coda] };
+    if (!last || diphthongs.includes(nucleus)) {
+      const result = { onset: [...onset], nucleus, coda: [...coda] };
+      if (ipa.includes("̃")) result.nasal = true;
+      return result;
+    }
+  }
+  const s = syllabic.exec(ipa);
+  if (s) {
+    const [, onset, nucleus, coda] = s;
+    return { onset: [...onset], nucleus, coda: [...coda] };
   }
   throw Error("Expected one supported IPA syllable, got " + text);
 }
@@ -100,10 +121,16 @@ export function syllable(text) {
 function consonants(add, chars, start, duration, adjacent) {
   let at = start;
   for (const c of chars) {
-    const end = at + (duration * length(c)) / total(chars);
+    const end = at + (duration * consonantDuration(c)) / total(chars);
     if (c in sonorant) {
       const nasal = "mnŋ".includes(c);
-      add(at, end, c, sonorant[c], nasal ? 0.52 : 0.73, undefined, nasal);
+      add(at, end, c, sonorant[c], nasal ? 0.52 : 0.73, undefined, { nasal });
+    } else if (c === "ɾ") {
+      // The tongue tip meets the ridge briefly while voicing continues.
+      add(at, end, c, [335, 1250 + 0.3 * adjacent[1], adjacent[2]], 0.65);
+    } else if (c === "ʔ") {
+      // Closure at the glottis leaves the oral cavity in vowel position.
+      add(at, end, c, adjacent, 0);
     } else if (c === "h") {
       add(at, end, c, adjacent, 0);
     } else {
@@ -121,8 +148,7 @@ function consonants(add, chars, start, duration, adjacent) {
           target,
           0,
           [stop[c], 3400, voiced ? 0.17 : 0.31],
-          false,
-          true,
+          { burst: true },
         );
       } else add(at, end, c, target, friction[c][3], friction[c]);
     }
@@ -140,7 +166,7 @@ function contacts(phones) {
       next = phones[i + 1];
     p.linked = !!next && (p.group === next.group || !next.group.attack);
     if (!p.linked) roundAt = undefined;
-    if (p.symbol in vowel || p.symbol === "w")
+    if (p.symbol in vowel || p.syllabic || p.symbol === "w")
       roundAt = "uoʊɔɒw".includes(p.symbol) ? p.start : undefined;
     else if (roundAt !== undefined) p.roundAt = roundAt;
   }
@@ -276,16 +302,7 @@ export function plan(line, lead = 0.2) {
       g.start += g.pre;
     }
     g.release = !next || next.attack;
-    const add = (
-      start,
-      end,
-      symbol,
-      formants,
-      voice,
-      noise,
-      nasal = false,
-      burst = false,
-    ) => {
+    const add = (start, end, symbol, formants, voice, noise, flags) => {
       if (end > start)
         phones.push({
           start,
@@ -294,21 +311,34 @@ export function plan(line, lead = 0.2) {
           formants,
           voice,
           noise,
-          nasal,
-          burst,
+          nasal: false,
+          burst: false,
           group: g,
+          ...flags,
         });
     };
-    const [a, b] = g.nucleus;
     const end = g.finish - tail * scale;
+    if (syllabics.includes(g.nucleus)) {
+      const c = g.nucleus[0];
+      const target = sonorant[c];
+      consonants(add, g.onset, g.begin, g.pre, target);
+      add(g.start, end, c, target, c === "l" ? 0.86 : 0.73, undefined, {
+        syllabic: true,
+        nasal: c !== "l",
+      });
+      consonants(add, g.coda, end, tail * scale, target);
+      continue;
+    }
+    const [a, b] = g.nucleus;
     const slide = !b
       ? 0
       : spoken
         ? (end - g.start) * 0.42
         : Math.min(0.19, (end - (g.end - g.final)) * 0.43);
     consonants(add, g.onset, g.begin, g.pre, vowel[a]);
-    add(g.start, end - slide, a, vowel[a], 1);
-    if (b) add(end - slide, end, b, vowel[b], 0.83);
+    const flags = g.nasal ? { nasal: true } : undefined;
+    add(g.start, end - slide, a, vowel[a], 1, undefined, flags);
+    if (b) add(end - slide, end, b, vowel[b], 0.83, undefined, flags);
     consonants(add, g.coda, end, tail * scale, vowel[b || a]);
   }
   contacts(phones);

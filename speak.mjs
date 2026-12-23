@@ -17,6 +17,7 @@ try {
           "pitch",
           "expression",
           "intonation",
+          "accent",
           "rhythm",
           "voice",
           "set",
@@ -50,6 +51,7 @@ try {
     expression: Number(expression),
     intonation,
     rhythm: Number(rhythm),
+    accent: values.accent,
     dictionary: dictionary
       ? parseDictionary(readFileSync(dictionary, "utf8"))
       : null,

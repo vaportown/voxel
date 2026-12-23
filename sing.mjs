@@ -12,7 +12,7 @@ try {
       contour: { type: "boolean", default: false },
       sung: { type: "boolean", default: false },
       ...Object.fromEntries(
-        ["album", "part", "voice", "out", "set"].map((key) => [
+        ["album", "part", "accent", "voice", "out", "set"].map((key) => [
           key,
           { type: "string" },
         ]),
@@ -27,6 +27,8 @@ try {
     out = "voxel.wav",
     set = "{}",
   } = values;
+  if (album && values.accent !== undefined)
+    throw Error("Album scores supply their own IPA. Omit --accent.");
   if (values.sung && values.contour)
     throw Error("Choose either --sung or --contour");
   if (!Object.hasOwn(presets, voice))
@@ -42,7 +44,9 @@ try {
     throw Error("Use a JSON object after --set");
   const line = album
     ? fromAlbum(JSON.parse(readFileSync(album, "utf8")), Number(part ?? 0))
-    : parseScore(positionals[0] ?? songs["Silent night"]);
+    : parseScore(positionals[0] ?? songs["Silent night"], {
+        accent: values.accent,
+      });
   const start = performance.now();
   const pcm = renderVoice(
     line,

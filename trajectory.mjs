@@ -142,7 +142,7 @@ class Excitation {
   }
 }
 
-export function reconstruct(pcm, spectra, amount = 1) {
+export function reconstruct(pcm, spectra, amount = 1, mix) {
   if (!Number.isFinite(amount) || amount < 0 || amount > 1)
     throw Error("Use an envelope amount from 0 to 1");
   if (!pcm.every(Number.isFinite)) throw Error("Expected finite PCM");
@@ -171,7 +171,13 @@ export function reconstruct(pcm, spectra, amount = 1) {
       norm[k] += hann[i] ** 2;
     }
   }
-  for (let i = 0; i < out.length; i++) out[i] = limit(out[i] / norm[i]);
+  for (let i = 0; i < out.length; i++) {
+    const wet = limit(out[i] / norm[i]);
+    if (mix) {
+      const a = mix(i);
+      out[i] = a === 0 ? pcm[i] : a * wet + (1 - a) * pcm[i];
+    } else out[i] = wet;
+  }
   return out;
 }
 
@@ -261,7 +267,7 @@ export class SpectralStream {
       const wet = limit(this.sum[k] / this.norm[k]);
       if (this.mix) {
         const a = this.mix(this.position);
-        out[i] = a * wet + (1 - a) * this.dry[k];
+        out[i] = a === 0 ? this.dry[k] : a * wet + (1 - a) * this.dry[k];
       } else out[i] = wet;
     }
     out.fill(0, n);

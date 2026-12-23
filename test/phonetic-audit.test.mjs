@@ -12,6 +12,15 @@ test("training and practice cover distinct syllable positions", () => {
     ..."aeiouɑæɒɔəɚɛɝɪʊʌ",
     ..."aɪ eɪ aʊ oʊ ɔɪ ɪə ɛə ʊə".split(" "),
   ];
+  const nuclei = [...vowels, "ɜ"];
+  const all = [
+    ...nuclei,
+    "n̩",
+    "m̩",
+    "l̩",
+    "ŋ̍",
+    ...nuclei.map((s) => s[0] + "\u0303" + s.slice(1)),
+  ];
   const consonants = [..."bdfhɡjklmnŋpɹstvwzðʃʒθ", "tʃ", "dʒ"];
   const { training, practice } = coverage();
   assert.equal(training.sentences, 240);
@@ -19,11 +28,14 @@ test("training and practice cover distinct syllable positions", () => {
   assert.equal(practice.sentences, 36);
   assert.equal(practice.syllables, 216);
   for (const [part, symbols] of Object.entries(inventory)) {
-    const expected = part === "nucleus" ? vowels : consonants;
+    const expected = part === "nucleus" ? all : [...consonants, "ɾ", "ʔ"];
+    const observed = part === "nucleus" ? vowels : consonants;
     assert.deepEqual([...symbols].sort(), [...expected].sort());
     for (const symbol of symbols) {
       assert.ok(Number.isInteger(training[part][symbol]));
-      assert.ok(practice[part][symbol] > 0, part + " " + symbol);
+      if (observed.includes(symbol))
+        assert.ok(practice[part][symbol] > 0, part + " " + symbol);
+      else assert.equal(training[part][symbol] + practice[part][symbol], 0);
     }
   }
   assert.equal(training.onset["tʃ"], 10);
@@ -47,5 +59,5 @@ test("practice uses unique explicit syllables with a terminal period", () => {
 });
 
 test("each IPA contrast produces distinct raw and filtered speech and song", () => {
-  assert.equal(auditSignals(), 3 * 24 * (2 + 3));
+  assert.equal(auditSignals(), (25 * 2 + 4 + 26 * 2) * (2 + 3));
 });

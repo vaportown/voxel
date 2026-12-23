@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voxel · Listening lab</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    :root { color-scheme: dark; --lime: #e7ff80; --edge: #414345; --gray: #b5b5af }
+    body { margin: 0; background: #151617; color: #f2eee6; font: 16px/1.45 system-ui, sans-serif }
+    main { width: min(100%, 680px); padding: clamp(16px,4vw,36px) 16px; margin: auto }
+    header, strong, .row, .choices { display: flex; align-items: center; gap: 10px }
+    header, .row { justify-content: space-between; flex-wrap: wrap; font-size: 14px }
+    header { padding-bottom: 16px; border-bottom: 1px solid var(--edge) }
+    strong { font-size: 27px; letter-spacing: -1px }
+    svg, a, summary, #status { color: var(--lime) }
+    p, footer, label, td span { color: var(--gray); font-size: 14px }
+    h1, h2 { font: normal clamp(32px,6vw,44px)/1.15 Georgia,serif; letter-spacing: -.03em; margin: 22px 0 12px }
+    fieldset { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; min-width: 0; padding: 0; margin: 0; border: 0 }
+    button, select, input { background: #212325; border: 1px solid var(--edge); color: #f2eee6; font: inherit; padding: 10px; border-radius: 8px; min-height: 42px }
+    button, select, summary { cursor: pointer }
+    select, input { width: 100%; margin-top: 4px }
+    button:enabled:hover, select:enabled:hover, input:enabled:hover { border-color: var(--lime) }
+    :disabled { cursor: default; color: var(--gray); opacity: 1 }
+    :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px }
+    #shuffle { align-self: end; font-size: 14px }
+    #progress { color: var(--gray); font: 14px ui-monospace, monospace }
+    progress { display: block; width: 100%; height: 8px; accent-color: var(--lime); margin: 10px 0 18px }
+    #play { background: var(--lime); color: #151617; font-weight: 650; width: 100%; padding: 13px }
+    .choices { margin: 10px 0 16px }
+    .choices button { flex: 1; font: 27px Georgia,serif; padding: 18px 2px }
+    details { margin: 14px 0 }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0 }
+    th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere }
+    th { color: var(--gray); font-weight: normal }
+    td span { display: block }
+    td:first-child { width: 34% }
+    td:last-child { color: var(--lime) }
+    footer { font-size: 13px; border-top: 1px solid var(--edge); margin-top: 24px; padding-top: 12px }
+    @media (max-width: 520px) {
+      fieldset { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+      #pitchLabel[hidden] + label { grid-column: 1 / -1 }
+      button, select, input { padding: 8px 6px }
+      td, th { padding-inline: 2px }
+    }
+  </style>
+  <main>
+    <header>
+      <strong>
+        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 38 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <path d="M3 14v4m5-8v12m5-18v24m5-19v14m5-17v20m5-14v8m5-6v4"/>
+        </svg>Voxel
+      </strong>
+      <a href="./index.html">Voice studio</a>
+    </header>
+    <h1>Listening lab</h1>
+    <section id="round">
+      <p>Choose what you hear in each pair. Replay as often as you like.
+        Each answer starts the next sound.</p>
+      <fieldset id="settings" aria-label="Round settings">
+        <label>Voice
+          <select id="mode">
+            <option value="speech">Speech</option>
+            <option value="singing">Singing</option>
+          </select>
+        </label>
+        <label>Filter
+          <select id="filter">
+            <option value="dry">Dry</option>
+            <option value="speech" selected>Speech model</option>
+            <option value="sung" disabled>Singing model</option>
+          </select>
+        </label>
+        <label id="pitchLabel" hidden>Pitch
+          <select id="pitch">
+            <option value="60">C4</option>
+            <option value="67">G4</option>
+          </select>
+        </label>
+        <label>Sound set
+          <select id="set">
+            <option value="core">Core words</option>
+            <option value="gestures">New gestures</option>
+          </select>
+        </label>
+        <label>Seed
+          <input id="seed" inputmode="numeric" maxlength="6" autocomplete="off" />
+        </label>
+        <button id="shuffle">New seed</button>
+      </fieldset>
+      <p id="hint"></p>
+      <div id="progress" aria-live="polite"></div>
+      <progress id="meter" max="12" value="0" aria-label="Answers recorded"></progress>
+      <button id="play">▶ Play</button>
+      <div class="choices">
+        <button id="left" disabled></button>
+        <button id="right" disabled></button>
+      </div>
+    </section>
+    <section id="results" hidden>
+      <div class="row">
+        <h2 id="score" tabindex="-1"></h2>
+        <button id="export">Save JSON</button>
+      </div>
+      <p id="summary"></p>
+      <p id="comparison"></p>
+      <p>To compare another voice, restart with the same seed before you review the answers.</p>
+      <details id="review">
+        <summary>Review answers by contrast</summary>
+        <table>
+          <thead><tr><th>Pair</th><th>Played</th><th>Chose</th><th>Result</th></tr></thead>
+          <tbody id="breakdown"></tbody>
+        </table>
+      </details>
+    </section>
+    <div class="row">
+      <span id="status" role="status"></span>
+      <button id="restart">Restart</button>
+    </div>
+    <footer>
+      Voxel generates audio locally. Completed rounds stay in this page until
+      you reload or leave. Save JSON downloads all completed rounds without
+      audio or personal information.
+      The filters use synthetic Kokoro bf_emma speech and cropped, normalized
+      vowel measurements from <a href="https://zenodo.org/records/1193957" rel="noreferrer">VocalSet 1.0</a>
+      by Julia Wilkins, Prem Seetharaman, Alison Wahl, and Bryan Pardo
+      (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>).
+      © 2026 XTE Industries LLC · FSL-1.1-MIT
+    </footer>
+  </main>
+  <script type="module" src="./listen.mjs"></script>
+</html>

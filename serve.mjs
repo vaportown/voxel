@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 const files = new Map(
   [
     "index.html",
+    "accents.mjs",
+    "contrasts.mjs",
+    "listen.html",
+    "listen.mjs",
     "examples.mjs",
     "score.mjs",
     "english.mjs",
@@ -31,7 +35,7 @@ createServer((req, res) => {
   if (!files.has(path)) return res.writeHead(404).end();
   res.writeHead(200, {
     "content-type":
-      (path === "/index.html" ? "text/html" : "text/javascript") +
+      (path.endsWith(".html") ? "text/html" : "text/javascript") +
       "; charset=utf-8",
   });
   res.end(files.get(path));

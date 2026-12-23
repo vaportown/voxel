@@ -73,6 +73,23 @@ def recognizer(work):
             logits, torch.tensor(ids), [len(logits)], [len(ids)], blank=vocab["<pad>"]
         ).item()
 
+    @torch.inference_mode()
+    def compare(path, words):
+        # Use one forward pass for both candidate spellings and for open
+        # decoding. Sum over the whole spelling to avoid length normalization.
+        raw = forward(path)
+        transcript = decode(raw.argmax(-1)[0].tolist(), symbols)
+        logits = raw.log_softmax(-1).transpose(0, 1)
+        losses = []
+        for word in words:
+            ids = torch.tensor([vocab[c] for c in word.upper()])
+            losses.append(torch.nn.functional.ctc_loss(
+                logits, ids, [len(logits)], [len(ids)], blank=vocab["<pad>"],
+                reduction="sum",
+            ).item())
+        return transcript, losses
+
+    recognize.compare = compare
     recognize.loss = loss
     return recognize
 

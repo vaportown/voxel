@@ -1,4 +1,5 @@
 import { tokenize } from "./english.mjs";
+import { applyAccent } from "./accents.mjs";
 import { phrase } from "./prosody.mjs";
 import { plan } from "./plan.mjs";
 import timing from "./timing.mjs";
@@ -10,6 +11,7 @@ export function speech(
     speed = 1,
     pitch = 175,
     expression = 1,
+    accent = "default",
     intonation = "auto",
     rhythm = 1,
     dictionary = null,
@@ -28,7 +30,7 @@ export function speech(
     if (!Number.isFinite(x) || x < low || x > high)
       throw Error(label + " must be between " + low + " and " + high + ".");
   }
-  const tokens = tokenize(text, dictionary);
+  const tokens = applyAccent(tokenize(text, dictionary), accent);
   const line = [],
     guesses = new Set();
   let group = [],

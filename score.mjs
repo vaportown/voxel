@@ -1,3 +1,5 @@
+import { applyAccent } from "./accents.mjs";
+
 // Each key fits one sung syllable. Split longer words across notes, or
 // supply the pronunciation directly to change a vowel without a new preset.
 export const words = Object.freeze({
@@ -153,12 +155,14 @@ function pronounce(token) {
 
 const pitch = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const accidental = { "#": 1, "": 0, b: -1 };
+const weak = new Set("a an and at in is it of on us".split(" "));
 
 // @76 F4:1.5 si G4:0.5 - F4 lent D4:3 night R:1
-export function parseScore(text) {
+export function parseScore(text, { accent = "default" } = {}) {
   if (typeof text !== "string") throw TypeError("Provide a score as text.");
   const tokens = text.trim().split(/\s+/u);
   const line = [];
+  const lyrics = [];
   let bpm = 90;
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
@@ -176,14 +180,27 @@ export function parseScore(text) {
     const seconds = (Number(beats) * 60) / bpm;
     if (!letter) {
       addRest(line, seconds);
+      if (accent !== "default") lyrics.push({ pause: true });
       continue;
     }
     const midi = (Number(octave) + 1) * 12 + pitch[letter] + accidental[sign];
     if (++i >= tokens.length) throw Error(`Add a syllable after ${token}.`);
-    addNote(line, midi, seconds, pronounce(tokens[i]));
+    const ipa = pronounce(tokens[i]);
+    addNote(line, midi, seconds, ipa);
+    if (accent !== "default" && ipa !== "-") {
+      const word = tokens[i].toLowerCase();
+      lyrics.push({
+        index: line.length - 1,
+        word,
+        ipa,
+        stress: weak.has(word) ? 0 : 1,
+      });
+    }
   }
   if (!line.some(([midi]) => midi !== null))
     throw Error("Write at least one sung note.");
+  for (const token of applyAccent(lyrics, accent))
+    if (!token.pause) line[token.index][2] = token.ipa;
   return line;
 }
 
