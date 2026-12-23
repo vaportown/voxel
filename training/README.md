@@ -528,7 +528,7 @@ Apply the [planned noise switch](shape-source.mjs) before projecting the periodi
 | rp2 edits | 35 / 16 | 35 / 18 | 35 / 17 |
 | rp2 predicted quality | 2.739 | 2.772 | 2.763 |
 
-All four settings raised predicted quality slightly. Each also increased total edits against its own parent. The combined ranking favored half strength with rp2. The two-recognizer rule rejects it. The 16-sentence diagnostic on m4 and this comparison change both the voice and the sentences, so the results cannot isolate which difference mattered.
+All four settings raised predicted quality slightly. Each also increased total edits against its own parent. The combined ranking favored half strength with rp2. That setting beats k4 on both recognizers. Against its own parent rp2, it adds one Whisper edit and leaves Wav2Vec2 unchanged. It fails the same criteria when rp2 is the baseline. The 16-sentence diagnostic on m4 and this comparison change both the voice and the sentences, so the results cannot isolate which difference mattered.
 
 ### Reproduce the speech decisions and a control change
 
