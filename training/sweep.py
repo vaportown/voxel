@@ -73,12 +73,12 @@ def positions(lane, length, part, parts):
     # position. A plain two-way stride would send all /p/ to one runner.
     if lane not in ("placetext", "transferplace") and lane not in shape_check.PAIRS:
         return range(part, length, parts)
-    if lane in ("barpairs", "jetpairs"):
+    if lane in ("barpairs", "jetpairs", "votchoices"):
         # Compare both voicing directions in every preceding context
         # within one worker and one recognizer environment.
         width = 6 if lane == "jetpairs" else 4
         if length % width:
-            raise ValueError("Incomplete fricative contrast")
+            raise ValueError("Incomplete consonant contrast")
         return [width * block + j for block in range(part, length // width, parts) for j in range(width)]
     # Keep the two directions on the same runner and never split a pair.
     if length % 2:
@@ -119,7 +119,7 @@ def check_row(case, row, stage):
     if stage == "fresh" and case["set"] == "listening":
         fields.add("losses")
         if (not isinstance(row.get("losses"), dict) or list(row["losses"]) != case["names"]
-                or any(not isinstance(values, list) or len(values) != 2 or
+                or any(not isinstance(values, list) or len(values) != len(case.get("alternatives", (None, None))) or
                        any(type(x) not in (float, int) or not math.isfinite(x) or x < 0 for x in values)
                        for values in row["losses"].values())):
             raise ValueError("Incomplete listening scores")
