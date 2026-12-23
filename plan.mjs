@@ -46,17 +46,55 @@ const length = (c) => {
 };
 const total = (chars) => chars.reduce((sum, c) => sum + length(c), 0);
 
+export const diphthongs = Object.freeze([
+  "aɪ",
+  "eɪ",
+  "aʊ",
+  "oʊ",
+  "ɔɪ",
+  "ɪə",
+  "ɛə",
+  "ʊə",
+]);
+
+// Use only phones that the tract can synthesize. A tie may connect the
+// two vowels of a diphthong or the closure and frication of CH and JH.
+export const consonant = Object.keys({
+  ...sonorant,
+  ...friction,
+  ...stop,
+  h: 0,
+}).join("");
+const vowels = Object.keys(vowel).join("");
+const cluster = `([${consonant}]*)`;
+// Accept one mark before the nucleus. A mark between vowels starts
+// another syllable, even when those vowels could form a diphthong.
+const stress = new RegExp(`^${cluster}[ˈˌ]`, "u");
+const nucleus = `([${vowels}])(?:[͜͡]?([${vowels}])̯?)?`;
+const pattern = new RegExp(`^${cluster}${nucleus}${cluster}$`, "u");
+
 export function syllable(text) {
+  if (typeof text !== "string") throw TypeError("Expected an IPA syllable.");
   const ipa = text
+    .normalize("NFC")
+    .replace(/^['‘’]/u, "ˈ")
     .replaceAll("g", "ɡ")
     .replaceAll("r", "ɹ")
-    .replace(/[ːˈˌ]/gu, "");
-  const m =
-    /^([bdfhɡjklmnŋpɹstvwzðʃʒθ]*)(aɪ|eɪ|aʊ|oʊ|ɔɪ|[aeiouɑæɒɔəɚɛɝɪʊʌ])([bdfhɡjklmnŋpɹstvwzðʃʒθ]*)$/u.exec(
-      ipa,
-    );
-  if (!m) throw Error("Expected one supported IPA syllable, got " + text);
-  return { onset: [...m[1]], nucleus: m[2], coda: [...m[3]] };
+    .replace(/([aeiouɑæɒɔəɚɛɜɝɪʊʌ˞])[ːˑ:]/gu, "$1")
+    .replace(/ʧ|t[͜͡]ʃ/gu, "tʃ")
+    .replace(/ʤ|d[͜͡]ʒ/gu, "dʒ")
+    .replace(stress, "$1")
+    .replace(/ɜ[˞ɹ]/gu, "ɝ")
+    .replaceAll("ə˞", "ɚ");
+  const m = pattern.exec(ipa);
+  if (m) {
+    const [, onset, first, last = "", coda] = m;
+    const pair = first + last;
+    const nucleus = pair === "əʊ" ? "oʊ" : pair === "eə" ? "ɛə" : pair;
+    if (!last || diphthongs.includes(nucleus))
+      return { onset: [...onset], nucleus, coda: [...coda] };
+  }
+  throw Error("Expected one supported IPA syllable, got " + text);
 }
 
 function consonants(add, chars, start, duration, adjacent) {

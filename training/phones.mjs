@@ -16,6 +16,7 @@ const vowels = {
   ɝ: "ɜː",
   ɚ: "ə",
   æ: "a",
+  a: "ɑ",
 };
 const consonants = (phones) =>
   phones.join("").replaceAll("tʃ", "ʧ").replaceAll("dʒ", "ʤ");

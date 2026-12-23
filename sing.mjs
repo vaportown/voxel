@@ -10,6 +10,7 @@ try {
   const { values, positionals } = parseArgs({
     options: {
       contour: { type: "boolean", default: false },
+      sung: { type: "boolean", default: false },
       ...Object.fromEntries(
         ["album", "part", "voice", "out", "set"].map((key) => [
           key,
@@ -26,6 +27,8 @@ try {
     out = "voxel.wav",
     set = "{}",
   } = values;
+  if (values.sung && values.contour)
+    throw Error("Choose either --sung or --contour");
   if (!Object.hasOwn(presets, voice))
     throw Error("Choose lyric, hush, bright, or low");
   if (
@@ -44,7 +47,7 @@ try {
   const pcm = renderVoice(
     line,
     { ...presets[voice], lead: album ? 0 : 0.2, ...overrides },
-    values.contour,
+    values.sung ? "sung" : values.contour,
   );
   const elapsed = (performance.now() - start) / 1000;
   writeFileSync(out, wav(pcm), { flag: "wx" });

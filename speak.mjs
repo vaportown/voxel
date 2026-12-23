@@ -16,6 +16,7 @@ try {
           "speed",
           "pitch",
           "expression",
+          "intonation",
           "rhythm",
           "voice",
           "set",
@@ -30,6 +31,7 @@ try {
     speed = 1,
     pitch = 175,
     expression = 1,
+    intonation,
     rhythm = 1,
     voice = "lyric",
     set = "{}",
@@ -46,6 +48,7 @@ try {
     speed: Number(speed),
     pitch: Number(pitch),
     expression: Number(expression),
+    intonation,
     rhythm: Number(rhythm),
     dictionary: dictionary
       ? parseDictionary(readFileSync(dictionary, "utf8"))

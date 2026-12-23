@@ -4,6 +4,7 @@ import { Singer, rate } from "./singer.mjs";
 import { vowel } from "./plan.mjs";
 import { frames, predictor } from "./contour.mjs";
 import model from "./contour-profile.mjs";
+import songModel from "./song-profile.mjs";
 import { SpectralStream } from "./trajectory.mjs";
 
 const predictors = new WeakMap();
@@ -44,7 +45,7 @@ function filtered(source, line, profile) {
   const stream = new SpectralStream(
     source,
     envelopes(source, line, profile),
-    source.spoken ? undefined : sungMix(source.score),
+    source.spoken || profile.version === 3 ? undefined : sungMix(source.score),
   );
   stream.set = (changes) => source.set(changes);
   return stream;
@@ -52,6 +53,12 @@ function filtered(source, line, profile) {
 
 export function createVoice(line, voice = {}, contour) {
   const source = new Singer(line, voice);
+  if (contour === "sung") {
+    if (source.spoken) throw Error("The singing model requires a song");
+    return filtered(source, line, songModel);
+  }
+  if (contour !== undefined && typeof contour !== "boolean")
+    throw Error("Choose true, false, or sung for the filter");
   return (contour ?? source.spoken) ? filtered(source, line, model) : source;
 }
 

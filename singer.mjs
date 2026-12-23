@@ -66,11 +66,56 @@ function boundary(left, right) {
   );
 }
 
+function tuneNoise(filter, freq, width) {
+  const r = Math.exp((-Math.PI * width) / rate);
+  filter.b = 2 * r * Math.cos((tau * freq) / rate);
+  filter.c = -r * r;
+  filter.a = Math.sqrt(
+    (((1 - r * r) * ((1 + r * r) ** 2 - filter.b * filter.b)) / (1 + r * r)) *
+      3,
+  );
+}
+
+function noiseSample(filter, air) {
+  const y = filter.a * air + filter.b * filter.n1 + filter.c * filter.n2;
+  filter.n2 = filter.n1;
+  filter.n1 = y;
+  return y;
+}
+
+function burstPressure(p, pos, amount) {
+  // Release into another constriction, as in /tʃ/, vents less air.
+  const peak = p.damped ? 0.26 : 1.18;
+  return mix(1, peak * Math.exp(-2 * pos), amount);
+}
+
+// Compare seconds as update() does. Multiplication alone can shift a
+// boundary by one sample, e.g. 0.0175 * 24000 is slightly above 420.
+function firstSample(time) {
+  const i = Math.round(time * rate);
+  return i / rate < time ? i + 1 : i;
+}
+
+// A compressed cluster can fit a whole release between control updates.
+// Schedule only those releases at audio rate, on the same clock as read().
+function shortBursts(phones) {
+  const bursts = [];
+  for (const p of phones) {
+    if (!p.burst) continue;
+    const first = firstSample(p.start);
+    const end = firstSample(p.end);
+    if (first < end && Math.ceil(first / hop) * hop >= end)
+      bursts.push({ p, first, end, a: 0, b: 0, c: 0, n1: 0, n2: 0 });
+  }
+  return bursts;
+}
+
 export class Singer {
   tract = new Tract();
   position = 0;
   ni = 0;
   pi = 0;
+  burstIndex = 0;
   phase = 0;
   flutter = 0;
   variation = 0;
@@ -92,6 +137,7 @@ export class Singer {
 
   constructor(line, { lead = 0.2, seed = 1, envelope = null, ...voice } = {}) {
     this.score = plan(line, lead);
+    this.bursts = shortBursts(this.score.phones);
     this.spoken = Boolean(this.score.notes[0].speech);
     this.profile = envelope ?? profile;
     if (envelope || voice.detail !== undefined || this.spoken)
@@ -140,6 +186,17 @@ export class Singer {
     const p = phones[this.pi],
       g = p.group;
     while (this.ni + 1 < notes.length && t >= notes[this.ni].end) this.ni++;
+    // If a pickup needs more room than its rest, the planner releases the
+    // preceding syllable early. Follow that handoff for detached attacks.
+    const pickup = notes[this.ni + 1];
+    if (
+      !this.spoken &&
+      g.attack &&
+      t >= g.begin &&
+      pickup?.group === g &&
+      !pickup.hold
+    )
+      this.ni++;
     const note = notes[this.ni],
       next = notes[this.ni + 1],
       prev = notes[this.ni - 1];
@@ -275,6 +332,7 @@ export class Singer {
       0.046 * vibrato;
     const level =
       0.157 * (0.75 + 0.43 * v.effort) * motion * (note.speech?.gain ?? 1);
+    this.level = level;
     // Feed the short breath after an unvoiced release through the tract.
     const aspiration =
       p.symbol === "h"
@@ -300,9 +358,7 @@ export class Singer {
         : ease(pos * 4) * ease((1 - pos) * 4);
       if (p.burst) {
         freq = mix(center, p.releaseHz ?? center, amount);
-        // Release into another constriction, as in /tʃ/, vents less air.
-        const peak = p.damped ? 0.26 : 1.18;
-        pressure = mix(1, peak * Math.exp(-2 * pos), amount);
+        pressure = burstPressure(p, pos, amount);
       } else {
         // Protruding lips lengthen the cavity downstream of the constriction.
         const round =
@@ -310,13 +366,7 @@ export class Singer {
         freq *= 1 - amount * (0.18 * round + 0.06 * (1 - jet));
         if ("szʃʒ".includes(p.symbol)) width *= 1 - amount * 0.24 * jet;
       }
-      const r = Math.exp((-Math.PI * width) / rate);
-      this.b = 2 * r * Math.cos((tau * freq) / rate);
-      this.c = -r * r;
-      this.a = Math.sqrt(
-        (((1 - r * r) * ((1 + r * r) ** 2 - this.b * this.b)) / (1 + r * r)) *
-          3,
-      );
+      tuneNoise(this, freq, width);
       hiss = level * amp * jet;
     }
     // Keeping the noise gate independent of pressure preserves the random
@@ -360,9 +410,7 @@ export class Singer {
     this.pressure += this.dp;
     let noise = 0;
     if (this.hiss > 1e-9) {
-      noise = this.a * this.random() + this.b * this.n1 + this.c * this.n2;
-      this.n2 = this.n1;
-      this.n1 = noise;
+      noise = noiseSample(this, this.random());
     } else {
       this.n1 = this.n2 = 0;
     }
@@ -371,7 +419,21 @@ export class Singer {
     const sound = this.sung
       ? mix(shaped, this.sung.apply(signal), this.current.resonance)
       : shaped;
-    return Math.tanh(sound + this.hiss * noise * this.pressure);
+    let output = sound + this.hiss * noise * this.pressure;
+    const burst = this.bursts[this.burstIndex];
+    if (burst && this.position >= burst.first) {
+      const { p, first, end } = burst;
+      const [center, width, amp] = p.noise;
+      const amount = this.current.articulation;
+      if (this.position === first)
+        tuneNoise(burst, mix(center, p.releaseHz ?? center, amount), width);
+      const pos = (this.position - first) / (end - first);
+      const jet = amp * Math.exp(-3 * pos) * burstPressure(p, pos, amount);
+      // Reuse this sample's air so the burst cannot shift later jitter.
+      output += this.level * jet * noiseSample(burst, air);
+      if (this.position + 1 === end) this.burstIndex++;
+    }
+    return Math.tanh(output);
   }
 
   // Fill one block. State spans calls, regardless of the host's block size.

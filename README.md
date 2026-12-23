@@ -34,9 +34,30 @@ node speak.mjs "Are you coming home?" --pitch 160 --speed 1.1 --expression 1.2 -
 node speak.mjs "Are you coming home." --pitch 160 --speed 1.1 --expression 1.2 --out statement.wav
 ```
 
-Speech accepts up to 10,000 characters and ten minutes of planned audio. It uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Type one syllable at a time between slashes, such as `/hə/ /loʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
+Speech accepts up to 10,000 characters and ten minutes of planned audio. It uses a small American English dictionary, a spelling fallback, and explicit IPA. The studio and CLI flag guessed words. Write a pronunciation between slashes, such as `/hə.ˈloʊ/`, to correct a reading. Use whole numbers from 0 to 99 or spell them out. For broader coverage, use **Load CMUdict** in the studio or add `--dictionary ../cmudict.dict` to the CLI after [downloading the dictionary](#prepare-english-lyrics-offline). The file stays on your machine.
 
-Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Stress, accent, and these punctuation rules are approximations.
+Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Choose **Intonation** or pass `--intonation auto`, `rise`, `fall`, `level`, or `fall-rise`. Automatic uses punctuation. Level holds pitch throughout. The other settings change the ending of each sentence. You can pass the same value as `intonation` to `speech()`. These are pitch rules. They do not model regional accents or emotions.
+
+### Hear an English IPA sound
+
+Open **Listen to IPA sounds** below the editor. Click a symbol to hear your voice settings in Speech or on C4 in Singing. Switch **Consonant position** to compare the start of /tʃɑ/ with the end of /ɑtʃ/. A preview stops the current take and keeps the draft.
+
+```sh
+node speak.mjs '/hə.ˈloʊ/ /ˌɪn.tə.ˈneɪ.ʃən/.' --intonation fall-rise --out hello.wav
+node sing.mjs '@96 C4 /t͡ʃɛə/ D4 - F4 /d͡ʒɔɪ/' --sung --out pair.wav
+```
+
+| Sound | Supported IPA |
+| --- | --- |
+| Single vowels | i ɪ e ɛ æ a ɑ ɒ ɔ o ʊ u ʌ ə ɝ ɚ |
+| Diphthongs | aɪ eɪ aʊ oʊ ɔɪ ɪə ɛə ʊə |
+| Stops and affricates | p b t d k ɡ tʃ dʒ |
+| Fricatives | f v θ ð s z ʃ ʒ h |
+| Nasals and approximants | m n ŋ l ɹ w j |
+
+In speech, dots divide syllables in one word. Mark primary stress with ˈ and secondary stress with ˌ. With a stress mark present, the other syllables in that word are unstressed. A stress mark can start a syllable without a dot, as in `/həˈloʊ/`. Write ˑ or ː after a vowel to multiply its duration by 1.25 or 1.5. Singing takes one syllable per note and uses the score for duration and pitch.
+
+[The parser](plan.mjs) accepts t͡ʃ and d͡ʒ with or without the tie bar. It reads g as ɡ, r as ɹ, ɜɹ and ɜ˞ as ɝ, ə˞ as ɚ, əʊ as oʊ, and eə as ɛə. These spellings share sounds. The inventory covers an English subset of IPA. It lacks a separate tap /ɾ/, glottal stop /ʔ/, nonrhotic /ɜː/, syllabic consonants, and nasalized vowels. [Check training coverage and render each sound](training/README.md#check-english-sound-coverage).
 
 ### Stream or render speech
 
@@ -53,7 +74,7 @@ const baseline = renderVoice(line, {}, false) // Bypass Learned spectrum
 
 The speech planner returns a score with onset and coda durations, three pitch targets, and a level for each syllable. Speech ignores musical vibrato and glide. Call `read(block)` until it returns zero, or use `renderVoice` to get the whole take as a `Float32Array`.
 
-Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Pass `true` to apply it to speech or singing. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
+Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Pass `true` for the speech model in either mode or `"sung"` for the singing model on a score. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
 
 ## Compare conversational speech
 
@@ -73,17 +94,20 @@ In a [separate timing experiment](training/README.md#measure-conversational-spee
 
 ## Shape sung consonants
 
-In Singing, choose **Can you hear me sing?** and press **Play**. Enable **Learned spectrum** and listen for the start of “can” and the held vowel in “sing.” Speech and singing remember their settings separately.
+In Singing, choose **Can you hear me sing?** and press **Play**. Under **Learned spectrum**, choose **Speech model**, then **Singing model**. Listen for the start of “can” and the held vowel in “sing.” Speech and singing remember their settings separately.
 
 ```sh
 score='@108 G3:.5 can A3:.5 you D4 hear C4 me B3 sing G3:2 -'
 node sing.mjs "$score" --out song.wav
 node sing.mjs "$score" --contour --out lyrics.wav
+node sing.mjs "$score" --sung --out sustained.wav
 ```
 
-The filter uses the planned sung sounds and keeps the note lengths and pitch controls. It shapes consonants and the first and last 90 ms of each vowel. Over the next 180 ms from each edge it fades toward the original singer. Long vowels retain their original sound in the center, even across a tied note. The model learned from speech. Leave it off to hear the singer alone.
+**Speech model** (`--contour`) uses the planned sung sounds and keeps the note lengths and pitch controls. It shapes consonants and the first and last 90 ms of each vowel. Over the next 180 ms from each edge it fades toward the original singer. Long vowels retain their original sound in the center, even across a tied note. The model learned from speech. Leave it off to hear the singer alone.
 
-On the same 85 words set to a melody, the filter reduced word edits from 65 to 54 for Wav2Vec2 and from 67 to 8 for Whisper tiny.en. The large difference between recognizers makes a listening test particularly useful. [Render both comparisons](training/README.md#compare-consonant-context-and-sung-lyrics) to hear each pair at matched volume.
+On the same 85 words set to a melody, the speech model reduced word edits from 65 to 54 for Wav2Vec2 and from 67 to 8 for Whisper tiny.en. The large difference between recognizers makes a listening test particularly useful. [Render both comparisons](training/README.md#compare-consonant-context-and-sung-lyrics) to hear each pair at matched volume.
+
+**Singing model** (`--sung`) predicts 40 frequency bands every 10 ms through the entire vowel. It uses the target note, duration, and ties. We trained it on retimed synthetic speech and [measured VocalSet vowels](training/README.md#compare-singing-across-pitch-and-note-length). Both recognizers made fewer word errors on high, long notes than with the speech model. Whisper made more errors in the lower register. **Off** remains the default for singing.
 
 ## Compare vowel filters
 
@@ -113,7 +137,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 
 - Write a tempo in beats per minute with `@98`. The default is 90. Pair each pitch from C2 through C6 with one syllable. Use `Bb4`, `F#4`, or a natural note. Durations follow the pitch in beats and default to one. A bar line separated by spaces is optional.
 - `R:.5` rests for half a beat. `G4 -` carries the preceding vowel to G4. In “home” the singer saves the second vowel sound and the final /m/ for the last note.
-- Pick words from [the small dictionary](score.mjs), split words like `si` and `lent`, or give one syllable in IPA such as `/naɪt/` with a supported nucleus. The default “home” is `/hoʊm/`. [The inventory](plan.mjs) accepts a single vowel or aɪ, eɪ, aʊ, oʊ, or ɔɪ. Write affricates as tʃ and dʒ.
+- Pick words from [the small dictionary](score.mjs), split words like `si` and `lent`, or give one syllable in IPA such as `/naɪt/` with a supported nucleus. The default “home” is `/hoʊm/`. Use one [single vowel or diphthong](#hear-an-english-ipa-sound) in each syllable.
 - For a model, request a single score line and a preset. Supply unknown syllables in IPA. Express a changed rendition with a small JSON object. The controls are independent of the lyrics.
 
 | Control | Range | Effect |

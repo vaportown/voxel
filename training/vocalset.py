@@ -118,7 +118,8 @@ def modulation(track):
     return round(float(frequencies[k]), 1), round(float(amplitude[k]), 2)
 
 
-def notes(x):
+def notes(x, *, audio=False):
+    """Yield pitch with spectral measurements or the corresponding 800 ms PCM."""
     midi, quality = pitch_track(x)
     candidates = []
     for start in range(0, len(midi) - 79, 5):
@@ -142,32 +143,46 @@ def notes(x):
         if any(abs(start - j) < 80 or abs(pitch - p) < 1.5 for j, p in chosen):
             continue
         center = (start + 40) / 100 + .02
-        yield pitch, spectrum(x, center - .2, center + .2), modulation(track)
+        if audio:
+            middle = round(center * RATE)
+            half = RATE * 2 // 5
+            yield pitch, x[middle - half:middle + half]
+        else:
+            yield pitch, spectrum(x, center - .2, center + .2), modulation(track)
         chosen.append((start, pitch))
         if len(chosen) == 3:
             break
 
 
-def examples(work):
+def recordings(work, split=None):
     cache = Path(work) / "vocalset"
     cache.mkdir(parents=True, exist_ok=True)
     index = json.loads(Path(__file__).with_suffix(".json").read_text())
-    rows = []
-    seen = set()
     for folder, group in index.items():
         members = group["members"]
+        if split and not any(SPLIT[name.split("_", 1)[0]] == split for name in members):
+            continue
         start = min(entry[0] for entry in members.values())
         blob = fetch(cache, start, group["end"])
         for name, entry in members.items():
             singer, exercise, technique, vowel = Path(name).stem.split("_")
+            if split and SPLIT[singer] != split:
+                continue
             if (exercise, technique) not in {("long", "straight"), ("arpeggios", "vibrato")}:
                 raise ValueError(f"Unexpected exercise in {name}")
             x = resample(member(blob, start, folder + name, entry))
-            for pitch, target, (hz, cents) in notes(x):
-                seen.add((singer, technique))
-                rows.append(dict(split=SPLIT[singer], ipa=IPA[vowel], pitch=pitch, target=target,
-                                 singer=singer, technique=technique,
-                                 vibrato_hz=hz, vibrato_cents=cents))
+            yield singer, technique, IPA[vowel], x
+
+
+def examples(work):
+    rows = []
+    seen = set()
+    for singer, technique, ipa, x in recordings(work):
+        for pitch, target, (hz, cents) in notes(x):
+            seen.add((singer, technique))
+            rows.append(dict(split=SPLIT[singer], ipa=ipa, pitch=pitch, target=target,
+                             singer=singer, technique=technique,
+                             vibrato_hz=hz, vibrato_cents=cents))
     if seen != {(s, t) for s in SPLIT for t in ("straight", "vibrato")}:
         raise ValueError(f"Missing usable VocalSet windows, found {sorted(seen)}")
     return rows

@@ -1,7 +1,7 @@
 import { parseDictionary } from "./english.mjs";
 import { speech } from "./speech.mjs";
 import { parseScore } from "./score.mjs";
-import { plan } from "./plan.mjs";
+import { diphthongs, plan, vowel } from "./plan.mjs";
 import { presets, rate } from "./singer.mjs";
 import { renderVoice } from "./voice.mjs";
 import { songs } from "./examples.mjs";
@@ -19,6 +19,7 @@ const texts = {
   "Held-out speech": "Did you lock the garage? The kettle is whistling again.",
   "The sun is shining": "The sun is shining. Where are you going?",
   "Coming home": "Are you coming home?",
+  "IPA stress": "/hə.ˈloʊ/ /ˌɪn.tə.ˈneɪ.ʃən/.",
   "Every voice": "Every voice can speak and sing.",
 };
 const spoken = {
@@ -35,6 +36,7 @@ const delivery = {
   speed: 1,
   pitch: 175,
   expression: 1,
+  intonation: el("intonation").value,
   rhythm: 1,
   dictionary: null,
 };
@@ -42,10 +44,11 @@ let mode,
   context,
   ready,
   player,
+  preview,
   line,
   chart,
   position = 0,
-  busy = false;
+  playback = 0;
 
 for (const name in presets)
   preset.add(new Option(name[0].toUpperCase() + name.slice(1), name));
@@ -112,9 +115,76 @@ function syncComparison() {
   el("contextual").setAttribute("aria-pressed", String(matches(1)));
 }
 function useContour() {
-  return el(mode === spoken ? "contour" : "sungContour").checked;
+  if (mode === spoken) return el("contour").checked;
+  const value = el("sungContour").value;
+  return value === "sung" ? "sung" : value === "speech";
 }
 el("contour").onchange = el("sungContour").onchange = refresh;
+el("intonation").onchange = (event) => {
+  delivery.intonation = event.target.value;
+  refresh();
+};
+
+function sounds(container, name, symbols) {
+  const group = document.createElement("div");
+  group.className = "sounds";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", name);
+  const heading = document.createElement("span");
+  heading.textContent = name;
+  group.append(heading);
+  for (const symbol of symbols) {
+    const button = document.createElement("button");
+    button.textContent = button.dataset.ipa = symbol;
+    button.onclick = () => audition(button);
+    group.append(button);
+  }
+  el(container).append(group);
+}
+sounds("ipaVowels", "Vowels", Object.keys(vowel));
+sounds("ipaVowels", "Diphthongs", diphthongs);
+sounds("ipaConsonants", "Stops", "pbtdkɡ");
+sounds("ipaConsonants", "Fricatives", "fvθðszʃʒh");
+sounds("ipaConsonants", "Affricates", ["tʃ", "dʒ"]);
+sounds("ipaConsonants", "Nasals", "mnŋ");
+sounds("ipaConsonants", "Approximants", "lɹwj");
+
+function labelSounds() {
+  const before = el("ipaPosition").value === "before";
+  for (const button of el("ipa").querySelectorAll("button")) {
+    const sound = button.dataset.ipa;
+    const syllable = el("ipaVowels").contains(button)
+      ? sound
+      : before
+        ? sound + "ɑ"
+        : "ɑ" + sound;
+    button.dataset.syllable = syllable;
+    button.title = "Play /" + syllable + "/";
+    button.setAttribute("aria-label", button.title);
+  }
+}
+labelSounds();
+el("ipaPosition").onchange = () => {
+  if (preview) stop();
+  labelSounds();
+};
+el("ipa").ontoggle = () => {
+  if (!el("ipa").open && preview) stop();
+};
+function audition(button) {
+  const ipa = button.dataset.syllable;
+  try {
+    const notes =
+      mode === spoken
+        ? speech("/" + ipa + "/", delivery).line
+        : [[60, 0.9, ipa]];
+    play(notes, plan(notes).seconds, button);
+  } catch (error) {
+    stop();
+    el("ipaStatus").textContent = error.message;
+  }
+}
+
 function compare(level) {
   if (delivery.rhythm === level && spoken.voice.articulation === level) return;
   delivery.rhythm = spoken.voice.articulation = level;
@@ -254,6 +324,12 @@ function draw() {
 }
 
 function stop() {
+  playback++;
+  if (preview) {
+    preview.removeAttribute("data-playing");
+    preview = null;
+  }
+  el("ipaStatus").textContent = "";
   if (player) {
     player.port.postMessage(null);
     player.disconnect();
@@ -261,6 +337,7 @@ function stop() {
     player = null;
   }
   el("play").textContent = "▶ Play";
+  el("play").disabled = !chart;
   position = 0;
   draw();
 }
@@ -290,7 +367,7 @@ function refresh() {
     el("info").textContent = err.message;
   }
   el("save").disabled = !chart;
-  el("play").disabled = busy || !chart;
+  el("play").disabled = !chart;
   draw();
 }
 
@@ -356,50 +433,67 @@ el("dictionary").onchange = async (event) => {
 };
 el("remove").onclick = () => useDictionary(null);
 
-el("play").onclick = async () => {
-  if (player) {
-    stop();
-    return;
-  }
-  const take = chart;
-  busy = true;
-  el("play").disabled = true;
+el("play").onclick = () => {
+  if (player && !preview) stop();
+  else if (chart) play(line, chart.seconds);
+};
+async function play(notes, seconds, button) {
+  stop();
+  const take = playback;
+  const status = el(button ? "ipaStatus" : "info");
+  preview = button;
+  if (!button) el("play").disabled = true;
   try {
     context ??= new AudioContext({ sampleRate: rate });
     await context.resume();
-    ready ??= context.audioWorklet.addModule("./player.mjs");
+    if (take !== playback) return;
+    ready ??= context.audioWorklet.addModule("./player.mjs").catch((error) => {
+      ready = null;
+      throw error;
+    });
     await ready;
-    if (chart !== take) return;
+    if (take !== playback) return;
     const node = new AudioWorkletNode(context, "voxel", {
       numberOfInputs: 0,
       outputChannelCount: [1],
-      processorOptions: { line, voice: mode.voice, contour: useContour() },
+      processorOptions: {
+        line: notes,
+        voice: mode.voice,
+        contour: useContour(),
+      },
     });
     player = node;
-    el("play").textContent = "■ Stop";
-    el("info").textContent = "";
+    if (button) {
+      button.dataset.playing = "";
+      status.textContent = "Playing /" + button.dataset.syllable + "/";
+    } else {
+      el("play").textContent = "■ Stop";
+      el("play").disabled = false;
+      status.textContent = "";
+    }
     node.port.onmessage = ({ data }) => {
       if (player !== node) return;
-      position = data / rate;
-      if (position >= Math.round(chart.seconds * rate) / rate) stop();
-      else draw();
+      if (data >= Math.round(seconds * rate)) stop();
+      else if (!button) {
+        position = data / rate;
+        draw();
+      }
     };
     node.onprocessorerror = () => {
       if (player === node) {
         stop();
-        el("info").textContent = "Audio stopped. Try Save WAV.";
+        status.textContent = button
+          ? "Preview stopped."
+          : "Audio stopped. Try Save WAV.";
       }
     };
     player.connect(context.destination);
   } catch (e) {
-    ready = null;
+    if (take !== playback) return;
     stop();
-    if (take === chart) el("info").textContent = e.message;
-  } finally {
-    busy = false;
-    el("play").disabled = !chart;
+    status.textContent = e.message;
   }
-};
+}
 el("save").onclick = () => {
   try {
     const link = document.createElement("a");

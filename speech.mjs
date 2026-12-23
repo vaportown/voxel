@@ -10,12 +10,15 @@ export function speech(
     speed = 1,
     pitch = 175,
     expression = 1,
+    intonation = "auto",
     rhythm = 1,
     dictionary = null,
   } = {},
 ) {
   if (typeof text !== "string" || !text.trim() || text.length > 10000)
     throw Error("Enter up to 10,000 characters of English text.");
+  if (!["auto", "rise", "fall", "level", "fall-rise"].includes(intonation))
+    throw Error("Intonation must be auto, rise, fall, level, or fall-rise.");
   for (const [label, x, low, high] of [
     ["Speed", speed, 0.65, 1.6],
     ["Pitch", pitch, 115, 240],
@@ -37,7 +40,7 @@ export function speech(
       ...phrase(
         group,
         mark,
-        { speed, pitch, expression, rhythm },
+        { speed, pitch, expression, intonation, rhythm },
         timing,
         conversational,
       ),

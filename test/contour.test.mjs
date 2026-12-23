@@ -109,3 +109,25 @@ test("a held pitch change keeps the original sustain and filters both consonant 
   assert.deepEqual(segment(out, 0.5, 0.88), segment(dry, 0.5, 0.88));
   assert.ok(segment(out, 1.34, 1.51).every((x) => x === 0));
 });
+
+test("sung note features drive the worklet and preserve rest boundaries", async () => {
+  const { default: song } = await import("../song-profile.mjs");
+  assert.equal(song.version, 3);
+  assert.throws(
+    () => createVoice(speech("Yes.").line, {}, "sung"),
+    /requires a song/,
+  );
+  const line = [
+    [57, 0.25, "fɪə"],
+    [62, 0.2, "-"],
+    [null, 0.32, ""],
+    [64, 0.44, "tʃɔɪs"],
+  ];
+  const stream = createVoice(line, {}, "sung");
+  const pcm = new Float32Array(stream.frames);
+  for (let i = 0; i < stream.frames; i += 128)
+    stream.read(pcm.subarray(i, i + 128));
+  assert.deepEqual(pcm, shapeSpeech(line, render(line), song));
+  assert.ok(pcm.slice(0.7 * rate, 0.75 * rate).every((x) => x === 0));
+  assert.ok(pcm.every((x) => Math.abs(x) <= 1));
+});

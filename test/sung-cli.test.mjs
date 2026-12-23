@@ -55,3 +55,17 @@ test("sing --contour keeps album part selection and zero lead", (t) => {
   const expected = renderVoice([[60, 0.25, "laɪt"]], { lead: 0 }, true);
   assert.deepEqual(data, Buffer.from(wav(expected)));
 });
+
+test("the singing profile renders tied IPA and rejects mixed filter options", (t) => {
+  const dir = workspace(t);
+  const score = "@180 D4 /t͡ʃɛə/ B3 - G3 /d͡ʒɔɪ/";
+  const song = parseScore(score);
+  const actual = take(dir, "sung.wav", score, "--sung");
+  const expected = renderVoice(song, {}, "sung");
+  assert.deepEqual(actual, Buffer.from(wav(expected)));
+  assert.notDeepEqual(expected, renderVoice(song, {}, true));
+  assert.throws(
+    () => take(dir, "bad.wav", score, "--sung", "--contour"),
+    /Choose either/,
+  );
+});

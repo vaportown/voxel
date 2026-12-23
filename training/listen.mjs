@@ -38,6 +38,22 @@ if (dir && option === "--context") {
     "The orange umbrella is mine. Which movie did they watch?",
   );
   pair("speech-ab", renderWithProfile(line, {}, previous), renderVoice(line));
+} else if (dir && option === "--song") {
+  const { renderVoice } = await import("../voice.mjs");
+  const lyrics = parseScore(songs["Can you hear me sing?"]);
+  // Match the first five syllables and final hold in song.mjs compare().
+  const offsets = [0, 4, 2, 7, 5, 3];
+  for (const [name, base, duration] of [
+    ["song-low", 53, 0.27],
+    ["song-high", 65, 0.56],
+  ]) {
+    const song = lyrics.map(([, , ipa], i) => [
+      base + offsets[i],
+      ipa === "-" ? duration * 0.7 : duration,
+      ipa,
+    ]);
+    pair(name, renderVoice(song, {}, true), renderVoice(song, {}, "sung"));
+  }
 } else if (dir && !option) {
   const model = JSON.parse(readFileSync(join(dir, "envelope.json")));
   const line = parseScore(songs["Held-out lyrics"]);
@@ -46,4 +62,5 @@ if (dir && option === "--context") {
     render(line, { articulation: 0 }),
     render(line, { envelope: model, articulation: 0 }),
   );
-} else throw Error("Expected an output directory and optional --context");
+} else
+  throw Error("Expected an output directory and optional --context or --song");

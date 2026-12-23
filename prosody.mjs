@@ -103,7 +103,7 @@ function contextualTiming(tokens, i, weights) {
 export function phrase(
   tokens,
   mark,
-  { pitch, speed, expression, rhythm = 0 },
+  { pitch, speed, expression, intonation = "auto", rhythm = 0 },
   weights,
   contextual,
 ) {
@@ -122,21 +122,19 @@ export function phrase(
   if (focus < 0) focus = n - 1;
   // A yes/no question rises across the final stress. Wh-questions
   // normally end low. The knots at syllable boundaries are shared.
-  const question =
-    mark === "?" &&
-    !/^(who|where|what|why|how|when|which)$/i.test(tokens[0].word);
-  const terminal = question
-    ? 4.4
-    : mark === ","
-      ? 1.4
-      : mark === "!"
-        ? -4.2
-        : -3.6;
-  const contour = (offset) => clamp(base + expression * offset, 36, 84);
+  const ending = mark === "," ? "auto" : intonation;
+  const rising =
+    ending === "rise" ||
+    (ending === "auto" &&
+      mark === "?" &&
+      !/^(who|where|what|why|how|when|which)$/i.test(tokens[0].word));
+  const emphatic = ending === "auto" && mark === "!";
+  const terminal = rising ? 4.4 : mark === "," ? 1.4 : emphatic ? -4.2 : -3.6;
+  const contour = (offset) =>
+    intonation === "level" ? base : clamp(base + expression * offset, 36, 84);
   const centers = accent.map((a, i) => {
     const decline = 1.4 - (3 * i) / Math.max(1, n - 1);
-    const emphasis =
-      i === focus ? (question ? -1.5 : mark === "!" ? 3 : 1.6) : 0;
+    const emphasis = i === focus ? (rising ? -1.5 : emphatic ? 3 : 1.6) : 0;
     return decline + 2.2 * (a - 0.55) + emphasis;
   });
   const edges = Array.from({ length: n + 1 }, (_, i) =>
@@ -146,6 +144,12 @@ export function phrase(
         ? terminal
         : 0.5 * (centers[i - 1] + centers[i]) - 0.8,
   );
+  if (ending === "fall-rise") {
+    // Put the dip inside the final syllable, even in a one-word answer.
+    edges[n - 1] = Math.max(0.25, edges[n - 1]);
+    centers[n - 1] = -3.6;
+    edges[n] = 2.2;
+  }
   return tokens.map(({ ipa }, i) => {
     const x = timingFeatures(ipa, i, n);
     const [a, b, c] = timing(x, weights);
@@ -156,6 +160,10 @@ export function phrase(
       const target = contextualTiming(tokens, i, contextual);
       parts = original.map((x, j) => x + (target[j] - x) * rhythm);
     }
+    // An explicit length mark affects only the vowel. A sung score
+    // supplies its own durations and never passes through this planner.
+    if (/[ː:]/u.test(ipa)) parts[1] *= 1.5;
+    else if (ipa.includes("ˑ")) parts[1] *= 1.25;
     const onset = parts[0] / speed,
       coda = parts[2] / speed;
     const duration = (parts[0] + parts[2] + parts[1]) / speed;

@@ -223,6 +223,48 @@
         monospace;
       min-height: 180px;
     }
+    #ipa {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+    #ipa summary {
+      color: var(--accent);
+      cursor: pointer;
+      padding: 7px 0;
+      width: fit-content;
+    }
+    #ipa p {
+      margin: 4px 0 10px;
+    }
+    #ipa label {
+      margin-top: 14px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .sounds {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .sounds span {
+      width: 100%;
+      color: var(--gray);
+    }
+    .sounds button {
+      min-width: 38px;
+      min-height: 38px;
+      font-size: 18px;
+      padding: 3px 6px;
+    }
+    .sounds button[data-playing] {
+      background: var(--accent);
+      color: var(--bg);
+    }
+    #ipaStatus {
+      color: var(--accent);
+      min-height: 1.5em;
+    }
     p,
     #fileName {
       font-size: 14px;
@@ -368,6 +410,27 @@
           <button id="reset">Reset text</button>
         </div>
         <textarea id="score" spellcheck="false" rows="4"></textarea>
+        <details id="ipa">
+          <summary>Listen to IPA sounds</summary>
+          <p>
+            Choose a sound to hear the current voice speak it or sing it on C4.
+            Your draft stays in the editor.
+          </p>
+          <div id="ipaStatus" role="status"></div>
+          <div id="ipaVowels"></div>
+          <label>
+            Consonant position
+            <select id="ipaPosition">
+              <option value="before">Before /ɑ/</option>
+              <option value="after">After /ɑ/</option>
+            </select>
+          </label>
+          <div id="ipaConsonants"></div>
+          <p>
+            These are Voxel’s English sounds. Some combinations are unusual in
+            English. Voxel makes /tʃ/ and /dʒ/ from two sounds each.
+          </p>
+        </details>
         <div id="spoken">
           <p id="guesses" role="status"></p>
           <div class="row compare">
@@ -381,6 +444,16 @@
               Learned spectrum
             </label>
             <p id="contourHelp">Turn off to bypass the speech filter.</p>
+          </div>
+          <div class="row compare">
+            <label for="intonation">Intonation</label>
+            <select id="intonation">
+              <option value="auto">Automatic</option>
+              <option value="rise">Rise</option>
+              <option value="fall">Fall</option>
+              <option value="level">Level</option>
+              <option value="fall-rise">Fall then rise</option>
+            </select>
           </div>
           <div class="row compare">
             <span id="compareLabel">Rhythm and articulation</span>
@@ -413,17 +486,15 @@
         </div>
         <div id="notation" hidden>
           <div class="row compare">
-            <label>
-              <input
-                type="checkbox"
-                id="sungContour"
-                aria-describedby="sungContourHelp"
-              />
-              Learned spectrum
-            </label>
+            <label for="sungContour">Learned spectrum</label>
+            <select id="sungContour" aria-describedby="sungContourHelp">
+              <option value="off">Off</option>
+              <option value="speech">Speech model</option>
+              <option value="sung">Singing model</option>
+            </select>
             <p id="sungContourHelp">
-              Shape consonants and vowel edges using the speech model.
-              Switching the filter stops playback.
+              The speech model shapes consonants and vowel edges. The singing
+              model follows note pitch and duration through sustained vowels.
             </p>
           </div>
           <p>
@@ -446,8 +517,8 @@
         <div id="sungHelp" hidden>
           <button id="study">Try measured vibrato and vowels</button>
           <p>
-            Sets Sung vowels to 1 and vibrato to 56 cents at 5.05 Hz. Derived
-            from
+            Sets Sung vowels to 1 and vibrato to 56 cents at 5.05 Hz. These
+            settings and the singing model use vowel measurements from
             <a href="https://zenodo.org/records/1193957">VocalSet 1.0</a> by
             Wilkins, Seetharaman, Wahl, and Pardo (<a
               href="https://creativecommons.org/licenses/by/4.0/"
