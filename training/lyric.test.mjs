@@ -6,6 +6,7 @@ import { rate } from "../singer.mjs";
 import { nuclei } from "./lab-song.mjs";
 import { grid as phase } from "./phase-song.mjs";
 import { grid as melody } from "./shape-song.mjs";
+import { entryTimes } from "./lyric-entry.mjs";
 import { grid, filters, panelFilters, subtract } from "./lyric.mjs";
 
 test("each lyric has measurable notes and independent word triples", () => {
@@ -29,11 +30,14 @@ test("each lyric has measurable notes and independent word triples", () => {
     ["lyric-confirm", [0, 2, 5, 9, 7], 2],
     ["lyric-bass", [0, 5, 3, 2, 4], 1],
     ["lyric-range", [0, 4, 7, 2, 6], -2],
+    ["lyric-landing", [0, 7, 4, 5, 2], 3],
   ]) {
     if (split === "lyric-range") {
       for (const file of ["clarity-panel", "clarity-targets", "shape-holdback", "shape-range", "phone-map"])
         collect(JSON.parse(readFileSync(new URL(file + ".json", import.meta.url))));
     }
+    if (split === "lyric-landing")
+      collect(JSON.parse(readFileSync(new URL("transfer-words.json", import.meta.url))));
     const cases = grid(split);
     assert.equal(cases.length, 48);
     for (const { text } of cases.slice(0, 12)) {
@@ -55,6 +59,29 @@ test("each lyric has measurable notes and independent word triples", () => {
 test("the fourth panel transfers the selected bass filter without retuning", () => {
   const { lowNotch, fullDepth } = panelFilters("lyric-bass");
   assert.deepEqual(panelFilters("lyric-range"), { lowNotch, fullDepth });
+});
+
+test("the landing panel balances six onsets at both pitches and durations", () => {
+  assert.deepEqual(panelFilters("lyric-landing"), panelFilters("lyric-range"));
+  const transfer = JSON.parse(readFileSync(new URL("transfer-words.json", import.meta.url)));
+  const reserved = new Set(Object.values(transfer).flat().map(row => row.target));
+  assert.equal(reserved.size, 48);
+  const cases = grid("lyric-landing"); // Throws on any guessed pronunciation.
+  for (const pitch of [53, 65]) for (const ms of [300, 500]) {
+    const rows = cases.filter(row => row.pitch === pitch && row.ms === ms);
+    assert.equal(rows.length, 12);
+    const counts = {};
+    for (const { line, text } of rows) {
+      for (const word of text.toLowerCase().match(/[a-z]+/g)) assert.ok(!reserved.has(word), word);
+      const times = entryTimes(line), { phones } = plan(line);
+      assert.equal(times.length, 3, text);
+      for (const time of times) {
+        const { symbol } = phones.find(p => Math.abs(p.end + .01 - time) < 1e-7);
+        counts[symbol] = (counts[symbol] ?? 0) + 1;
+      }
+    }
+    assert.deepEqual(counts, { m: 6, n: 6, ɹ: 6, l: 6, w: 6, j: 6 });
+  }
 });
 
 test("the three filters isolate their partials and preserve edges, low notes, and vowel power", () => {

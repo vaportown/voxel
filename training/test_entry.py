@@ -17,6 +17,15 @@ class Entry(unittest.TestCase):
         rows[-1]["heard"]["fullDepth"]["ctc"] = ""
         self.assertNotEqual(entry.baseline_check(rows)["actual"], before["actual"])
 
+    def test_confirm_uses_new_lyrics_and_only_the_selected_filter(self):
+        previous, filters = entry.prompts()
+        rows, selected = entry.prompts("entry-confirm")
+        self.assertEqual(selected, {"fullEntry": filters["fullEntry"]})
+        self.assertEqual({r["names"] for r in rows}, {("fullDepth", "fullEntry")})
+        self.assertEqual({r["set"] for r in rows}, {"entry-confirm"})
+        self.assertEqual(len(rows), 48)
+        self.assertFalse({r["text"] for r in rows} & {r["text"] for r in previous})
+
     def test_attack_counts_include_missing_pitch_and_empty_takes(self):
         rows = [dict(attacks=[]), dict(attacks=[
             dict(target=400, oscillator=200, praat={"fullDepth": p}, local={"fullDepth": q})
@@ -39,7 +48,8 @@ class Entry(unittest.TestCase):
         for pitch in (53, 65):
             for i in range(12):
                 attack = dict(target=400, oscillator=400, praat={}, local={})
-                r = dict(text=f"Line {i}.", attacks=[attack], targets=[400], tracks={}, local={}, heard={})
+                r = dict(text=f"Line {i}.", pitch=pitch, attacks=[attack], targets=[400],
+                         tracks={}, local={}, heard={})
                 for n in entry.NAMES:
                     altered = n == "fullEntry" and pitch == 65
                     r["heard"][n] = dict(ctc=f"line {i}", whisper="line" if altered else f"line {i}")
@@ -54,8 +64,20 @@ class Entry(unittest.TestCase):
         self.assertEqual(stats["local"]["failedDelta"], 0)
         self.assertEqual(stats["whisper"]["groups"], 12)
         self.assertEqual(stats["whisper"]["pairedGroups"]["word_edits_delta"], 12)
+        names = ("fullDepth", "fullEntry")
+        for row in rows:
+            row["heard"] = {n: row["heard"][n] for n in names}
+            for attack in row["attacks"]:
+                for key in ("praat", "local"):
+                    attack[key] = {n: attack[key][n] for n in names}
+        with patch.object(entry, "statistics", return_value={}), patch.object(entry, "baseline_check") as check:
+            report = entry.summary(rows, "entry-confirm")
+        check.assert_not_called()
+        self.assertNotIn("baselineCheck", report)
+        self.assertEqual(report["vsFullDepth"], {"fullEntry": stats})
+        self.assertEqual(report["byPitchVsFullDepth"]["65"]["fullEntry"]["praat"]["failedDelta"], 12)
         rows[0]["attacks"] = rows[12]["attacks"] = []
-        self.assertIsNone(entry.comparisons(rows)["fullEntry"]["attacks"])
+        self.assertIsNone(entry.comparisons(rows, names)["fullEntry"]["attacks"])
 
     @unittest.skipUnless(find_spec("numpy"), "Requires NumPy")
     @patch.object(entry.t.bench, "RESAMPLES", 50)
@@ -73,6 +95,7 @@ class Entry(unittest.TestCase):
                 r["local"][n] = dict(hz=[400], similarity=[[.9, .8, .7]])
                 r["oddHalfDb"][n] = r["thirdDb"][n] = [-30]
         report = entry.summary(rows)
+        self.assertIn("baselineCheck", report)
         self.assertEqual(report["stats"]["sonorant"]["maxSustainDeltaDb"], 1)
         self.assertEqual(report["byPitch"]["53"]["sonorant"]["failed"], 0)
         self.assertEqual(report["byPitch"]["65"]["sonorant"]["failed"], 24)

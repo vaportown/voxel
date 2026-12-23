@@ -10,7 +10,14 @@ import { grid, panelFilters, subtract } from "./lyric.mjs";
 import { entryFilters, entryTimes, smoothEntry } from "./lyric-entry.mjs";
 import { correct, measure } from "./phase-song.mjs";
 
-export function entryTakes(line) {
+function experiment(split) {
+  if (split === "entry") return { panel: "lyric-range", filters: entryFilters };
+  if (split === "entry-confirm")
+    return { panel: "lyric-landing", filters: { fullEntry: entryFilters.fullEntry } };
+  throw Error("Unknown entry experiment");
+}
+
+export function entryTakes(line, split = "entry") {
   const { cycles, groups, windows } = measure(line);
   const upper = correct(speechCore(line), cycles, groups, "upper");
   const base = subtract(upper, cycles, groups, panelFilters("lyric-range").fullDepth);
@@ -24,20 +31,20 @@ export function entryTakes(line) {
     return { time: center / rate, oscillator, target: 440 * 2 ** ((note.pitch - 69) / 12) };
   });
   const audio = { fullDepth: base };
-  for (const [name, config] of Object.entries(entryFilters))
+  for (const [name, config] of Object.entries(experiment(split).filters))
     audio[name] = smoothEntry(line, base, cycles, config);
   return { audio, attacks, groups, windows };
 }
 
 function render(work, split, part) {
   const rows = JSON.parse(readFileSync(join(work, split + ".json")));
-  const cases = grid("lyric-range"), output = {};
+  const cases = grid(experiment(split).panel), output = {};
   for (let i = Number(part); i < rows.length; i += 4) {
     const { line, text, pitch, ms } = cases[i];
     const row = rows[i];
     if (text !== row.text || pitch !== row.pitch || ms !== row.ms)
       throw Error("Unexpected entry score");
-    const { audio, attacks, groups, windows } = entryTakes(line);
+    const { audio, attacks, groups, windows } = entryTakes(line, split);
     const metrics = {}, samples = audio.fullDepth.length;
     if (JSON.stringify(row.names) !== JSON.stringify(Object.keys(audio))) throw Error("Unexpected entry voices");
     for (const [name, pcm] of Object.entries(audio)) {
@@ -53,7 +60,8 @@ function render(work, split, part) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === "grid") {
-    const rows = grid("lyric-range").map(({ text, pitch, ms }, index) => ({ text, pitch, ms, index }));
-    console.log(JSON.stringify({ filters: entryFilters, rows }));
+    const { panel, filters } = experiment(process.argv[3] ?? "entry");
+    const rows = grid(panel).map(({ text, pitch, ms }, index) => ({ text, pitch, ms, index }));
+    console.log(JSON.stringify({ filters, rows }));
   } else render(...process.argv.slice(2));
 }

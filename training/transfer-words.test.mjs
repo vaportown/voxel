@@ -4,6 +4,7 @@ import test from "node:test";
 import { parseDictionary } from "../english.mjs";
 import { speech } from "../speech.mjs";
 import { prepare } from "./phones.mjs";
+import { grid as lyricGrid } from "./lyric.mjs";
 import { grid as phaseGrid } from "./phase-song.mjs";
 import { grid as shapeGrid } from "./shape-song.mjs";
 
@@ -27,6 +28,8 @@ function prior() {
     "novel", "phase-lines", "phrases", "practice", "search-lines", "shape-holdback", "shape-lines",
     "unseen"]) collect(read(name));
   for (const { text } of [...phaseGrid("test"), ...phaseGrid("thirds"), ...shapeGrid()]) collect(text);
+  for (const name of ["lyric", "lyric-confirm", "lyric-bass", "lyric-range", "lyric-landing"])
+    for (const { text } of lyricGrid(name)) collect(text);
   if (process.env.PLAN) {
     const drills = JSON.parse(readFileSync(process.env.PLAN)).slice(0, 450);
     assert.equal(drills.length, 450);

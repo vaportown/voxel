@@ -31,7 +31,7 @@ def prompts(split="lyric"):
     expected = [(text, p, d) for p in PITCHES for d in DURATIONS for text in lyrics]
     panels = {"lyric": NAMES, "lyric-confirm": (*NAMES[:2], "lowNotch"),
               "lyric-bass": (*NAMES[:2], "lowNotch", "halfDepth", "fullDepth"),
-              "lyric-range": RANGE}
+              "lyric-range": RANGE, "lyric-landing": RANGE}
     if (names != panels[split] or len(set(lyrics)) != 12
             or [r["index"] for r in rows] != list(range(48))
             or [(r["text"], r["pitch"], r["ms"]) for r in rows] != expected):
