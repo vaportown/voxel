@@ -30,6 +30,7 @@ class SweepPlan(unittest.TestCase):
                                                                    feedbackhalf=2 if limit >= 4 else 1))
             shards = 2 if limit == 6 else 1
             self.assert_matrix("phase-field", limit, dict(fieldvocoder=shards, fieldtext=1, fieldcheck=1, fieldconfirm=1, safety=1))
+            self.assert_matrix("phase-protect", limit, dict(fieldprotect=2, fieldretain=2, fieldregress=2, safety=1))
             self.assert_matrix("phase-field-repeat", limit, dict(fieldback=2 if limit >= 4 else 1,
                                                                 fieldrebuild=shards, fieldrestore=shards))
             self.assert_matrix("phase-field-fit", limit, dict(fieldfit=3))
