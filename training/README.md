@@ -238,7 +238,7 @@ Relative to the earlier phrase fit, the challenger improved 9 sentences and regr
 
 The [control test](search-controls.mjs) recorded 32 of 32 changes in the predicted direction for the challenger and 32 for the earlier fit. Four warm renders of one 2.09-second sentence averaged 66.7 ms for the challenger and 63.7 ms for the earlier fit on the same Linux runner. These timings exclude text preparation and startup.
 
-**Keep Source as the default.** The stop-weighted model tied the earlier phrase fit on the 96 sentences. It made seven fewer Wav2Vec2 errors and two fewer Whisper errors on the 48 fresh sentences, but both intervals included zero. Kokoro retained a large lead. These short sentences concentrate on difficult consonants. They do not estimate English coverage.
+**Keep the stop-weighted projection experimental.** Classic remains the default. Source is opt-in. The stop-weighted model tied the earlier phrase fit on the 96 sentences. It made seven fewer Wav2Vec2 errors and two fewer Whisper errors on the 48 fresh sentences, but both intervals included zero. Kokoro retained a large lead. These short sentences concentrate on difficult consonants. They do not estimate English coverage.
 
 One five-word sentence, “She earned a special treat,” produced 24 Whisper edits from repeated letters with both experimental fits and zero with Source or Kokoro. Keeping all sentences gives 86 errors for the stop-weighted model and 71 for Source. Removing that sentence from both gives 62 and 71 on 234 words. Keep the full result for decisions. Folding spelling variants changed none of the fresh counts. On the 96, the folded counts were 80 / 24 for the challenger and 79 / 23 for the earlier fit.
 

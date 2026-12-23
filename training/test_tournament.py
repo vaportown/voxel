@@ -73,3 +73,11 @@ class MatchedComparisons(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing or reordered"):
                 audit(root)
             self.assertFalse((root / "paired.json").exists())
+
+    def test_default_voice_has_its_own_independent_baseline(self):
+        rows = [dict(text="A camp.", target="camp",
+                     heard={"classic": {"ctc": "a camp", "whisper": "a cap"}})]
+        scores = t.summarize(rows, baseline="classic")["classic"]
+        self.assertEqual(scores["ctc"]["hits"], 1)
+        self.assertEqual(scores["whisper"]["word_edits"], 1)
+        self.assertNotIn("paired", scores["whisper"])

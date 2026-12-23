@@ -146,10 +146,11 @@ def run(work, phase, rows):
     return rows
 
 
-def summarize(rows):
+def summarize(rows, baseline=None):
     """Compare matched rows. Keep acoustic targets and text out of open decoding."""
     out = {}
-    baseline = "base" if "base" in rows[0]["heard"] else "song"
+    if baseline is None:
+        baseline = "base" if "base" in rows[0]["heard"] else "song"
     for name in rows[0]["heard"]:
         out[name] = result = {}
         for engine in bench.ENGINES:
@@ -246,9 +247,14 @@ def validate(work, out):
 def main(work, lane):
     cache, out = work / "cache", work / "out"
     out.mkdir(exist_ok=True)
-    check(cache)
+    if lane != "classic":
+        check(cache)
     quality96.prefetch(work, reference=lane == "validate")
-    if lane == "search":
+    if lane == "classic":
+        # Independent post-selection comparison. Skip fitting and teacher inference.
+        rows = run(work, "classic", items("fresh", ["classic"]))
+        result = dict(rows=rows, fresh=summarize(rows, baseline="classic"))
+    elif lane == "search":
         result = search(work, out)
     elif lane == "diagnose":
         result = diagnose(work)
@@ -256,7 +262,9 @@ def main(work, lane):
         result = validate(work, out)
     else:
         raise ValueError("Unknown research lane")
-    result.update(commit=os.getenv("GITHUB_SHA"), previous=51241943559)
+    result.update(commit=os.getenv("GITHUB_SHA"))
+    if lane != "classic":
+        result["previous"] = 51241943559
     bench.save(out / ("results.json" if lane == "search" else lane + ".json"), result)
 
 

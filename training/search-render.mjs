@@ -86,6 +86,7 @@ function teacherInput(text) {
 }
 
 function render(line, name, oracle) {
+  if (name === "classic") return renderVoice(line, {});
   if (name === "shipping") return renderVoice(line, {}, "source");
   if (/^w(?:0\d|1[0-5])$/.test(name)) return speakCase(line, profile(name), "base");
   if (name !== "base" && !physicalNames.includes(name) && !oracle)
