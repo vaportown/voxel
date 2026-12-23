@@ -1,0 +1,120 @@
+// Experimental extension to the locked renderer. Separate one factor at a
+// time, sharing models, score, duration, correction, and oscillator with m4.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { weights, interpolate } from "./shape-weights.mjs";
+import { edges, focus } from "./shape-edge.mjs";
+import { cues, emphasize } from "./shape-cues.mjs";
+import { predictor } from "../contour.mjs";
+import { main, renderer as lab } from "./lab-render.mjs";
+import { renderer as phase } from "./phase-render.mjs";
+import { shapeSource } from "./lab-source.mjs";
+import { predictWide } from "./phase-wide.mjs";
+import { contrast, details } from "./phase-detail.mjs";
+import { filtered, filters } from "./phase-filter.mjs";
+import { accents, accent, ranges } from "./shape-accent.mjs";
+import { clarity, enhance } from "./shape-contrast.mjs";
+import { localize } from "./shape-region.mjs";
+import { controls, controlled } from "./shape-scale.mjs";
+import { synthesize, sources, voicing } from "./shape-source.mjs";
+import { predictRecurrent } from "./phase-gru.mjs";
+import { predictDilated } from "./phase-conv.mjs";
+
+const sequence = {
+  q0: { net: "recurrent" }, q1: { net: "dilated" },
+  q2: { net: "recurrent", detail: "y2" }, q3: { net: "dilated", detail: "y2" },
+  q4: { net: "recurrent", amount: 1.7 }, q5: { net: "dilated", amount: 1.7 },
+};
+const strength = {
+  j0: { amount: 1.5 }, j1: { amount: 2 }, j2: { amount: 2.5 },
+  j3: { amount: 1.5, detail: "y2" }, j4: { amount: 2, detail: "y2" },
+  j5: { amount: 1.5, gain: 1.4 }, j6: { amount: 1.5, gain: 0.7 },
+};
+
+const refine = {
+  u0: { net: "dynamic" }, u1: { net: "dynamic", detail: "y2" },
+  u2: { net: "dynamic", amount: 1.5 }, u3: { net: "dynamic", amount: 2 },
+  u4: { net: "dynamic", raw: true }, u5: { net: "dynamic", detail: "y6" },
+};
+// Combinations were chosen from the first half of the retired panel.
+// Keep the second half separate until the shortlist is frozen.
+const combine = {
+  k0: { ...refine.u2, pitch: "x3" },
+  k1: { ...refine.u2, pitch: "x4" },
+  k2: { ...refine.u2, pitch: "x3", detail: "y6" },
+  k3: { ...refine.u2, pitch: "x3", gain: .7 },
+  k4: { ...refine.u2, pitch: "x3", split: "z5" },
+  k5: { ...refine.u2, pitch: "x3", detail: "y5" },
+};
+const localized = {
+  l0: { ...refine.u2, pitch: "x3", region: "vowel" },
+  l1: { ...refine.u2, pitch: "x3", region: "edge" },
+  l2: { ...refine.u2, pitch: "x3", region: "vowel", detail: "y5" },
+  l3: { ...refine.u2, pitch: "x3", region: "edge", detail: "y5" },
+  l4: { ...refine.u2, pitch: "x4", region: "vowel", detail: "y6" },
+  l5: { ...refine.u2, pitch: "x4", region: "edge", detail: "y6" },
+};
+// After locking the finalists, compare the next loss on retired data only.
+const broad = {
+  o0: { net: "broad-net" },
+  o1: { ...combine.k0, net: "broad-net" },
+  o2: { ...combine.k4, net: "broad-net" },
+  o3: { ...combine.k4, net: "broad-net", raw: true },
+};
+export const families = { voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+const settings = Object.assign({}, ...Object.values(families));
+for (const grid of [weights, edges, cues])
+  for (const key of Object.keys(grid)) settings[key] = combine.k4;
+for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
+for (const [id, patch] of Object.entries(voicing)) settings[id] = { ...combine.k4, ...patch };
+settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
+settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
+settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
+const shortlist = JSON.parse(readFileSync(new URL("shape-shortlist.json", import.meta.url)));
+families.duel = Object.fromEntries(Object.entries(shortlist.best).map(([lane, id]) => {
+  if (!Object.hasOwn(families[lane], id)) throw Error("Unknown finalist in " + lane);
+  return [id, settings[id]];
+}));
+
+export function renderer(work) {
+  const load = name => JSON.parse(readFileSync(join(work, name + ".json")));
+  const prior = predictor(load("prior/w12"));
+  const model = load("out/source"), d2 = load("out/sources").d2;
+  const nets = { wide: predictWide(load("out/context-net")) };
+  const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide, "broad-net": predictWide };
+  const original = phase(work);
+  const candidate = lab(work, (name, source, inputs) => {
+    const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode, unvoiced } = settings[name] ?? {};
+    const predict = Object.hasOwn(weights, name)
+      ? nets[name] ??= predictWide(interpolate(load("out/context-net"), load("out/dynamic"), weights[name]))
+      : nets[net] ??= build[net](load("out/" + net));
+    const prediction = predict(inputs, inputs.map(prior), gain);
+    shapeSource(source, prediction, inputs, model, { ...d2, amount });
+    if (Object.hasOwn(accents, pitch)) accent(source, inputs, prediction, accents[pitch]);
+    if (Object.hasOwn(ranges, pitch)) accent(source, inputs, prediction, ranges[pitch]);
+    const change = clarity[detail ?? name];
+    const rows = raw ? prediction : change ? enhance(inputs, prediction, change)
+      : contrast(inputs, prediction, details.m4);
+    if (Object.hasOwn(edges, name)) {
+      const backup = nets.wide(inputs, inputs.map(prior), 1);
+      shapeSource(source, backup, inputs, model, d2);
+      const restored = edges[name].backup === "m4" ? contrast(inputs, backup, details.m4) : backup;
+      focus(source.score.phones, inputs, rows, restored, edges[name]);
+    }
+    if (Object.hasOwn(cues, name)) emphasize(source.score.phones, inputs, rows, cues[name]);
+    if (region) localize(source.score.phones, inputs, prediction, rows, region);
+    if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
+    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode, unvoiced });
+    return filtered(source, inputs, rows, filters.f2);
+  });
+  return (name, line, voice) => {
+    const selected = Object.hasOwn(controls, name) || Object.hasOwn(settings, name) || name === "sham";
+    return (selected ? candidate : original)(name, line, voice);
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === "grid") console.log(JSON.stringify(families));
+  else main(...process.argv.slice(2), renderer);
+}

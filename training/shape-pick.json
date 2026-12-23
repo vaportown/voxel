@@ -1,0 +1,152 @@
+{
+  "run": "51345154227",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe"
+  },
+  "winner": null,
+  "development": [
+    {
+      "id": "m4",
+      "words": 308,
+      "bounded": 68,
+      "raw": 68,
+      "characters": 126,
+      "utmos": 2.53343686213096,
+      "ctc": 42,
+      "whisper": 26
+    },
+    {
+      "id": "k4",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 100,
+      "utmos": 2.661598414182663,
+      "ctc": 39,
+      "whisper": 18
+    },
+    {
+      "id": "eg0",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 97,
+      "utmos": 2.6242829461892447,
+      "ctc": 37,
+      "whisper": 19
+    },
+    {
+      "id": "eg1",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 97,
+      "utmos": 2.500654903550943,
+      "ctc": 36,
+      "whisper": 19
+    },
+    {
+      "id": "eg2",
+      "words": 308,
+      "bounded": 69,
+      "raw": 69,
+      "characters": 122,
+      "utmos": 2.3959000234802565,
+      "ctc": 43,
+      "whisper": 26
+    },
+    {
+      "id": "eg3",
+      "words": 308,
+      "bounded": 65,
+      "raw": 65,
+      "characters": 127,
+      "utmos": 2.550396171708902,
+      "ctc": 41,
+      "whisper": 24
+    },
+    {
+      "id": "wt0",
+      "words": 308,
+      "bounded": 59,
+      "raw": 59,
+      "characters": 107,
+      "utmos": 2.562651244302591,
+      "ctc": 41,
+      "whisper": 18
+    },
+    {
+      "id": "wt1",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 102,
+      "utmos": 2.5997290164232254,
+      "ctc": 38,
+      "whisper": 18
+    },
+    {
+      "id": "wt2",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 97,
+      "utmos": 2.6269426122307777,
+      "ctc": 40,
+      "whisper": 16
+    },
+    {
+      "id": "wt3",
+      "words": 308,
+      "bounded": 59,
+      "raw": 59,
+      "characters": 103,
+      "utmos": 2.667049191892147,
+      "ctc": 40,
+      "whisper": 19
+    },
+    {
+      "id": "h0",
+      "words": 308,
+      "bounded": 62,
+      "raw": 62,
+      "characters": 114,
+      "utmos": 2.6702393194039664,
+      "ctc": 39,
+      "whisper": 23
+    },
+    {
+      "id": "h1",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 100,
+      "utmos": 2.6591840659578643,
+      "ctc": 38,
+      "whisper": 19
+    },
+    {
+      "id": "h2",
+      "words": 308,
+      "bounded": 62,
+      "raw": 62,
+      "characters": 115,
+      "utmos": 2.6676279033223786,
+      "ctc": 38,
+      "whisper": 24
+    },
+    {
+      "id": "h3",
+      "words": 308,
+      "bounded": 64,
+      "raw": 64,
+      "characters": 116,
+      "utmos": 2.664857958753904,
+      "ctc": 39,
+      "whisper": 25
+    }
+  ]
+}
