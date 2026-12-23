@@ -58,3 +58,17 @@ class FlowAudit(unittest.TestCase):
             with patch.object(Path, "read_bytes", return_value=json.dumps(panel).encode()):
                 with self.assertRaises(ValueError):
                     audit.manifest()
+
+    def test_consensus_uses_teacher_only_for_eligibility(self):
+        report = fixture()
+        rows = report["rows"]
+        rows[0]["heard"]["teacher"]["ctc"] = ""
+        rows[0]["heard"]["sm2"] = dict(ctc="", whisper="")
+        rows[1]["heard"]["sm2"] = dict(ctc="", whisper="")
+        rows[2]["heard"]["fs0"]["ctc"] = ""
+        stats = audit.consensus(report, "flow")["ordinary"]
+        self.assertEqual((stats["total"], stats["eligible"]), (16, 15))
+        self.assertEqual(stats["voices"]["sm2"], dict(both=14, one=0, missed=[audit._panel("flow")[1][1]]))
+        self.assertEqual(stats["voices"]["fs0"], dict(both=14, one=1, missed=[]))
+        with self.assertRaises(ValueError):
+            audit.consensus(report, "cycle")
