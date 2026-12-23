@@ -59,6 +59,21 @@ class Assemble(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sweep.assemble("listening", "fresh", cases[:6], bundles)
 
+    def test_matched_fricative_contexts_share_a_worker(self):
+        cases = sweep.shape_check.confirm_cases("vb1", flow="barpairs")
+        self.assertEqual(len(cases), 48)
+        for parts in (2, 3):
+            blocks = [sweep.positions("barpairs", len(cases), i, parts) for i in range(parts)]
+            self.assertEqual(sorted(sum(blocks, [])), list(range(48)))
+            for indices in blocks:
+                for j in indices:
+                    self.assertIn(j ^ 1, indices)
+                    self.assertIn(j ^ 2, indices)
+                    self.assertEqual(cases[j]["target"], cases[j ^ 2]["target"])
+                    self.assertNotEqual(cases[j]["context"], cases[j ^ 2]["context"])
+        with self.assertRaises(ValueError):
+            sweep.positions("barpairs", 46, 0, 2)
+
     def test_restore_uneven_groups_and_full_panel_statistics(self):
         configs = {"rp2": {}}
         for parts in (2, 3, 4, 5, 6):

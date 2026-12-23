@@ -6,24 +6,26 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    from . import word_audit, word_select, flow_select, flow_audit, listening
+    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    import word_audit, word_select, flow_select, flow_audit, listening
+    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit
 
 
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-PAIRS = tuple(lanes[1] for lanes in FAMILIES.values())
+BAR = ("barpairs", "barcheck")
+BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
+PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs",)
 FRESH = (*PAIRS, "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+REGRESSION = ("barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
     if lane not in FRESH + REGRESSION:
         raise ValueError("Unknown comparison")
-    if lane in FLOW:
+    if lane in FLOW or lane in BAR:
         return dict(flow=lane)
     return dict(holdback=lane in ("holdback", "recheck"),
                 clarity=lane in ("newtext", "backtest"), words=lane in ("words", "wordcheck"))
@@ -32,6 +34,16 @@ def options(lane):
 def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
     pins = shape.verify(work)
     pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+    if flow in BAR:
+        # Compare all four settings descriptively. Fix the high, unrestricted
+        # setting for regression before measuring any of the contrasts.
+        if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
+                sha256((work / "out/broad-net.json").read_bytes()).hexdigest() != phone_select.BROAD):
+            raise ValueError("Unexpected speech models for fricative comparison")
+        lock = dict(winner=BAR_NAMES[0], comparison="sm2", run="fixed-bar",
+                    sha256={**pins, "broad-net": phone_select.BROAD})
+        t.bench.save(work / "out/locked.json", lock)
+        return lock["winner"], lock["comparison"]
     if flow:
         return flow_select.verify(work, pins, FLOW[flow])
     if words:
@@ -71,6 +83,8 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow == "barpairs":
+        return bar_audit.cases(BAR_NAMES)
     if flow in PAIRS:
         return listening.cases([winner, *flow_audit.CONTROLS])
     if flow:
@@ -101,7 +115,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
     baseline = flow_audit.CONTROLS[0] if flow else word_audit.CONTROLS[0] if words else "m4"
     report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline=baseline))
     if flow in PAIRS:
-        report["audit"] = listening.summarize(rows, [winner, *flow_audit.CONTROLS])
+        report["audit"] = (bar_audit.summarize(rows, BAR_NAMES) if flow == "barpairs"
+                           else listening.summarize(rows, [winner, *flow_audit.CONTROLS]))
         # Sentence-level draws do not preserve paired spellings.
         for results in report["scores"].values():
             for metrics in results.values():
