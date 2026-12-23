@@ -1,5 +1,8 @@
 name: Check
-on: [pull_request, push]
+on:
+  pull_request:
+  push:
+    branches: [main]
 concurrency:
   group: voxel-check-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
