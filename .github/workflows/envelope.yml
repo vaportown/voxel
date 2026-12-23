@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check]
       replay:
         description: Optional Contacts feature run ID for adapt
         type: string
@@ -23,7 +23,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases' && inputs.model != 'research' && inputs.model != 'research-classic' && inputs.model != 'lab' && inputs.model != 'lab-harmonics'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases' && inputs.model != 'research' && inputs.model != 'research-classic' && inputs.model != 'lab' && inputs.model != 'lab-harmonics' && !startsWith(inputs.model, 'phase')
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -596,3 +596,22 @@ jobs:
             ${{ runner.temp }}/pilot/adapted.json
             ${{ runner.temp }}/pilot/ridge.json
             ${{ runner.temp }}/pilot/adapt-report.json
+
+  phase:
+    if: github.event.repository.private == false && startsWith(inputs.model, 'phase')
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: >-
+          ${{ fromJSON(
+            inputs.model == 'phase' && '["blends","synths","wide","singing"]' ||
+            inputs.model == 'phase-probe' && '["regression","pulses","pace","filters","oracle"]' ||
+            inputs.model == 'phase-sequence' && '["gru","conv","aligned"]' ||
+            inputs.model == 'phase-refine' && '["impulses","details"]' ||
+            '["confirm","repeat","thirds"]') }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: phase-${{ matrix.lane }}

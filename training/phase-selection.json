@@ -1,0 +1,691 @@
+{
+  "winner": "m4",
+  "comparison": "m5",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e"
+  },
+  "development": [
+    {
+      "id": "n0",
+      "lane": "wide",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 32,
+      "raw": 32,
+      "characters": 61,
+      "utmos": 1.9712620774904888
+    },
+    {
+      "id": "n1",
+      "lane": "wide",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 35,
+      "raw": 35,
+      "characters": 59,
+      "utmos": 2.073394536972046
+    },
+    {
+      "id": "n2",
+      "lane": "wide",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 34,
+      "raw": 34,
+      "characters": 54,
+      "utmos": 2.0568003257115683
+    },
+    {
+      "id": "n3",
+      "lane": "wide",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 34,
+      "raw": 34,
+      "characters": 59,
+      "utmos": 2.1550888121128082
+    },
+    {
+      "id": "n4",
+      "lane": "wide",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 36,
+      "raw": 36,
+      "characters": 61,
+      "utmos": 2.1505075991153717
+    },
+    {
+      "id": "b0",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 47,
+      "raw": 47,
+      "characters": 85,
+      "utmos": 1.727445363998413
+    },
+    {
+      "id": "b1",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 47,
+      "raw": 47,
+      "characters": 88,
+      "utmos": 1.6978567938009899
+    },
+    {
+      "id": "b2",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 47,
+      "raw": 47,
+      "characters": 89,
+      "utmos": 1.6789179941018422
+    },
+    {
+      "id": "b3",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 87,
+      "utmos": 1.6868906319141388
+    },
+    {
+      "id": "b4",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 89,
+      "utmos": 1.6814634402592976
+    },
+    {
+      "id": "b5",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 88,
+      "utmos": 1.6617414951324463
+    },
+    {
+      "id": "b6",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 47,
+      "raw": 47,
+      "characters": 88,
+      "utmos": 1.6931217908859253
+    },
+    {
+      "id": "b7",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 47,
+      "raw": 47,
+      "characters": 89,
+      "utmos": 1.7004543940226238
+    },
+    {
+      "id": "b8",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 86,
+      "utmos": 1.6659203867117565
+    },
+    {
+      "id": "b9",
+      "lane": "blends",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 87,
+      "utmos": 1.68299796183904
+    },
+    {
+      "id": "h0",
+      "lane": "synths",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 60,
+      "raw": 60,
+      "characters": 136,
+      "utmos": 1.2953954537709553
+    },
+    {
+      "id": "h1",
+      "lane": "synths",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 61,
+      "raw": 61,
+      "characters": 137,
+      "utmos": 1.3357174495855968
+    },
+    {
+      "id": "h2",
+      "lane": "synths",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 72,
+      "raw": 72,
+      "characters": 161,
+      "utmos": 1.2837723294893901
+    },
+    {
+      "id": "h3",
+      "lane": "synths",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 130,
+      "utmos": 1.4320428868134816
+    },
+    {
+      "id": "h4",
+      "lane": "synths",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 110,
+      "utmos": 1.469569245974223
+    },
+    {
+      "id": "h5",
+      "lane": "synths",
+      "run": "51334585251",
+      "words": 127,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 115,
+      "utmos": 1.389767160018285
+    },
+    {
+      "id": "p0",
+      "lane": "pulses",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 98,
+      "utmos": 1.4501060942808788
+    },
+    {
+      "id": "p1",
+      "lane": "pulses",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 87,
+      "utmos": 1.6944091121355693
+    },
+    {
+      "id": "p2",
+      "lane": "pulses",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 53,
+      "raw": 53,
+      "characters": 115,
+      "utmos": 1.3664434552192688
+    },
+    {
+      "id": "p3",
+      "lane": "pulses",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 125,
+      "utmos": 1.3317883014678955
+    },
+    {
+      "id": "p4",
+      "lane": "pulses",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 48,
+      "raw": 48,
+      "characters": 96,
+      "utmos": 1.4597291350364685
+    },
+    {
+      "id": "p5",
+      "lane": "pulses",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 114,
+      "utmos": 1.3292317688465118
+    },
+    {
+      "id": "f0",
+      "lane": "filters",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 99,
+      "utmos": 1.9302256206671398
+    },
+    {
+      "id": "f1",
+      "lane": "filters",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 87,
+      "utmos": 1.9580437044302623
+    },
+    {
+      "id": "f2",
+      "lane": "filters",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 90,
+      "utmos": 1.9736738701661427
+    },
+    {
+      "id": "f3",
+      "lane": "filters",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 107,
+      "utmos": 1.92387988169988
+    },
+    {
+      "id": "f4",
+      "lane": "filters",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 48,
+      "raw": 48,
+      "characters": 90,
+      "utmos": 1.6797901491324108
+    },
+    {
+      "id": "f5",
+      "lane": "filters",
+      "run": "51335491340",
+      "words": 127,
+      "bounded": 47,
+      "raw": 47,
+      "characters": 101,
+      "utmos": 1.7243646383285522
+    },
+    {
+      "id": "g0",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 41,
+      "raw": 41,
+      "characters": 81,
+      "utmos": 1.9958391189575195
+    },
+    {
+      "id": "g1",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 38,
+      "raw": 38,
+      "characters": 72,
+      "utmos": 2.1024572253227234
+    },
+    {
+      "id": "g2",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 42,
+      "raw": 42,
+      "characters": 84,
+      "utmos": 2.1280394991238913
+    },
+    {
+      "id": "g3",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 42,
+      "raw": 42,
+      "characters": 76,
+      "utmos": 2.164827545483907
+    },
+    {
+      "id": "g4",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 36,
+      "raw": 36,
+      "characters": 64,
+      "utmos": 2.245974749326706
+    },
+    {
+      "id": "g5",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 43,
+      "raw": 43,
+      "characters": 80,
+      "utmos": 2.2559456129868827
+    },
+    {
+      "id": "g6",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 38,
+      "raw": 38,
+      "characters": 69,
+      "utmos": 2.3135547935962677
+    },
+    {
+      "id": "g7",
+      "lane": "gru",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 42,
+      "raw": 42,
+      "characters": 74,
+      "utmos": 2.367268363634745
+    },
+    {
+      "id": "c0",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 41,
+      "raw": 41,
+      "characters": 84,
+      "utmos": 2.0071073373158774
+    },
+    {
+      "id": "c1",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 40,
+      "raw": 40,
+      "characters": 81,
+      "utmos": 2.0908624629179635
+    },
+    {
+      "id": "c2",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 40,
+      "raw": 40,
+      "characters": 82,
+      "utmos": 2.0810720523198447
+    },
+    {
+      "id": "c3",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 42,
+      "raw": 42,
+      "characters": 79,
+      "utmos": 2.15807835261027
+    },
+    {
+      "id": "c4",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 40,
+      "raw": 40,
+      "characters": 84,
+      "utmos": 2.2116425136725106
+    },
+    {
+      "id": "c5",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 39,
+      "raw": 39,
+      "characters": 81,
+      "utmos": 2.2004304826259613
+    },
+    {
+      "id": "c6",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 39,
+      "raw": 39,
+      "characters": 78,
+      "utmos": 2.307420074939728
+    },
+    {
+      "id": "c7",
+      "lane": "conv",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 41,
+      "raw": 41,
+      "characters": 78,
+      "utmos": 2.3575494289398193
+    },
+    {
+      "id": "a0",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 35,
+      "raw": 35,
+      "characters": 56,
+      "utmos": 2.290564000606537
+    },
+    {
+      "id": "a1",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 32,
+      "raw": 32,
+      "characters": 51,
+      "utmos": 2.23490838209788
+    },
+    {
+      "id": "a2",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 35,
+      "raw": 35,
+      "characters": 61,
+      "utmos": 2.3454659084479013
+    },
+    {
+      "id": "a3",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 38,
+      "raw": 38,
+      "characters": 70,
+      "utmos": 2.288834591706594
+    },
+    {
+      "id": "a4",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 36,
+      "raw": 36,
+      "characters": 65,
+      "utmos": 2.3861800829569497
+    },
+    {
+      "id": "a5",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 39,
+      "raw": 39,
+      "characters": 69,
+      "utmos": 2.2687958081563315
+    },
+    {
+      "id": "n5",
+      "lane": "aligned",
+      "run": "51336299880",
+      "words": 127,
+      "bounded": 35,
+      "raw": 35,
+      "characters": 62,
+      "utmos": 2.2275142868359885
+    },
+    {
+      "id": "i0",
+      "lane": "impulses",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 42,
+      "raw": 42,
+      "characters": 85,
+      "utmos": 1.4587201476097107
+    },
+    {
+      "id": "i1",
+      "lane": "impulses",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 46,
+      "raw": 46,
+      "characters": 93,
+      "utmos": 1.613701452811559
+    },
+    {
+      "id": "i2",
+      "lane": "impulses",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 33,
+      "raw": 33,
+      "characters": 67,
+      "utmos": 1.6553546488285065
+    },
+    {
+      "id": "i3",
+      "lane": "impulses",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 37,
+      "raw": 37,
+      "characters": 74,
+      "utmos": 1.6391514738400776
+    },
+    {
+      "id": "i4",
+      "lane": "impulses",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 101,
+      "utmos": 1.3822711209456127
+    },
+    {
+      "id": "i5",
+      "lane": "impulses",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 37,
+      "raw": 37,
+      "characters": 67,
+      "utmos": 1.7892909745375316
+    },
+    {
+      "id": "m0",
+      "lane": "details",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 36,
+      "raw": 36,
+      "characters": 63,
+      "utmos": 2.422572284936905
+    },
+    {
+      "id": "m1",
+      "lane": "details",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 41,
+      "raw": 41,
+      "characters": 65,
+      "utmos": 2.5967890918254852
+    },
+    {
+      "id": "m2",
+      "lane": "details",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 34,
+      "raw": 34,
+      "characters": 66,
+      "utmos": 2.3585698902606964
+    },
+    {
+      "id": "m3",
+      "lane": "details",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 36,
+      "raw": 36,
+      "characters": 59,
+      "utmos": 2.595309853553772
+    },
+    {
+      "id": "m4",
+      "lane": "details",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 33,
+      "raw": 33,
+      "characters": 52,
+      "utmos": 2.6248446305592856
+    },
+    {
+      "id": "m5",
+      "lane": "details",
+      "run": "51336611787",
+      "words": 127,
+      "bounded": 31,
+      "raw": 31,
+      "characters": 50,
+      "utmos": 2.568181097507477
+    }
+  ]
+}

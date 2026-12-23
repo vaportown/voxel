@@ -354,6 +354,91 @@ Word edits list Wav2Vec2 first and Whisper second. Count large errors over all v
 
 The correction reduced pitch errors but increased Wav2Vec2 edits. With speech vowel centers it changed Whisper edits from 34 to 33. The 95% intervals for the change in error rate were −0.77 to +7.46 and −4.23 to +4.92 percentage points when resampling lyrics. The filter was designed after inspecting this grid. Test a gentler correction on new lyrics before changing playback.
 
+### Test pitch, context, and spectral detail
+
+[Compare the candidate families](phase.py) on 24 development prompts. Twelve come from the earlier conversational probes. Twelve exercise previously tested consonant transitions. Compute the [UTMOS22](https://huggingface.co/OpenVoiceOS-Model-Exports/utmos-onnx) mean on every other prompt within each group. Predicting how a listener might rate speech cannot establish human preference. Word edits list Wav2Vec2 first and Whisper second.
+
+The [first search](https://github.com/vaportown/voxel/actions/runs/51334585251) compared direct harmonic synthesis, ten vowel blends, and a [neural correction](phase_fit.py) to the stop-weighted model w12. The correction sees both sides of each 10 ms frame at 20, 60, and 120 ms. Features stop at rests and sentence boundaries. The [second run](https://github.com/vaportown/voxel/actions/runs/51335491340) tested glottal carriers, pitch, and filtering. It also rebuilt the context network because the first report had replaced its weights. The maximum absolute difference in peak or RMS across 48 paired renders was 0.00057. Both recognizers reproduced all 24 n5 transcripts, and mean predicted quality changed by less than 0.001. The [selection](phase-selection.json) uses the retained fit for n5.
+
+The [sequence study](https://github.com/vaportown/voxel/actions/runs/51336299880) compared a [bidirectional GRU](phase_gru.py), a [dilated convolution](phase_conv.py), and a [pitch-dependent filter](phase-filter.mjs). All three neural fits used the cached training frames. The filter redistributes energy among low bands near the requested pitch and its harmonics. The [last development run](https://github.com/vaportown/voxel/actions/runs/51336611787) compared [synthetic impulses](phase-impulse.mjs) and [spectral contrast](phase-detail.mjs). The contrast settings restore peaks and movement that the prediction smooths over. They preserve integrated frame power before clipping to the supported band range.
+
+| Development voice | Word edits | Predicted quality |
+| --- | ---: | ---: |
+| Stop weighting, w12 | 32 / 15 | 1.65 |
+| Previous correction, d2 | 36 / 14 | 1.91 |
+| Longer context, n5 | 29 / 6 | 2.23 |
+| Pitch redistribution, a4 | 29 / 7 | 2.39 |
+| Bidirectional GRU, g6 | 30 / 8 | 2.31 |
+| Dilated convolution, c6 | 29 / 10 | 2.31 |
+| Contrast with pitch redistribution, m4 | 24 / 9 | 2.62 |
+| Contrast without redistribution, m5 | 20 / 11 | 2.57 |
+
+For selection, cap each sentence’s edits at its word count per recognizer. Divide by twice the total reference words and subtract 0.15 times mean predicted quality. The [ranking script](phase_select.py) gives m4 a narrow lead over m5 across 68 settings. The table shows uncapped edits. m5 had the fewest combined word edits. The two settings differ in spectral and temporal contrast as well as pitch redistribution. The development scores reflect repeated tuning.
+
+On 16 development sentences the [carrier diagnostic](phase_oracle.py) measured 4.36 for Kokoro and 4.36 after projecting its original waveform onto its measured spectrum. Replacing its waveform with impulses driven by its measured pitch and voicing scored 3.47. A noise carrier scored 1.46. All three reconstructions used exact teacher timing and band targets. These diagnostic scores require teacher audio. They cannot predict quality with text alone.
+
+The [confirmation run](https://github.com/vaportown/voxel/actions/runs/51337521921) measured the previously selected models on 194 repeated prompts. The last column sums both recognizers over all four sets. On the 96 sentences, the [earlier native Kokoro comparison](https://github.com/vaportown/voxel/actions/runs/51229016639) scored 37 / 13 with its own text processing. Across all 194 cases, m4 reduced the previous d2 total from 428 to 367. It made three more Whisper errors on rare words.
+
+| Model | 96 sentences | 50 rare words | 24 /p/ | 24 phrases | Total edits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Frozen phrase fit | 82 / 25 | 136 / 108 | 31 / 15 | 28 / 14 | 439 |
+| Longer context, n5 | 69 / 22 | 124 / 97 | 21 / 18 | 26 / 6 | 383 |
+| Selected contrast, m4 | 68 / 15 | 117 / 106 | 17 / 15 | 22 / 7 | 367 |
+| Lower development edit count, m5 | 66 / 22 | 121 / 106 | 18 / 16 | 21 / 8 | 378 |
+
+The [48 confirmation prompts](phase-lines.json) contain 157 words of conversation and 151 words in phrases with difficult transitions. The five voices used the same CMUdict pronunciations. Kokoro bf_emma used its own timing. Each quality estimate covers all 48 sentences. The [analysis](phase_audit.py) makes 2,000 paired draws, resampling 24 sentences within each group. The two groups have equal weight for quality, and each reference word has equal weight for word error rate.
+
+| Voice | Ordinary edits | Difficult edits | All edits | Predicted quality |
+| --- | ---: | ---: | ---: | ---: |
+| Stop weighting, w12 | 21 / 4 | 37 / 28 | 58 / 32 | 1.56 |
+| Previous correction, d2 | 17 / 3 | 34 / 28 | 51 / 31 | 1.79 |
+| Longer context, n5 | 14 / 4 | 23 / 23 | 37 / 27 | 2.18 |
+| Selected contrast, m4 | 18 / 4 | 24 / 22 | 42 / 26 | 2.53 |
+| Kokoro bf_emma | 11 / 3 | 8 / 8 | 19 / 11 | 4.26 |
+
+The predicted score increased on all 48 sentences against d2, by 0.75 on average (95% interval 0.69 to 0.81). The change in word error rate was less certain. The intervals ran from −7.07 to +0.96 percentage points on Wav2Vec2 and from −4.49 to +0.97 on Whisper. Most gains came from difficult phrases. On ordinary sentences m4 made one extra edit on each recognizer compared with d2. The simpler n5 made four fewer total edits than m4 across both sets.
+
+Kokoro led m4 by 1.73 predicted points (1.66 to 1.81). The excess word error rate for m4 was 7.47 percentage points (3.62 to 11.65) on Wav2Vec2 and 4.87 points (0.96 to 9.15) on Whisper. These intervals describe the two prompt groups and automated judges. They do not measure English coverage or listener preference.
+
+The [control probes](search-controls.mjs) moved in the expected direction on all eight vowels each for breath, effort, and roughness. Tract scale moved the spectral centroid in the expected direction on only one of eight. On the same public Linux runner, four warm renders of a 2.09-second line averaged 78.7 ms for m4 and 51.7 ms for the frozen phrase fit. These measurements exclude startup and text processing. Classic remains the default.
+
+### Measure errors near half and one-third of the sung pitch
+
+The [register-dependent filter](phase-song.mjs) selected on the original grid fades in between 250 and 320 Hz. On a second grid with 12 new lyrics it reduced large pitch errors from 1,286 to 391. Of those 391 errors, 176 estimates were near half the requested frequency, and 215 were near one-third. Lyric edits changed from 123 / 54 to 130 / 50.
+
+A five-tap filter combines each sample with the samples one and two oscillator periods on either side with weights [1, 3, 4, 3, 1] divided by 12. It starts at 225 Hz and reaches full strength at 260 Hz. Both earlier grids informed its design. The [next test](phase_song.py) used a third set of 12 lyrics, four scores per lyric, 260 words, and 2,610 eligible windows. A large error exceeds 600 cents. The last two columns compare windows where all three estimates were voiced.
+
+| Filter | Lyric edits | Large errors | Voiced windows | Median error | Mean error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Speech envelope | 135 / 28 | 1,376 | 2,581 | 1,191.0 cents | 728.4 cents |
+| Three taps | 148 / 29 | 361 | 2,608 | 5.5 cents | 206.5 cents |
+| Five taps | 147 / 58 | 294 | 2,610 | 5.3 cents | 143.0 cents |
+
+The five-tap filter reduced errors near one-third of the target from 163 to 3. Errors near half increased from 192 to 291, and Whisper lyric edits doubled. A smaller median pitch error can hide those losses. Neither filter replaces the playback defaults.
+
+### Reproduce a speech result
+
+Use Node 22 and Python 3.11. From the repository root, set `work` to a directory containing the saved run. Replay checks the model hashes, renders the first confirmation sentence, and compares the waveform level with the hosted result. Give it an additional text argument to render another sentence. The destination must be a new file.
+
+```sh
+node training/phase-replay.mjs "$work" "$work/check.wav"
+node training/phase-replay.mjs "$work" "$work/example.wav" "Where did you put the keys?"
+python3.11 training/phase_select.py "$work/development" > "$work/decision.json"
+cmp training/phase-selection.json "$work/decision.json"
+```
+
+Use the following layout for the [saved inputs](phase.py).
+
+| Path | Contents |
+| --- | --- |
+| `out/` | The `research-phase-confirm` artifact, including the retained weights and transcripts |
+| `cache/adapted.json` | The frozen projection from the [phrase fit](https://github.com/vaportown/voxel/actions/runs/51241943559) |
+| `prior/w12.json` | The [stop-weighted projection](https://github.com/vaportown/voxel/actions/runs/51245570221) |
+| `cmudict.dict` | The [pinned dictionary](https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690) |
+| `development/<lane>/` | The report for each of the ten [speech searches](phase_select.py) and the three context models |
+
+Replay requires the saved models and dictionary. It runs offline without any recorded speech or a copy of Kokoro. The [hosted comparison](../.github/workflows/research.yml) also needs training features, prior diagnostics, teacher weights, and recognition models. Its input artifacts expire after one day. Save the outputs of each job before expiry. The first context fit has a separate report and a replacement model. Use the retained weights to reproduce the confirmation.
+
 ## Measure filtered voice quality
 
 ```sh

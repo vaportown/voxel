@@ -1,0 +1,40 @@
+// Run the selected model from a downloaded report with no training software.
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { createHash } from "node:crypto";
+import { parseDictionary } from "../english.mjs";
+import { speech } from "../speech.mjs";
+import { wav } from "../wav.mjs";
+import { renderer } from "./phase-render.mjs";
+
+const [, , root, target, ...words] = process.argv;
+if (!root || !target || !target.endsWith(".wav"))
+  throw Error("Supply the model directory, a new .wav path, and optional text");
+const work = resolve(root);
+const read = name => JSON.parse(readFileSync(join(work, "out", name + ".json")));
+const { winner, sha256 } = read("locked");
+const report = read("confirm");
+if (report.winner !== winner) throw Error("Inconsistent speech result");
+for (const [name, digest] of Object.entries(report.parents)) {
+  if (!["cache/adapted.json", "out/source.json", "out/sources.json", "prior/w12.json"].includes(name))
+    throw Error("Unexpected input file");
+  check(name, digest);
+}
+for (const name of ["context-net", "recurrent", "dilated"]) check("out/" + name + ".json", sha256[name]);
+
+function check(file, expected) {
+  if (createHash("sha256").update(readFileSync(join(work, file))).digest("hex") !== expected)
+    throw Error("Mismatched weights in " + file);
+}
+
+const dictionary = parseDictionary(readFileSync(join(work, "cmudict.dict"), "utf8"));
+const first = report.rows[0];
+const text = words.length ? words.join(" ") : first.text;
+const { line, guesses } = speech(text, { dictionary });
+if (guesses.length) console.warn("Estimated pronunciations", guesses);
+const pcm = renderer(work)(winner, line);
+const rms = Math.sqrt(pcm.reduce((s, v) => s + v * v, 0) / pcm.length);
+if (!words.length && Math.abs(rms - first.audio[winner].rms) > 1e-6)
+  throw Error("The replay differs from the recorded audio level");
+writeFileSync(target, wav(pcm), { flag: "wx" });
+console.log(winner, text, pcm.length, "samples at 24 kHz", rms, "RMS");
