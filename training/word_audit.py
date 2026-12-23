@@ -10,8 +10,8 @@ CONTROLS = ("sm2", "rp2", "teacher")
 SETS = ("ordinary", "stops", "polysyllables")
 
 
-def _panel():
-    groups = clarity._groups("transfer-words.json", SETS)
+def _panel(name="transfer-words.json", sets=SETS):
+    groups = clarity._groups(name, sets)
     prompts, labels = [], []
     for group, rows in groups.items():
         for row in rows:

@@ -40,9 +40,28 @@ def panel(lane="ranges", stage="develop", parts=3):
 
 @patch.dict(os.environ, GITHUB_RUN_ID="17", GITHUB_SHA="abc")
 class Assemble(unittest.TestCase):
+    def test_whole_pairs_stay_together_and_only_listening_rows_have_costs(self):
+        cases, rows, _ = panel(stage="fresh")
+        for case, row in zip(cases, rows):
+            case["set"] = row["set"] = "listening"
+            row["losses"] = {k: [1., 2.] for k in case["names"]}
+        bundles = [dict(header=sweep.identity("listening", p, 2),
+                        rows=[rows[i] for i in sweep.positions("listening", 6, p, 2)])
+                   for p in range(2)]
+        self.assertEqual(bundles[0]["rows"], [rows[i] for i in (0, 1, 4, 5)])
+        self.assertEqual(sweep.assemble("listening", "fresh", cases[:6], bundles), rows[:6])
+        with self.assertRaises(ValueError):
+            sweep.positions("listening", 7, 0, 2)
+        with self.assertRaises(ValueError):
+            sweep.check_row(dict(cases[0], set="ordinary"), dict(rows[0], set="ordinary"), "fresh")
+        for costs in ([0], [1, float("inf")], [-1, 2], [True, 2]):
+            rows[0]["losses"]["m4"] = costs
+            with self.assertRaises(ValueError):
+                sweep.assemble("listening", "fresh", cases[:6], bundles)
+
     def test_restore_uneven_groups_and_full_panel_statistics(self):
         configs = {"rp2": {}}
-        for parts in (2, 3, 4):
+        for parts in (2, 3, 4, 5, 6):
             with self.subTest(parts=parts):
                 cases, rows, bundles = panel(parts=parts)
                 restored = sweep.assemble("ranges", "develop", cases, bundles)

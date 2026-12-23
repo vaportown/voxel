@@ -109,12 +109,20 @@ def worker(work, phase, part):
         decoder = module.recognizer(work)
         for i in assigned:
             heard = results[i]["heard"]
+            labels = None
+            if phase == "fresh" and engine == "ctc" and rows[i].get("set") == "listening":
+                labels = [rows[i][key][:-1].upper().replace(" ", "|") for key in ("text", "foil")]
+                results[i]["losses"] = {}
             for name in rows[i]["names"]:
                 fields = heard.setdefault(name, {})
                 if phase == "screen":
                     label = rows[i]["text"][:-1].upper().replace(" ", "|")
                     text, (cost,) = decoder.compare(path(i, name), [label])
                     fields["loss"] = cost / len(label)
+                elif labels is not None:
+                    # Decode greedily before scoring both sentences on the same logits.
+                    text, costs = decoder.compare(path(i, name), labels)
+                    results[i]["losses"][name] = costs
                 else:
                     text = decoder(path(i, name))
                 fields[engine] = " ".join(text.lower().split())

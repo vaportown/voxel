@@ -15,13 +15,36 @@ permissions:
   contents: read
   actions: read
 jobs:
+  singing:
+    if: github.event.repository.private == false && inputs.lane == 'phase-safety'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8963867e3229bdba9f5db56817ddbac8035afac9
+          path: reference
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node training/flow-song.mjs reference > "$RUNNER_TEMP/singing.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-phase-safety
+          path: ${{ runner.temp }}/singing.json
+          retention-days: 1
+          if-no-files-found: error
   measure:
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false && inputs.lane != 'phase-safety'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-landing","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
-      FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words","phase-rare"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-flow","phase-passage","phase-listening","phase-flowcheck","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-landing","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words","phase-rare","phase-passage","phase-listening"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
       PARTS: ${{ inputs.parts }}
@@ -62,7 +85,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: '51241943559'
-          pattern: ${{ (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck' && inputs.lane != 'phase-backtest' && inputs.lane != 'phase-wordcheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
+          pattern: ${{ (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck' && inputs.lane != 'phase-backtest' && inputs.lane != 'phase-wordcheck' && inputs.lane != 'phase-flowcheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
           merge-multiple: true
           path: ${{ runner.temp }}/work/cache
       - name: Restore the selected candidates from this run
@@ -125,7 +148,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-flow","phase-passage","phase-listening","phase-flowcheck","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -133,7 +156,7 @@ jobs:
           name: research-phase-refine
           path: ${{ runner.temp }}/work/tuned
       - name: Restore the second envelope predictor
-        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
+        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-flow' || inputs.lane == 'phase-passage' || inputs.lane == 'phase-listening' || inputs.lane == 'phase-flowcheck' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -263,10 +286,10 @@ jobs:
             python -m pip install --quiet onnxruntime==1.20.1
           fi
           if [ "$PART" = 0 ]; then
-            if [ "$LANE" = phase-wordcheck ] || [ "$LANE" = phase-rare ]; then
+            if [ "$LANE" = phase-flowcheck ] || [ "$LANE" = phase-wordcheck ] || [ "$LANE" = phase-rare ]; then
               export PLAN="$work/cache/plan.json"
             fi
-            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs training/phone-*.test.mjs training/word-*.test.mjs training/transfer-words.test.mjs training/clarity-panel.test.mjs
+            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs training/phone-*.test.mjs training/word-*.test.mjs training/flow-*.test.mjs training/listening.test.mjs training/transfer-words.test.mjs training/clarity-panel.test.mjs
             python -m unittest training.test_shape training.test_shape_select training.test_shape_audit training.test_shape_compare training.test_sweep_plan training.test_sweep
           fi
           if [ "$PARTS" -gt 1 ]; then
@@ -275,8 +298,8 @@ jobs:
               mv "$RUNNER_TEMP/teacher/kokoro" "$work/"
             fi
             case "$LANE" in
-              phase-held|phase-again|phase-holdback|phase-recheck|phase-newtext|phase-backtest|phase-words|phase-wordcheck)
-                if [ "$PART" = 0 ]; then python -m unittest training.test_phone_select training.test_clarity_audit training.test_word_select training.test_word_audit training.test_shape_check; fi ;;
+              phase-held|phase-again|phase-holdback|phase-recheck|phase-newtext|phase-backtest|phase-words|phase-wordcheck|phase-listening|phase-passage|phase-flowcheck)
+                if [ "$PART" = 0 ]; then python -m unittest training.test_phone_select training.test_clarity_audit training.test_word_select training.test_word_audit training.test_flow_select training.test_flow_audit training.test_listening training.test_listening_decode training.test_shape_check; fi ;;
             esac
             python training/sweep.py measure "$work" "${LANE#phase-}" "$PARTS" "$PART"
             exit 0
@@ -334,10 +357,10 @@ jobs:
               node training/shape-probe.mjs "$work" winner ;;
             phase-register)
               node training/shape-probe.mjs "$work" register ;;
-            phase-held|phase-again|phase-holdback|phase-recheck|phase-newtext|phase-backtest|phase-words|phase-wordcheck)
-              python -m unittest training.test_phone_select training.test_clarity_audit training.test_word_select training.test_word_audit training.test_shape_check training.test_shape_compare
+            phase-held|phase-again|phase-holdback|phase-recheck|phase-newtext|phase-backtest|phase-words|phase-wordcheck|phase-listening|phase-passage|phase-flowcheck)
+              python -m unittest training.test_phone_select training.test_clarity_audit training.test_word_select training.test_word_audit training.test_flow_select training.test_flow_audit training.test_listening training.test_listening_decode training.test_shape_check training.test_shape_compare
               python training/shape_check.py "$work" "${LANE#phase-}"
-              if [ "$FRESH" = true ]; then
+              if [ "$FRESH" = true ] && [ "$LANE" != phase-listening ]; then
                 node training/search-controls.mjs "$work" shape
                 node training/phase-replay.mjs "$work" "$RUNNER_TEMP/held.wav"
               fi ;;

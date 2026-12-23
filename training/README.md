@@ -15,6 +15,22 @@ With four runners, `phase-switch` splits the voicing prompts across three worker
 
 Planning has a six-minute timeout and prepares a cache of verified weights for split jobs. Each report job has three minutes to check all its parts, restore prompt order, and score the full set. Download the `research-phase-*` artifacts within one day. The `slice-phase-*` artifacts contain intermediate results.
 
+## Test speech excitation and consonant contrasts
+
+Run `phase-flow` to compare excitation settings and check the singing renderer, then use `phase-listen` for the pinned comparison. Reproduce the choice with `python3 training/flow_select.py path/to/research-phase-flow`. The selector uses only 48 retired prompts, rejects any increase in either recognizer's errors or a mean UTMOS loss above 0.03, and requires fewer total edits or at least 0.03 more UTMOS.
+
+[Fourteen settings](https://github.com/vaportown/voxel/actions/runs/51369431538) varied glottal flow, inverse filtering, voiced constrictions, and aspiration. None qualified. The diagnostic combination `ft2` moved Wav2Vec2 and Whisper edits from 31 and 18 to 34 and 16. The 48 singing cases each matched the reference samples across five settings.
+
+[Separate evaluation](https://github.com/vaportown/voxel/actions/runs/51370386470) used 48 new sentences with 289 words. Intervals for paired differences between the two Voxel settings included zero for both error rates and predicted quality. On the 96-sentence regression set, edits fell from 62 and 20 to 60 and 17.
+
+| Voice | New Wav2Vec2 edits | New Whisper edits | Mean UTMOS | Individual choices out of 64 | Both correct out of 32 pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| sm2 | 56 | 29 | 2.875 | 50 | 18 |
+| ft2 | 55 | 26 | 2.880 | 52 | 20 |
+| Kokoro bf_emma | 24 | 9 | 4.307 | 64 | 32 |
+
+For each recording in [the common-word test](listening.json), compare the CTC losses of two candidate sentences that differ by one consonant. Count individual choices and pairs with both choices correct. Joint assignment reached 32 of 32 for every voice, so use individual choices and open transcription to track progress. The rare-word test remains a regression check. These scores measure model behavior and cannot establish human listening preference.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

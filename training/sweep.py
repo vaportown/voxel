@@ -50,7 +50,7 @@ def panel(work, lane):
 
 
 def identity(lane, part, parts):
-    if not 2 <= parts <= 4 or part not in range(parts):
+    if not 2 <= parts <= 6 or part not in range(parts):
         raise ValueError("Invalid sweep partition")
     return dict(lane=lane, part=part, parts=parts, run=os.environ["GITHUB_RUN_ID"],
                 commit=os.environ["GITHUB_SHA"])
@@ -62,10 +62,19 @@ def replay_files(work, lane, stage):
              "out/recurrent.json", "out/dilated.json"]
     if stage == "regression":
         files.extend(["cache/plan.json", "cache/adapt-report.json"])
-    if (lane in ("guide", "diction", "words", "wordcheck")
+    if (lane in shape_check.FLOW or lane in ("flow", "guide", "diction", "words", "wordcheck")
             or lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
         files.append("out/broad-net.json")
     return files
+
+
+def positions(lane, length, part, parts):
+    if lane != "listening":
+        return range(part, length, parts)
+    # Keep the two directions on the same runner and never split a pair.
+    if length % 2:
+        raise ValueError("Missing listening partner")
+    return [i for pair in range(part, length // 2, parts) for i in (2 * pair, 2 * pair + 1)]
 
 
 def measure(work, lane, part, parts):
@@ -78,7 +87,8 @@ def measure(work, lane, part, parts):
     # Slice only after assigning sentinels and group indices. Each runner uses
     # its own dense file positions and the usual four local decoder workers.
     t.quality96.prefetch(work, reference=stage == "fresh")
-    rows = t.run(work, stage, cases[part::parts], renderer="shape-render.mjs")
+    subset = [cases[i] for i in positions(lane, len(cases), part, parts)]
+    rows = t.run(work, stage, subset, renderer="shape-render.mjs")
     if stage == "fresh":
         shape_check.rate(work, rows)
     elif stage == "develop":
@@ -96,7 +106,15 @@ def measure(work, lane, part, parts):
 
 def check_row(case, row, stage):
     expected = {k: v for k, v in case.items() if k not in ("names", "cached")}
-    actual = {k: v for k, v in row.items() if k not in ("audio", "quality", "heard")}
+    fields = {"audio", "quality", "heard"}
+    if stage == "fresh" and case["set"] == "listening":
+        fields.add("losses")
+        if (not isinstance(row.get("losses"), dict) or list(row["losses"]) != case["names"]
+                or any(not isinstance(values, list) or len(values) != 2 or
+                       any(type(x) not in (float, int) or not math.isfinite(x) or x < 0 for x in values)
+                       for values in row["losses"].values())):
+            raise ValueError("Incomplete listening scores")
+    actual = {k: v for k, v in row.items() if k not in fields}
     if actual != expected or type(row["index"]) is not int:
         raise ValueError("Unexpected prompt, order, or group")
     names = case["names"]
@@ -137,7 +155,7 @@ def assemble(lane, stage, cases, bundles):
         if (header != identity(lane, part, parts) or type(header["part"]) is not int
                 or type(header["parts"]) is not int):
             raise ValueError("Mismatched run, revision, or partition")
-        for i, row in zip(range(part, len(cases), parts), bundle["rows"], strict=True):
+        for i, row in zip(positions(lane, len(cases), part, parts), bundle["rows"], strict=True):
             check_row(cases[i], row, stage)
             rows[i] = row
     return rows

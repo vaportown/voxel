@@ -1,0 +1,217 @@
+{
+  "winner": "ft2",
+  "qualified": false,
+  "comparison": "sm2",
+  "run": "51369431538",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe",
+    "broad-net": "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691"
+  },
+  "settings": {
+    "residual": {
+      "order": 10,
+      "amount": 0.65
+    },
+    "transition": {
+      "voicing": 0.55,
+      "aspiration": 0.55
+    }
+  },
+  "development": [
+    {
+      "id": "m4",
+      "words": 308,
+      "bounded": 68,
+      "raw": 68,
+      "characters": 126,
+      "utmos": 2.5334368720650673,
+      "edits": {
+        "ctc": 42,
+        "whisper": 26
+      }
+    },
+    {
+      "id": "sm2",
+      "words": 308,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 107,
+      "utmos": 2.7851167221864066,
+      "edits": {
+        "ctc": 31,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "fs0",
+      "words": 308,
+      "bounded": 62,
+      "raw": 62,
+      "characters": 130,
+      "utmos": 2.3600479066371918,
+      "edits": {
+        "ctc": 44,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "fs1",
+      "words": 308,
+      "bounded": 61,
+      "raw": 61,
+      "characters": 125,
+      "utmos": 2.493462912738323,
+      "edits": {
+        "ctc": 41,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "fs2",
+      "words": 308,
+      "bounded": 65,
+      "raw": 65,
+      "characters": 135,
+      "utmos": 2.4607258091370263,
+      "edits": {
+        "ctc": 44,
+        "whisper": 21
+      }
+    },
+    {
+      "id": "fs3",
+      "words": 308,
+      "bounded": 66,
+      "raw": 66,
+      "characters": 136,
+      "utmos": 2.5220697224140167,
+      "edits": {
+        "ctc": 46,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "tr0",
+      "words": 308,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 105,
+      "utmos": 2.768977552652359,
+      "edits": {
+        "ctc": 31,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "tr1",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 116,
+      "utmos": 2.800182099143664,
+      "edits": {
+        "ctc": 37,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "tr2",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 115,
+      "utmos": 2.7848934481541314,
+      "edits": {
+        "ctc": 34,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "tr3",
+      "words": 308,
+      "bounded": 60,
+      "raw": 60,
+      "characters": 124,
+      "utmos": 2.768883928656578,
+      "edits": {
+        "ctc": 39,
+        "whisper": 21
+      }
+    },
+    {
+      "id": "lp0",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 109,
+      "utmos": 2.7850047250588736,
+      "edits": {
+        "ctc": 36,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "lp1",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 118,
+      "utmos": 2.7192651679118476,
+      "edits": {
+        "ctc": 38,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "lp2",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 122,
+      "utmos": 2.7158114934961,
+      "edits": {
+        "ctc": 38,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "ft0",
+      "words": 308,
+      "bounded": 63,
+      "raw": 63,
+      "characters": 130,
+      "utmos": 2.380562240878741,
+      "edits": {
+        "ctc": 42,
+        "whisper": 21
+      }
+    },
+    {
+      "id": "ft1",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 118,
+      "utmos": 2.49285547186931,
+      "edits": {
+        "ctc": 38,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "ft2",
+      "words": 308,
+      "bounded": 50,
+      "raw": 50,
+      "characters": 103,
+      "utmos": 2.7957484672466912,
+      "edits": {
+        "ctc": 34,
+        "whisper": 16
+      }
+    }
+  ]
+}
