@@ -1,0 +1,188 @@
+{
+  "winner": "cy0",
+  "qualified": false,
+  "comparison": "sm2",
+  "run": "51372258562",
+  "periodicity": "dd2ef6facd737a54c98a74e19751f4c962fd914bf697445500b8458428b9ae06",
+  "trainingMean": "7adb463cc0d1731f0cc70e4ccc3606cf605468a9d5c9d39898415560532dbedd",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe",
+    "broad-net": "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691"
+  },
+  "settings": {
+    "blend": 0.07
+  },
+  "development": [
+    {
+      "id": "m4",
+      "words": 308,
+      "bounded": 68,
+      "raw": 68,
+      "characters": 126,
+      "utmos": 2.5334368646144867,
+      "edits": {
+        "ctc": 42,
+        "whisper": 26
+      }
+    },
+    {
+      "id": "sm2",
+      "words": 308,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 107,
+      "utmos": 2.7851167172193527,
+      "edits": {
+        "ctc": 31,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "cy0",
+      "words": 308,
+      "bounded": 53,
+      "raw": 53,
+      "characters": 105,
+      "utmos": 2.7531744937102,
+      "edits": {
+        "ctc": 36,
+        "whisper": 17
+      }
+    },
+    {
+      "id": "cy1",
+      "words": 308,
+      "bounded": 50,
+      "raw": 50,
+      "characters": 104,
+      "utmos": 2.6686673065026603,
+      "edits": {
+        "ctc": 35,
+        "whisper": 15
+      }
+    },
+    {
+      "id": "cy2",
+      "words": 308,
+      "bounded": 60,
+      "raw": 60,
+      "characters": 118,
+      "utmos": 2.4166661898295083,
+      "edits": {
+        "ctc": 39,
+        "whisper": 21
+      }
+    },
+    {
+      "id": "cy3",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 98,
+      "utmos": 2.1509935880700746,
+      "edits": {
+        "ctc": 36,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "cy4",
+      "words": 308,
+      "bounded": 53,
+      "raw": 53,
+      "characters": 107,
+      "utmos": 2.6775871266921363,
+      "edits": {
+        "ctc": 38,
+        "whisper": 15
+      }
+    },
+    {
+      "id": "cy5",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 112,
+      "utmos": 2.4249303912123046,
+      "edits": {
+        "ctc": 38,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "cy6",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 114,
+      "utmos": 2.6789596155285835,
+      "edits": {
+        "ctc": 35,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "cy7",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 106,
+      "utmos": 2.754916802048683,
+      "edits": {
+        "ctc": 38,
+        "whisper": 16
+      }
+    },
+    {
+      "id": "cy8",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 111,
+      "utmos": 2.5986081237594285,
+      "edits": {
+        "ctc": 40,
+        "whisper": 16
+      }
+    },
+    {
+      "id": "cy9",
+      "words": 308,
+      "bounded": 60,
+      "raw": 60,
+      "characters": 116,
+      "utmos": 2.4232751528422036,
+      "edits": {
+        "ctc": 40,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "cy10",
+      "words": 308,
+      "bounded": 59,
+      "raw": 59,
+      "characters": 114,
+      "utmos": 2.2065323144197464,
+      "edits": {
+        "ctc": 44,
+        "whisper": 15
+      }
+    },
+    {
+      "id": "cy11",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 118,
+      "utmos": 2.720354830225309,
+      "edits": {
+        "ctc": 37,
+        "whisper": 19
+      }
+    }
+  ]
+}
