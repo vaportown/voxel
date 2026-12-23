@@ -138,3 +138,17 @@ test("render and streaming agree to the sample with a custom lead", () => {
   for (let i = 0; i < got.length; i += 73) stream.read(got.subarray(i, i + 73));
   assert.deepEqual(got, pcm);
 });
+
+test("retime validates hidden weights and only reads each weight once", () => {
+  const { line } = speech("Hi.");
+  const weights = Object.defineProperty({}, "0", { value: -1 });
+  assert.throws(() => retime(line, 0.5, { weights }), /weights/);
+  let reads = 0;
+  const once = {
+    get 0() {
+      return ++reads === 1 ? 2 : NaN;
+    },
+  };
+  assert.equal(frames(retime(line, 0.5, { weights: once })), 12000);
+  assert.equal(reads, 1);
+});

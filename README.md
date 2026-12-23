@@ -104,7 +104,7 @@ Turn on **Learned spectrum** in Speech. Under **Speech model**, choose an option
 
 ### Compare with Kokoro
 
-Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#compare-speech-with-kokoro) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic and 13 for Kokoro bf_emma. Wav2Vec2 counted 95 and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
+Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#train-consonant-transitions) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic, 28 for Contacts, and 13 for Kokoro bf_emma. Wav2Vec2 counted 95, 93, and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
 
 ### Choose a pronunciation
 

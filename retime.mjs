@@ -16,11 +16,18 @@ export function retime(line, seconds, { lead = 0.2, weights = {} } = {}) {
     ![Object.prototype, null].includes(Object.getPrototypeOf(weights))
   )
     throw Error("Supply weights as an object keyed by syllable index.");
-  for (const [key, value] of Object.entries(weights)) {
-    if (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= score.notes.length)
-      throw Error("Invalid syllable index " + key);
+  const factors = new Map();
+  for (const key of Reflect.ownKeys(weights)) {
+    if (
+      typeof key !== "string" ||
+      !/^(0|[1-9][0-9]*)$/.test(key) ||
+      Number(key) >= score.notes.length
+    )
+      throw Error("Invalid syllable index " + String(key));
+    const value = weights[key];
     if (!Number.isFinite(value) || value < 0)
       throw Error("Syllable weights must be finite and nonnegative.");
+    factors.set(Number(key), value);
   }
 
   const free = [];
@@ -34,7 +41,7 @@ export function retime(line, seconds, { lead = 0.2, weights = {} } = {}) {
     const copy = row.slice();
     const [, duration, , g] = row;
     if (g) copy[3] = { ...g, pitch: g.pitch.slice() };
-    const weight = g ? (weights[index++] ?? 1) : 0;
+    const weight = g ? (factors.get(index++) ?? 1) : 0;
     if (!weight) {
       fixed += duration;
       minimum += duration;
@@ -72,10 +79,7 @@ export function retime(line, seconds, { lead = 0.2, weights = {} } = {}) {
         " seconds.",
     );
   }
-  if (
-    !free.length ||
-    (seconds === score.seconds && !Object.keys(weights).length)
-  )
+  if (!free.length || (seconds === score.seconds && !factors.size))
     return result;
   seconds = Math.min(lead + 600, frames / rate);
   if (seconds <= minimum || seconds >= maximum) {

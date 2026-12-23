@@ -34,7 +34,9 @@ for (let i = 0; i <= 5; i++) {
   }
 }
 
-console.log(`Node ${process.version} · ${cpus()[0]?.model ?? process.arch} · ${text}`);
+console.log(
+  `Node ${process.version} · ${cpus()[0]?.model ?? process.arch} · ${text}`,
+);
 console.log("Median of 5 warm runs including planning · 0.2 s lead removed");
 for (const { name, runs } of voices) {
   const median = (key) => runs.map((r) => r[key]).sort((a, b) => a - b)[2];
