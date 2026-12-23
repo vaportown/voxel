@@ -1,5 +1,7 @@
 from importlib.util import find_spec
+import json
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -75,6 +77,50 @@ class VocosSpeech(unittest.TestCase):
                     vocoder.convert(cache, source, output)
             self.assertFalse(output.exists())
             load.assert_not_called()
+
+    def test_replay_speech_timing_command_with_stub_decoder(self):
+        import numpy as np
+        from . import protect
+        with TemporaryDirectory() as tmp, patch.object(vocoder, "predictor", return_value=lambda x: -x / 2):
+            root = Path(tmp)
+            events, source = root / "events.json", root / "source.wav"
+            subprocess.run(["node", Path(__file__).with_name("protect.mjs"),
+                            "Please put the box on the table.", events], check=True)
+            timing = json.loads(events.read_bytes())
+            samples = np.random.default_rng(38).integers(-6000, 6000, timing["samples"], dtype="<i2")
+            with wave.open(str(source), "wb") as clip:
+                clip.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                clip.writeframes(samples.tobytes())
+            x = samples.astype(np.float32) / 32767
+            for mode in protect.MODES:
+                output = root / (mode + ".wav")
+                flags = [] if mode == "pr1" else ["--mode", mode]
+                vocoder.main([str(root), str(source), str(output), "--events", str(events), *flags])
+                with wave.open(str(output), "rb") as clip:
+                    self.assertEqual(clip.getnframes(), len(samples))
+                    actual = clip.readframes(len(samples))
+                y = protect.restore(x, -x / 2, timing["events"], mode)
+                self.assertEqual(actual, np.rint(y * 32767).astype("<i2").tobytes())
+
+    def test_reject_invalid_timing_before_loading_weights(self):
+        with TemporaryDirectory() as tmp, patch.object(vocoder, "predictor") as load:
+            root = Path(tmp)
+            source, output, timing = root / "source.wav", root / "out.wav", root / "events.json"
+            with wave.open(str(source), "wb") as clip:
+                clip.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                clip.writeframes(b"x" * 4800)
+            valid = dict(rate=24000, samples=2400, events=[[.01, .02, "burst"]])
+            for change in (dict(rate=16000), dict(samples=2399), dict(events=None), dict(events=[[]]),
+                           dict(events=[[0, .08, "closure"], [.02, .05, "burst"]]),
+                           dict(events=[[False, .02, "burst"]]), dict(events=[[0, .10, "vowel"]]),
+                           dict(events=[[0, .101, "fricative"]]), dict(events=[[.01, float("nan"), "burst"]])):
+                timing.write_text(json.dumps(valid | change))
+                with self.assertRaises(ValueError):
+                    vocoder.convert(root, source, output, events=timing)
+            with self.assertRaises(ValueError):
+                vocoder.convert(root, source, output, mode="pr3")
+            load.assert_not_called()
+            self.assertFalse(output.exists())
 
     def test_padding_crop_and_active_level(self):
         import numpy as np

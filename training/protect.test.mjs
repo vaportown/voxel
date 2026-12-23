@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { plan } from "../plan.mjs";
 import { speech } from "../speech.mjs";
 import { obstruents } from "./protect.mjs";
@@ -46,4 +51,27 @@ test("all fricatives survive, while vowels, sonorants, and taps stay out", () =>
 
 test("obstruents in a sung score with a hold and a rest are bypassed", () => {
   assert.deepEqual(obstruents([[60, .3, "stɑp"], [62, .4, "-"], [null, .1, ""], [64, .4, "θis"]]), []);
+});
+
+test("the timing command requires known words and a new file", t => {
+  const folder = mkdtempSync(join(tmpdir(), "voxel-events-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const run = (...args) => spawnSync(process.execPath,
+    [fileURLToPath(new URL("protect.mjs", import.meta.url)), ...args], { encoding: "utf8" });
+  const text = "Please put the box on the table.";
+  const { line } = speech(text);
+  const path = join(folder, "events.json");
+  assert.equal(run(text, path).status, 0);
+  const contents = readFileSync(path, "utf8");
+  assert.deepEqual(JSON.parse(contents), {
+    rate: 24000, samples: Math.round(plan(line).seconds * 24000), events: obstruents(line),
+  });
+  assert.match(run("/hi/.", path).stderr, /EEXIST/);
+  assert.equal(readFileSync(path, "utf8"), contents);
+  const other = join(folder, "other.json");
+  assert.match(run("Zarpoom.", other).stderr, /Unverified pronunciations/);
+  assert.match(run(text, other, path).stderr, /pinned CMUdict/);
+  assert.equal(existsSync(other), false);
+  if (process.env.CMUDICT)
+    assert.equal(run("A short sentence.", other, process.env.CMUDICT).status, 0);
 });

@@ -254,7 +254,8 @@ jobs:
           python -m unittest training.test_vocoder training.test_resynthesis training.test_field_demo
           if [ "$LANE" = phase-fieldprotect ] || [ "$LANE" = phase-fieldretain ] || [ "$LANE" = phase-fieldregress ]; then
             node --test training/protect.test.mjs
-            python -m unittest training.test_protect training.test_release_error training.test_protect_render
+            CMUDICT="$RUNNER_TEMP/work/cmudict.dict" python -m unittest training.test_protect \
+              training.test_release_error training.test_protect_render training.test_consonant_audit training.test_protect_audit
           fi
           python -c 'import sys; from pathlib import Path; from training.vocoder import prefetch; prefetch(Path(sys.argv[1]))' "$RUNNER_TEMP/work"
       - name: Check fitting, scoring, and rendering
