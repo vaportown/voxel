@@ -32,7 +32,7 @@ jobs:
           python-version: '3.11'
       - run: mkdir -p "$RUNNER_TEMP/work"
       - name: Restore the connected phrase features, profile, and coverage plan
-        if: inputs.lane != 'classic'
+        if: inputs.lane != 'classic' && inputs.lane != 'lab-song'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -46,6 +46,27 @@ jobs:
         with:
           name: research-search
           path: ${{ runner.temp }}/work/out
+      - name: Restore the two finalists from this branch of the search
+        if: inputs.lane == 'lab-rnet' || inputs.lane == 'lab-rair'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.lane == 'lab-rnet' && 'research-lab-net' || 'research-lab-air' }}
+          path: ${{ runner.temp }}/work/out
+      - name: Collect all four regression reports
+        if: inputs.lane == 'lab-final'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 'research-lab-r*'
+          merge-multiple: true
+          path: ${{ runner.temp }}/work/out
+      - name: Restore the previous challenger for the new test
+        if: inputs.lane == 'lab-final'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '51245570221'
+          name: research-validate
+          path: ${{ runner.temp }}/work/prior
       - name: Verify the pronunciation dictionary
         working-directory: ${{ runner.temp }}/work
         run: |
@@ -55,7 +76,7 @@ jobs:
       - name: Install CPU decoders and the teacher for validation
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
-          if [ "$LANE" = validate ]; then
+          if [ "$LANE" = validate ] || [ "$LANE" = lab-final ]; then
             python -m pip install --quiet -r training/requirements.txt
           else
             python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
@@ -65,12 +86,29 @@ jobs:
         run: |
           python3 -m unittest training.test_weight_search training.test_tournament
           CMUDICT="$RUNNER_TEMP/work/cmudict.dict" node --test training/intervene.test.mjs training/crossover.test.mjs training/search-lines.test.mjs
+      - name: Test model fitting and cross-language predictions
+        if: inputs.lane == 'lab-net' || inputs.lane == 'lab-air'
+        run: |
+          python -m unittest training.test_lab_fit training.test_lab_source training.test_lab
+          PLAN="$RUNNER_TEMP/work/cache/plan.json" CMUDICT="$RUNNER_TEMP/work/cmudict.dict" node --test training/lab-*.test.mjs
+      - name: Fit or score the selected lab stage
+        if: startsWith(inputs.lane, 'lab-')
+        run: python training/lab.py "$RUNNER_TEMP/work" "${LANE#lab-}"
+      - name: Measure the locked voice and predict speech quality
+        if: inputs.lane == 'lab-final'
+        run: |
+          node training/search-controls.mjs "$RUNNER_TEMP/work" lab
+          python -m pip install --quiet onnxruntime==1.20.1
+          python -m unittest training.test_lab_quality
+          python training/lab_quality.py "$RUNNER_TEMP/work"
       - name: Compare candidates
+        if: ${{ !startsWith(inputs.lane, 'lab-') }}
         run: python training/tournament.py "$RUNNER_TEMP/work" "$LANE"
       - name: Check the locked voice controls and warm render time
         if: inputs.lane == 'validate'
         run: node training/search-controls.mjs "$RUNNER_TEMP/work"
       - uses: actions/upload-artifact@v4
+        if: success() || (failure() && inputs.lane == 'lab-final')
         with:
           name: research-${{ inputs.lane }}
           path: ${{ runner.temp }}/work/out

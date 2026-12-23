@@ -1,0 +1,37 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from . import lab, lab_fit, lab_source
+
+
+class Lab(unittest.TestCase):
+    def test_search_budget_and_seeded_exploration(self):
+        chosen = draws = 0
+        for key, grid in (("net", lab_fit.variants()), ("air", lab_source.settings())):
+            for i, c in enumerate(grid.values()):
+                c["loss"] = i / 100.
+            keep, explore = lab.choose(grid, key)
+            self.assertEqual((keep, explore), lab.choose(grid, key))
+            self.assertEqual(len(set(keep + explore)), 8)
+            self.assertEqual({grid[n]["family"] for n in keep}, set(lab.FAMILIES[key]))
+            chosen += len(keep + explore)
+            draws += len(explore)
+            grid[keep[0]]["loss"] = float("nan")
+            with self.assertRaises(ValueError):
+                lab.choose(grid, key)
+        self.assertEqual((chosen, draws), (16, 3))
+
+    def test_decoder_repetition_is_counted_but_bounded_for_selection(self):
+        rows = [dict(text="A red car.", target="red",
+                     heard={"a": {"ctc": "a red car", "whisper": "x " * 30}})]
+        self.assertEqual(lab.cost(rows, "a")[:3], (3, 1, 30))
+
+    def test_previous_challenger_must_match_before_selection(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "prior").mkdir()
+            (path / "prior/w12.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "previous challenger"):
+                lab.finish(path, path)
+            self.assertFalse((path / "locked.json").exists())
