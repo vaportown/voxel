@@ -50,7 +50,7 @@ def panel(work, lane):
 
 
 def identity(lane, part, parts):
-    if not 2 <= parts <= 4 or part not in range(parts):
+    if not 2 <= parts <= 6 or part not in range(parts):
         raise ValueError("Invalid sweep partition")
     return dict(lane=lane, part=part, parts=parts, run=os.environ["GITHUB_RUN_ID"],
                 commit=os.environ["GITHUB_SHA"])
@@ -62,7 +62,7 @@ def replay_files(work, lane, stage):
              "out/recurrent.json", "out/dilated.json"]
     if stage == "regression":
         files.extend(["cache/plan.json", "cache/adapt-report.json"])
-    if (lane in ("guide", "diction", "words", "wordcheck")
+    if (lane in ("flow", "guide", "diction", "words", "wordcheck")
             or lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
         files.append("out/broad-net.json")
     return files

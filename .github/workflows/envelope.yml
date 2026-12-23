@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract, phase-timbre, phase-diction, phase-wordcheck, phase-onsets, phase-landing]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract, phase-timbre, phase-diction, phase-wordcheck, phase-onsets, phase-landing, phase-flow]
       runners:
         type: choice
         description: Maximum concurrent runners for a phase sweep

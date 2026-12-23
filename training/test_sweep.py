@@ -42,7 +42,7 @@ def panel(lane="ranges", stage="develop", parts=3):
 class Assemble(unittest.TestCase):
     def test_restore_uneven_groups_and_full_panel_statistics(self):
         configs = {"rp2": {}}
-        for parts in (2, 3, 4):
+        for parts in (2, 3, 4, 5, 6):
             with self.subTest(parts=parts):
                 cases, rows, bundles = panel(parts=parts)
                 restored = sweep.assemble("ranges", "develop", cases, bundles)

@@ -67,7 +67,8 @@ export function synthesize(source, inputs, adjusted, config) {
   const { frames, score } = source;
   if (source.position || adjusted.length !== inputs.length || adjusted.length !== Math.ceil(frames / 240))
     throw Error("Expected a fresh Singer and matching 10 ms frames");
-  const { unvoiced } = config;
+  const { unvoiced, excitation } = config;
+  const pulseGain = excitation && new Float32Array(frames);
   if (unvoiced !== undefined && unvoiced !== 1 && unvoiced !== .5)
     throw Error("Expected half or full unvoiced noise power");
   // Use a separate stream without advancing the physical noise generator.
@@ -93,6 +94,7 @@ export function synthesize(source, inputs, adjusted, config) {
     if (this.phase < prior) wraps++;
     prior = this.phase;
     cycles[i] = wraps + prior;
+    if (pulseGain) pulseGain[i] = this.pulseGain;
     noise[i] = white * (0.06 + 0.06 * flow);
     const p = score.phones[this.pi];
     const voiced = p.symbol in vowel;
@@ -151,6 +153,8 @@ export function synthesize(source, inputs, adjusted, config) {
     const masks = maskedCarriers(physical, { phone, measured: phone }, score.phones, seed);
     carrier = unvoiced === 1 ? masks.phoneNoise : masks.partialNoise;
   }
+  if (excitation)
+    carrier = excitation({ carrier, physical, noise, cycles, pulseGain, phones: score.phones });
   const pcm = project(carrier, toneTargets), aspiration = project(noise, noiseTargets);
   if (config.aligned) align(pcm, cycles, gate);
   for (let i = 0; i < frames; i++) {
