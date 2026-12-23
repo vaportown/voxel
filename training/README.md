@@ -482,6 +482,70 @@ python3.11 -m training.vocoder ./cache line.wav protected.wav --events line.json
 
 This example uses the command-line voice. The evaluation used the experimental joint filter and floating-point input. Omit `--events` for Vocos alone. With timing supplied, use `--mode pr2` or `--mode pr3` to try the two alternatives.
 
+## Test moving vowels and word boundaries before reconstruction
+
+Run [the speech comparison](https://github.com/vaportown/voxel/actions/runs/51420423077) to measure the two source changes together and separately. All four reconstructed voices use the [same Vocos weights](vocoder.py), [consonant correction](protect.py), and speech clock.
+
+```sh
+gh workflow run envelope.yml -f model=phase-nuclei -f runners=4
+```
+
+The [first panel](nuclei-lines.json) and [second panel](joins-lines.json) each contain 24 ordinary sentences and 24 with consonant transitions. The [panel test](field-lines.test.mjs) checks the phoneme inventory and excludes three-word sequences in the other panels and the 775 cached training examples. The two panels contain 601 words and 505 word boundaries, including 73 joins between vowels. Kokoro bf_emma takes the same dictionary pronunciations on its own clock.
+
+- `njv` treats the two parts of a [diphthong](nuclei.mjs) as one vowel for aspiration and pitch-cycle averaging. Both controls used to taper to zero at the internal split. Across 168 diphthongs, 503 of the 1,821 frame centers at least 30 ms inside the vowel fell in that zero region. The continuous gate stays open there. Vowels in separate syllables keep separate gates.
+- `njw` marks word starts with the tokenizer. A second prediction resets the spectral history and the contrast smoother at those boundaries and sets phrase onset and release flags. It keeps the local phone and contact features. A cosine fade blends up to 40% of the level-adjusted spectral difference into each side over 60 ms. Limit each band to 3 dB of change and match frame power. The renderer adds no pauses.
+- `nj1` applies both changes. Compare it with `pr1` as specified [before evaluation](https://github.com/vaportown/voxel/pull/39). Compare their inputs `nj0` and `fd1` separately to measure the effect before reconstruction.
+
+| Voice | Whisper edits | Wav2Vec2 edits | UTMOS | Matched UTMOS |
+| --- | ---: | ---: | ---: | ---: |
+| Voxel reference `sm2` | 47 | 128 | 2.767 | 2.793 |
+| Joint filter `fd1` | 44 | 117 | 2.714 | 2.741 |
+| Joint filter with both source changes `nj0` | 44 | 116 | 2.744 | 2.772 |
+| Prior reconstruction `pr1` | 42 | 130 | 2.963 | 2.985 |
+| Continuous diphthongs `njv` | 42 | 133 | 2.990 | 3.009 |
+| Word boundaries `njw` | 41 | 128 | 2.969 | 2.988 |
+| Both changes `nj1` | 41 | 131 | 2.996 | 3.014 |
+| Kokoro bf_emma | 20 | 51 | 4.310 | 4.314 |
+
+Predicted quality rose on both panels. The combined source change gained 0.030 UTMOS points before reconstruction (paired 95% interval 0.021 to 0.041) and 0.033 after reconstruction (0.011 to 0.055). After matching levels and trimming edge silence the gain was 0.029 (0.007 to 0.052). These estimates do not establish listener preference. Comparing each change separately with `pr1` gave 0.027 for diphthongs (0.009 to 0.047) and 0.006 for word boundaries (−0.005 to 0.017). These are diagnostic intervals without adjustment for multiple comparisons. On the 15 sentences without diphthongs, the gate change preserved the measured signal levels, quality scores, and transcripts.
+
+Whisper tiny.en edits changed from 13 to 11 on the first panel and 29 to 30 on the second. Wav2Vec2 edits went from 68 to 71 and 62 to 60. The paired change in Whisper word error rate was −0.17 percentage points (−0.67 to +0.34). The combined voice remained 3.49 points above Kokoro (1.30 to 5.90). The recognition test required fewer Whisper edits on both panels, an interval below zero, and no increase in pooled Wav2Vec2 edits. The combined voice failed all three criteria.
+
+The [transcript diagnostics](join_audit.py) compare dictionary vowel sequences without stress, count adjacent word pairs, and check words containing a diphthong. Cap matches at each sentence's reference counts. A missing pair can follow from a single word substitution. These scores cannot locate acoustic boundaries.
+
+| Voice | Vowel edits out of 844 | Missing pairs out of 505 | Diphthong words matched out of 165 |
+| --- | ---: | ---: | ---: |
+| `pr1` | 23 / 105 | 57 / 160 | 153 / 134 |
+| `njv` | 24 / 106 | 57 / 162 | 153 / 134 |
+| `njw` | 22 / 113 | 55 / 164 | 153 / 132 |
+| `nj1` | 23 / 110 | 55 / 164 | 153 / 131 |
+| Kokoro bf_emma | 15 / 33 | 27 / 62 | 160 / 152 |
+
+Each cell lists Whisper followed by Wav2Vec2. An unknown word contributes one unmatched vowel symbol. For `pr1`, the dictionary lacked 4 / 42 transcript words. For `nj1` it lacked 4 / 47 and for Kokoro 5 / 11. Whisper recovered “soup” from “suit” and restored a missing “shoes” but lost the ending of “agreed” on the second panel.
+
+### Check repeated prompts and singing
+
+Each cell gives Whisper / Wav2Vec2 word edits. Keep the 194 repeated prompts separate from the new panels.
+
+| Voice | 96 sentences | 50 rare targets | 24 stop probes | 24 phrases |
+| --- | ---: | ---: | ---: | ---: |
+| `pr1` | 17 / 66 | 102 / 132 | 5 / 27 | 5 / 24 |
+| `nj1` | 16 / 67 | 105 / 133 | 5 / 27 | 7 / 27 |
+
+The 194 `pr1` transcripts from each recognizer matched the [prior run](https://github.com/vaportown/voxel/actions/runs/51416357631). Durations matched. Reconstructed levels varied slightly between runs, with maximum absolute differences below 0.000056 for peak and 0.000000020 for RMS on a unit scale. All 240 singing hashes matched across 48 cases and five settings.
+
+The public CPU workers took 230 ms per second of speech with `pr1`, 256 with `njv`, 313 with `njw`, and 307 with `nj1`. These observations include reconstruction in a fixed evaluation order. They exclude model loading, file transfers, and text processing. The extra spectral prediction costs time and gave mixed recognition results. Keep the changes experimental and leave the speech and singing defaults unchanged.
+
+### Recompute the speech comparisons
+
+Download `research-phase-fieldnuclei` and `research-phase-fieldjoins`. Place their reports and [CMUdict](https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict) in the repository root. Run the [paired scorer](nuclei.py) with Python 3.11.
+
+```sh
+python3.11 -m training.nuclei fieldnuclei.json fieldjoins.json cmudict.dict
+```
+
+Read `combined.paired.pr1` for the effect of the source changes. The scorer resamples whole sentences 2,000 times within each panel and group. Use `combined.diagnostics` for the separate source and single-factor comparisons. The separate `gapClosure` entry compares with `sm2`. The `voxel-examples` artifact includes seven Voxel versions of the four statements at positions 0, 2, 24, and 26 in the first panel.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
