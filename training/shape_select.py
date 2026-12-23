@@ -60,10 +60,15 @@ def shortlist(root):
 
 
 def lock(root, run, lanes):
+    if tuple(lanes) != shape.SECOND:
+        raise ValueError("Expected the complete second-stage panel")
     start = t.load(t.HERE, "shape-shortlist")
     scores = results(root, lanes, 1, run, start["sha256"])
     if [entry["id"] for entry in scores["duel"]] != list(start["best"].values()):
         raise ValueError("Incorrect family finalists")
+    if any([r["id"] for r in scores[lane]] != [prefix + str(i) for i in range(6)]
+           for lane, prefix in (("combine", "k"), ("localized", "l"))):
+        raise ValueError("Missing combination")
     finalists = [entry for group in scores.values() for entry in group]
     winner = phase_select.decision(finalists)
     comparison = min((r for r in finalists if r["id"] != winner),

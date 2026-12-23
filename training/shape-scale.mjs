@@ -13,6 +13,8 @@ export const controls = {
   t1: { method: "smooth", guide: 0 },
   t2: { method: "power", guide: 9 },
   t3: { method: "smooth", guide: 9 },
+  t4: { method: "power", guide: 0, revert: true },
+  t5: { method: "power", guide: 0, align: true },
 };
 
 const neutral = presets.lyric.scale;
@@ -71,6 +73,24 @@ export function warp(row, pitch, formants, scale, cfg) {
   return Float32Array.from(result, v => Math.max(-110, Math.min(0, v + gain)));
 }
 
+// Sample the same phase of the previous and next cycles. Their average
+// cancels alternating-cycle energy when mixed equally with the center.
+function averageCycles(pcm, cycles, gate) {
+  const raw = pcm.slice();
+  for (const offset of [-1, 1]) {
+    let j = 0;
+    for (let i = 0; i < pcm.length; i++) {
+      if (!gate[i]) continue;
+      const phase = cycles[i] + offset;
+      if (phase < cycles[0] || phase > cycles.at(-1)) continue;
+      while (cycles[j + 1] < phase) j++;
+      const u = (phase - cycles[j]) / (cycles[j + 1] - cycles[j]);
+      const adjacent = raw[j] + u * (raw[j + 1] - raw[j]);
+      pcm[i] += 0.25 * gate[i] * (adjacent - raw[i]);
+    }
+  }
+}
+
 export function controlled(source, inputs, rows, cfg) {
   if (source.position || inputs.length !== rows.length || rows.length !== Math.ceil(source.frames / 240))
     throw Error("Expected a fresh Singer and matching 10 ms frames");
@@ -80,10 +100,24 @@ export function controlled(source, inputs, rows, cfg) {
   const { phones } = source.score;
   const original = source.excite;
   const clock = [];
+  const baseline = cfg.revert && color(source);
+  const cycles = cfg.align && new Float64Array(source.frames);
+  const gate = cfg.align && new Float32Array(source.frames);
+  let wraps = 0, previous = 0;
   source.excite = function (...args) {
-    if (this.position % 240 === 0) {
-      const phone = phones[this.pi];
-      if (phone.symbol in vowel) clock[this.position / 240] = { phone, pitch: rate * this.inc };
+    const i = this.position, phone = phones[this.pi];
+    if (i % 240 === 0 && phone.symbol in vowel)
+      clock[i / 240] = { phone, pitch: rate * this.inc };
+    if (cycles) {
+      if (this.phase < previous) wraps++;
+      previous = this.phase;
+      cycles[i] = wraps + previous;
+      if (phone.symbol in vowel && this.inc * rate > 240) {
+        const edge = Math.min(i / rate - phone.start, phone.end - i / rate);
+        const { scale, roughness } = this.current;
+        gate[i] = ease((edge - 0.015) / 0.02) * ease((this.inc * rate - 240) / 40) *
+          ease(Math.abs(scale - neutral) / 0.045) * (1 - roughness);
+      }
     }
     return original ? original.call(this, ...args) : args[0];
   };
@@ -109,13 +143,19 @@ export function controlled(source, inputs, rows, cfg) {
       }
       const { phone, pitch } = clock[i];
       const { scale } = source.controlsAt(240 * i);
-      yield distribute(warp(target, pitch, phone.formants, scale, cfg), pitch, filters.f2.depth);
+      const mix = baseline ? ease((pitch - 220) / 60) : 0;
+      const standard = mix && baseline(row.slice(), 240 * i);
+      const warped = mix === 1 ? standard : warp(target, pitch, phone.formants, scale, cfg);
+      if (mix > 0 && mix < 1)
+        for (let j = 0; j < warped.length; j++) warped[j] += mix * (standard[j] - warped[j]);
+      yield distribute(warped, pitch, filters.f2.depth);
     }
   }
   try {
     const stream = new SpectralStream(source, targets(), gestureMix(phones), true);
     const pcm = new Float32Array(stream.frames);
     stream.read(pcm);
+    if (cycles) averageCycles(pcm, cycles, gate);
     return pcm;
   } finally {
     source.excite = original;

@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { parseDictionary } from "../english.mjs";
 import { speech } from "../speech.mjs";
 import { wav } from "../wav.mjs";
-import { renderer } from "./phase-render.mjs";
 
 const [, , root, target, ...words] = process.argv;
 if (!root || !target || !target.endsWith(".wav"))
@@ -13,7 +12,16 @@ if (!root || !target || !target.endsWith(".wav"))
 const work = resolve(root);
 const read = name => JSON.parse(readFileSync(join(work, "out", name + ".json")));
 const { winner, sha256 } = read("locked");
-const report = read("confirm");
+const shape = Object.hasOwn(sha256, "dynamic");
+const report = read(shape ? "held" : "confirm");
+const { renderer } = shape ? await import("./shape-render.mjs") : await import("./phase-render.mjs");
+if (shape) {
+  const expected = JSON.parse(readFileSync(new URL("shape-selection.json", import.meta.url)));
+  if (expected.winner !== winner || expected.run !== report.selectionRun)
+    throw Error("Mismatched speech experiment");
+  for (const [name, digest] of Object.entries(expected.sha256)) check("out/" + name + ".json", digest);
+  check("cmudict.dict", "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22");
+}
 if (report.winner !== winner) throw Error("Inconsistent speech result");
 for (const [name, digest] of Object.entries(report.parents)) {
   if (!["cache/adapted.json", "out/source.json", "out/sources.json", "prior/w12.json"].includes(name))

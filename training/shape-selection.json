@@ -1,0 +1,157 @@
+{
+  "winner": "k4",
+  "comparison": "l0",
+  "run": "51342840250",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe"
+  },
+  "development": [
+    {
+      "id": "x3",
+      "words": 152,
+      "bounded": 17,
+      "raw": 17,
+      "characters": 22,
+      "utmos": 2.5995214680830636
+    },
+    {
+      "id": "y6",
+      "words": 152,
+      "bounded": 20,
+      "raw": 20,
+      "characters": 31,
+      "utmos": 2.678750067949295
+    },
+    {
+      "id": "q5",
+      "words": 152,
+      "bounded": 18,
+      "raw": 18,
+      "characters": 28,
+      "utmos": 2.6739061574141183
+    },
+    {
+      "id": "j6",
+      "words": 152,
+      "bounded": 20,
+      "raw": 20,
+      "characters": 26,
+      "utmos": 2.650706867376963
+    },
+    {
+      "id": "u2",
+      "words": 152,
+      "bounded": 24,
+      "raw": 24,
+      "characters": 40,
+      "utmos": 2.7463146249453225
+    },
+    {
+      "id": "z5",
+      "words": 152,
+      "bounded": 18,
+      "raw": 18,
+      "characters": 24,
+      "utmos": 2.613159636656443
+    },
+    {
+      "id": "k0",
+      "words": 152,
+      "bounded": 20,
+      "raw": 20,
+      "characters": 30,
+      "utmos": 2.7307481467723846
+    },
+    {
+      "id": "k1",
+      "words": 152,
+      "bounded": 21,
+      "raw": 21,
+      "characters": 30,
+      "utmos": 2.7415839483340583
+    },
+    {
+      "id": "k2",
+      "words": 152,
+      "bounded": 21,
+      "raw": 21,
+      "characters": 30,
+      "utmos": 2.747753898302714
+    },
+    {
+      "id": "k3",
+      "words": 152,
+      "bounded": 20,
+      "raw": 20,
+      "characters": 26,
+      "utmos": 2.7195207128922143
+    },
+    {
+      "id": "k4",
+      "words": 152,
+      "bounded": 16,
+      "raw": 16,
+      "characters": 21,
+      "utmos": 2.7300217847029367
+    },
+    {
+      "id": "k5",
+      "words": 152,
+      "bounded": 25,
+      "raw": 25,
+      "characters": 40,
+      "utmos": 2.7740927735964456
+    },
+    {
+      "id": "l0",
+      "words": 152,
+      "bounded": 14,
+      "raw": 14,
+      "characters": 21,
+      "utmos": 2.538318191965421
+    },
+    {
+      "id": "l1",
+      "words": 152,
+      "bounded": 23,
+      "raw": 23,
+      "characters": 38,
+      "utmos": 2.6574362913767495
+    },
+    {
+      "id": "l2",
+      "words": 152,
+      "bounded": 19,
+      "raw": 19,
+      "characters": 26,
+      "utmos": 2.5177136013905206
+    },
+    {
+      "id": "l3",
+      "words": 152,
+      "bounded": 26,
+      "raw": 26,
+      "characters": 40,
+      "utmos": 2.662903050581614
+    },
+    {
+      "id": "l4",
+      "words": 152,
+      "bounded": 19,
+      "raw": 19,
+      "characters": 26,
+      "utmos": 2.5060376822948456
+    },
+    {
+      "id": "l5",
+      "words": 152,
+      "bounded": 27,
+      "raw": 27,
+      "characters": 43,
+      "utmos": 2.6743978758653006
+    }
+  ]
+}

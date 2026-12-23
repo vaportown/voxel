@@ -9,13 +9,15 @@ import { analyze } from "../trajectory.mjs";
 import { design, evaluate, features, hz } from "./auto-listen.mjs";
 import { nuclei, songMetrics } from "./lab-song.mjs";
 import { renderer } from "./shape-render.mjs";
-import { controls } from "./shape-scale.mjs";
 
 const work = process.argv[2];
+const register = process.argv[3] === "register";
+if (!work || (!register && process.argv[3]) || process.argv.length > 4)
+  throw Error("Use node training/shape-probe.mjs WORK [register]");
 const render = renderer(work);
 const seed = 1729, probes = design(seed);
 const held = Object.keys(vowel).filter(ipa => probes.every(p => ipa !== p.ipa));
-const names = ["m4", ...Object.keys(controls)];
+const names = register ? ["m4", "t0", "t4", "t5"] : ["m4", "t0", "t1", "t2", "t3"];
 const same = new Map();
 const neutral = presets.lyric.scale;
 const step = Math.log1p(10000 / 700) / 39;
@@ -96,10 +98,10 @@ function measure(pcm, score) {
   }
 }
 
-function transfer(name) {
+function transfer(name, pitches) {
   const rows = [];
   for (const [j, ipa] of held.entries()) {
-    for (const hz of [150, 285]) {
+    for (const hz of pitches) {
       const score = line(ipa, hz);
       const voice = { seed: seed + 17 + j, lead: 0, vibrato: 0 };
       const original = take(name, ipa + hz, score, voice);
@@ -115,13 +117,25 @@ function transfer(name) {
       }
     }
   }
+  const byPitch = Object.fromEntries(pitches.map(hz =>
+    [hz, summarize(rows.filter(r => r.hz === hz))]));
+  return { ...summarize(rows), byPitch, rows };
+}
+
+function summarize(rows) {
   const count = key => rows.filter(r => r.decision === key).length;
+  const originals = [...new Map(rows.map(r => [r.ipa + r.hz, r.baseline])).values()];
   const mean = fn => rows.reduce((sum, r) => sum + fn(r), 0) / rows.length;
   return { wins: count("win"), ties: count("tie"), misses: count("miss"),
     meanAbsLevelChangeDb: mean(r => Math.abs(r.deltaDb)),
     maxAbsLevelChangeDb: Math.max(...rows.map(r => Math.abs(r.deltaDb))),
     missingPitch: rows.filter(r => r.changed.pitchCents === null).length,
-    aboveSemitone: rows.filter(r => r.changed.pitchCents > 100).length, rows };
+    aboveSemitone: rows.filter(r => r.changed.pitchCents > 100).length,
+    nearOctave: rows.filter(r => Math.abs(r.changed.pitchCents - 1200) <= 100).length,
+    neutralAboveSemitone: originals.filter(m => m.pitchCents > 100).length,
+    neutralMissingPitch: originals.filter(m => m.pitchCents === null).length,
+    newAboveSemitone: rows.filter(r => r.baseline.pitchCents !== null &&
+      r.baseline.pitchCents <= 100 && r.changed.pitchCents > 100).length };
 }
 
 const sentence = speech("Please put the box on the table.").line;
@@ -129,9 +143,11 @@ const results = {};
 for (const name of names) {
   take(name, "sentence", sentence, {});
   const audit = evaluate(name, probes, read);
-  const { rows, ...summary } = transfer(name);
-  results[name] = { audit, transfer: { ...summary, rows }, neutralMatches: same.size };
-  console.log(name, "standard scale", audit.scale, "other vowels", summary);
+  const result = { audit, transfer: transfer(name, [150, 285]) };
+  if (register) result.independent = transfer(name, [180, 315]);
+  results[name] = { ...result, neutralMatches: same.size };
+  console.log(name, "standard scale", audit.scale, "other vowels", result.transfer.byPitch,
+    result.independent?.byPitch ?? "");
 }
 const report = { seed, hz, probes, neutral, held, results, limits: [
   "The standard 200 Hz control check uses eight vowels and same-seed repeats.",
@@ -139,7 +155,10 @@ const report = { seed, hz, probes, neutral, held, results, limits: [
   "A win means the estimated 500 to 4200 Hz envelope moved in the requested direction. A zero percent estimate ties.",
   "Envelope matching in one percent steps cannot identify individual formants.",
   "Pitch error is the median absolute difference in cents from the programmed pitch across voiced windows. Pitch tracking can fail.",
+  "Near octave counts errors within 100 cents of 1200. New errors above a semitone exclude neutral takes with missing pitch or error above 100 cents.",
+  "Neutral pitch counts use one take per vowel and pitch. Changed counts include both scale settings.",
+  ...(register ? ["Independent pitches reuse the transfer vowels and seeds at 180 and 315 Hz."] : []),
   "RMS uses the middle 200 ms. Neutral matches count byte-identical waveforms against m4, including one sentence.",
   "These tests cannot establish perceived quality, intelligibility, or preference.",
 ] };
-writeFileSync(join(work, "out/scale.json"), JSON.stringify(report, null, 2) + "\n");
+writeFileSync(join(work, register ? "out/register.json" : "out/scale.json"), JSON.stringify(report, null, 2) + "\n");
