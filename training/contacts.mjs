@@ -92,7 +92,8 @@ function features() {
       const spectrum = analyze(
         new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4),
       );
-      const { line } = speech(row.text, { delivery: "classic" });
+      const dictionary = row.lexicon ? new Map(row.lexicon) : null;
+      const { line } = speech(row.text, { delivery: "classic", dictionary });
       const score = plan(line);
       const knots = alignment(
         score,

@@ -7,11 +7,12 @@ import sys
 from time import monotonic
 
 if __package__:
-    from . import coda, experiment, ridge, teacher
+    from . import coda, experiment, replay, ridge, teacher
     from .contacts import command, parallel
 else:
     import coda
     import experiment
+    import replay
     import ridge
     import teacher
     from contacts import command, parallel
@@ -54,8 +55,16 @@ def combine(work, split):
     return report
 
 
-def run(work):
+def run(work, cache):
     command("node", "adapt.mjs", work, "prepare")
+    if cache:
+        manifest = load(work, "manifest")
+        # The old acoustic cache already includes the ordinary probes.
+        ordinary = [r["text"] for key in ("unseen", "novel")
+                    for r in load(Path(__file__).parent, key)]
+        if [r["text"] for r in manifest[-32:]] != ordinary:
+            raise ValueError("Ordinary probe mismatch")
+        bench.save(work / "manifest.json", manifest[:-32])
     for name in teacher.PINS:
         teacher.asset(work / "kokoro", name)
     start = monotonic()
@@ -64,6 +73,10 @@ def run(work):
     command("node", "contacts.mjs", work, "features", "drills")
     shape = load(work, "dimensions")
     shape["drillProbes"] = load(work, "drill-count")
+    if cache:
+        if cache == work or shape["probe"]["rows"] != shape["drillProbes"]:
+            raise ValueError("Expected a separate replay directory and only drill probes")
+        replay.combine(work, cache, shape)
     bench.save(work / "dimensions.json", shape)
     seconds = monotonic() - start
     ridge.fit(work)
@@ -86,10 +99,11 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path)
     parser.add_argument("stage", choices=("labels", "decode", "run"))
     parser.add_argument("part", type=int, nargs="?", choices=range(bench.PARTS))
+    parser.add_argument("--replay", type=Path)
     args = parser.parse_args()
     work = args.work.resolve()
     if args.stage == "run":
-        run(work)
+        run(work, args.replay.resolve() if args.replay else None)
     elif args.stage == "labels":
         experiment.labels(work, args.part, bench.PARTS, tokens=True)
     else:

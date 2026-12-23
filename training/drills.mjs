@@ -17,14 +17,18 @@ export function drills(keys, dictionary, count) {
     rows = [];
   let words = [],
     ipa = [],
+    lexicon = [],
     syllables = 0;
   function flush() {
     if (!words.length) return;
     const text = ipa.join(" ") + ".";
-    const { tokens, input } = prepare({ text, split: "train" });
+    const row = { text, split: "train", words, syllables };
+    if (lexicon.length) row.lexicon = lexicon;
+    const { tokens, input } = prepare(row);
     if (tokens.length !== syllables || input.length >= 510)
       throw Error("Unexpected teacher input length.");
-    rows.push({ text, split: "train", words, syllables });
+    rows.push(row);
+    lexicon = [];
     words = [];
     ipa = [];
     syllables = 0;
@@ -41,9 +45,13 @@ export function drills(keys, dictionary, count) {
           (stress === 1 ? "ˈ" : stress === 2 ? "ˌ" : "") + ipa,
       )
       .join(".");
-    if (!/[ˈˌ]/u.test(score))
-      throw Error("A drill word needs an explicit stress.");
-    ipa.push("/" + score + "/");
+    // Unmarked /IPA/ means primary stress. Preserve dictionary entries
+    // without any stress by carrying their pronunciation with the row.
+    if (/[ˈˌ]/u.test(score)) ipa.push("/" + score + "/");
+    else {
+      lexicon.push([word, dictionary.get(word)]);
+      ipa.push(word);
+    }
     words.push(word);
     syllables += parts.length;
   }

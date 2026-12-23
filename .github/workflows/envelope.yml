@@ -7,6 +7,10 @@ on:
         description: Training reference
         default: envelope
         options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt]
+      replay:
+        description: Optional Contacts feature run ID for adapt
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -321,6 +325,9 @@ jobs:
           if-no-files-found: error
 
   judge:
+    permissions:
+      contents: read
+      actions: read
     if: github.event.repository.private == false && (inputs.model == 'judge' || inputs.model == 'audit' || inputs.model == 'adapt')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.model == 'audit' && 3 || 10 }}
@@ -378,13 +385,28 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      - name: Reuse earlier training features and ordinary probes
+        if: inputs.model == 'adapt' && inputs.replay != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.replay }}
+          pattern: contacts-features-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/replay
       - name: Fit one output layer on the first 75 pronunciations
         if: inputs.model == 'adapt'
+        env:
+          REPLAY: ${{ inputs.replay }}
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
-          python -m unittest training.test_ridge
-          python training/adapt.py "$RUNNER_TEMP/pilot" run
+          python -m unittest training.test_ridge training.test_adapt
+          args=()
+          if [ -n "$REPLAY" ]; then
+            args+=(--replay "$RUNNER_TEMP/replay")
+          fi
+          python training/adapt.py "$RUNNER_TEMP/pilot" run "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: inputs.model == 'adapt' && !cancelled()
         with:
@@ -395,3 +417,14 @@ jobs:
             ${{ runner.temp }}/pilot/adapted.json
             ${{ runner.temp }}/pilot/ridge.json
             ${{ runner.temp }}/pilot/adapt-report.json
+      - uses: actions/upload-artifact@v4
+        if: inputs.model == 'adapt'
+        with:
+          name: ridge-features
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pilot/initial.json
+            ${{ runner.temp }}/pilot/dimensions.json
+            ${{ runner.temp }}/pilot/train.f32
+            ${{ runner.temp }}/pilot/probe.f32

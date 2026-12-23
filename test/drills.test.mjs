@@ -21,3 +21,12 @@ test("the teacher receives the chosen dictionary variant with stress", () => {
   assert.throws(() => drills(["read", "read"], dictionary, 2));
   assert.throws(() => drills(keys, dictionary, 4));
 });
+
+test("dictionary pronunciations with no stressed vowel stay unstressed", () => {
+  const dictionary = parseDictionary("word(2) W ER0 D\nhi HH AY1");
+  const [row] = drills(["word(2)", "hi"], dictionary, 2);
+  const manifest = prepare(JSON.parse(JSON.stringify(row)));
+  assert.deepEqual(manifest.tokens.map(t => t.stress), [0, 1]);
+  assert.equal(manifest.lexicon.length, 1);
+  assert.equal(manifest.input, "wəd hˈI.");
+});

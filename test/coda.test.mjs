@@ -5,7 +5,7 @@ import { plan } from "../plan.mjs";
 import { speech } from "../speech.mjs";
 import { rate } from "../singer.mjs";
 
-test("the fit leaves onsets, clusters, other places, and zero blends alone", () => {
+test("the fit leaves onsets, /mp/, other places, and zero blends alone", () => {
   const weights = { final: [1, 1], linked: [1, 1] };
   for (const word of ["pɑ", "ɑt", "ɑk", "ɑmp", "ɑb", "pɛ"]) {
     const { phones } = plan(speech("/" + word + "/.").line);

@@ -33,8 +33,8 @@ if (stage === "prepare") {
     throw Error("Expected disjoint teacher drills and probes.");
   save(
     "manifest",
-    rows.map(({ text }, i) =>
-      prepare({ text, split: i < train.length ? "train" : "probe" }),
+    rows.map(({ text, lexicon }, i) =>
+      prepare({ text, lexicon, split: i < train.length ? "train" : "probe" }),
     ),
   );
   save("initial", initial);
