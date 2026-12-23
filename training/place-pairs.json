@@ -1,0 +1,22 @@
+{
+  "frames": [
+    "Did you write _ there?",
+    "Now say _ aloud.",
+    "Did you mean _?",
+    "Her word is _.",
+    "Was _ an answer?",
+    "They heard _ first.",
+    "Did they say _?",
+    "Then we wrote _."
+  ],
+  "pairs": {
+    "onset": [
+      ["palm", "calm"], ["pave", "cave"], ["poach", "coach"], ["proud", "crowd"],
+      ["puffs", "cuffs"], ["prime", "crime"], ["panned", "canned"], ["pure", "cure"]
+    ],
+    "coda": [
+      ["tip", "tick"], ["tape", "take"], ["shop", "shock"], ["slap", "slack"],
+      ["soap", "soak"], ["cheap", "cheek"], ["flip", "flick"], ["sleep", "sleek"]
+    ]
+  }
+}

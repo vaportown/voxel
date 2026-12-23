@@ -114,6 +114,26 @@ Count a primary improvement only if the total number of edits drops, neither rec
 
 The primary trial lost 0.0385 UTMOS points, with a paired 95% interval from −0.053 to −0.023. Both word error rate intervals include zero. The combination had one fewer Whisper edit and lost 0.033 predicted quality points. Keep `sm2` as the experimental reference. All 240 singing comparisons matched the reference samples.
 
+## Test stop identity at a vowel boundary
+
+Run `gh workflow run envelope.yml -f model=phase-place -f runners=4` to compare the [vowel transition and release](place.mjs) on frozen speech models. [Tests of English final stops](https://pubmed.ncbi.nlm.nih.gov/10450075/) and [a study of Dutch initial stops](https://pubmed.ncbi.nlm.nih.gov/8969486/) motivate testing the two cues separately. The contrast rule and the 40 ms window are experimental choices.
+
+The second prediction swaps every /p/ with /k/ and every /k/ with /p/ in the IPA score. Subtract the level difference, add the remaining spectral difference to the original prediction, and match each frame's power within a 6 dB limit per band. The primary trial `pc2` changes the stop burst and the nearest vowel segment within the syllable. A cosine taper reaches zero 40 ms from the boundary. `pc0` changes only the vowel, and `pc1` changes only the burst. An intervening /ɹ/ or /j/ blocks the vowel change in three of the 16 pairs. On lines with multiple stops the second pass measures their joint effect.
+
+[The four-runner evaluation](https://github.com/vaportown/voxel/actions/runs/51381582435) used [48 new sentences](place-lines.json) with 300 words. Each of 32 sentences has one /p/ or /k/. The other 16 have neither. The [16 matched pairs](place-pairs.json) use different target words. Each choice compares the two full spellings for one recording. A pair assignment compares the cost of both correct spellings with the cost of swapping them. The [scorer](place_audit.py) excludes the two motivating sentences and their swapped versions from all fresh scores.
+
+| Voice | Wav2Vec2 / Whisper edits | Target misses | Mean UTMOS | Correct choices out of 32 | Both correct out of 16 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| sm2 | 52 / 18 | 17 / 6 | 2.791 | 21 | 5 |
+| pc0 | 49 / 17 | 15 / 6 | 2.794 | 22 | 6 |
+| pc1 | 50 / 13 | 15 / 4 | 2.790 | 22 | 6 |
+| pc2 | 49 / 18 | 15 / 6 | 2.793 | 24 | 8 |
+| Kokoro bf_emma | 12 / 6 | 0 / 2 | 4.295 | 31 | 15 |
+
+The three fewer Wav2Vec2 edits for `pc2` came from the coda group. Its paired 95% interval for the overall change ran from −2.81 to +0.35 percentage points. Both recognizers recovered “tip” in the original example. Only Whisper recovered “palm.” On the separate pairs, `pc2` got 16 assignments right versus 15 for `sm2`. Individual choices improved from 8 to 10 for /p/ and from 13 to 14 for /k/. The interval for the change in choice accuracy included zero.
+
+The primary trial met the [initial criteria](https://github.com/vaportown/voxel/pull/31). On the 96-sentence benchmark it reduced edits from 62 / 20 to 61 / 18. The 50 rare sentences improved from 131 / 114 to 125 / 101, but the 24 probes rose from 21 / 4 to 22 / 8 and the 24 phrases from 24 / 5 to 24 / 8. Keep `sm2` as the reference pending independent replication. All 240 singing waveforms matched the [reference](https://github.com/vaportown/voxel/commit/8963867e3229bdba9f5db56817ddbac8035afac9).
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

@@ -22,6 +22,7 @@ import { smooth, correctBroad } from "./phone-broad.mjs";
 import { boundary, applyBoundary } from "./word-boundary.mjs";
 import { vowels, restoreVowels } from "./word-vowels.mjs";
 import { dispersion, selective } from "./dispersion.mjs";
+import { distinguish, place } from "./place.mjs";
 import { jets } from "./jet.mjs";
 import { bars } from "./bar.mjs";
 import { cycle } from "./cycle-power.mjs";
@@ -76,7 +77,7 @@ const diction = {
   wv0: { ...boundary.wb2, ...vowels.vv0 },
   wv1: { ...boundary.wb2, ...vowels.vv2 },
 };
-export const families = { jets, dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { place, jets, dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
@@ -85,6 +86,7 @@ for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) set
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
 // The joint condition changes the two excitation paths on the same clock.
 settings.fx0 = settings.st0;
+for (const id of Object.keys(place)) settings[id] = settings.sm2;
 for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...jets, ...families.dispersion })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
@@ -103,7 +105,7 @@ export function renderer(work) {
   const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide, "broad-net": predictWide };
   let phoneMap, vowelMap;
   const original = phase(work);
-  const candidate = lab(work, (name, source, inputs) => {
+  const candidate = lab(work, (name, source, inputs, baseline, line) => {
     const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode, unvoiced } = settings[name] ?? {};
     const predict = Object.hasOwn(weights, name)
       ? nets[name] ??= predictWide(interpolate(load("out/context-net"), load("out/dynamic"), weights[name]))
@@ -124,12 +126,25 @@ export function renderer(work) {
     const carrier = name === "fx0" ? flow.ft2 : flow[name];
     const bar = bars[name], jet = jets[name], phaseShift = dispersion[name];
     const excitation = carrier && (state => excite(state, carrier));
-    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift ? smooth.sm2 : smooth[name];
+    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
       shapeSource(source, secondary, inputs, model, { ...d2, amount });
       rows = correctBroad(rows, contrast(inputs, secondary, details.m4), inputs, broad);
+      if (place[name]) {
+        // Recompute both sm2 spectra on the foil. Keep the original
+        // oscillator, accent track, and all synthesis state untouched.
+        rows = distinguish(line, source.score, rows, place[name], features => {
+          const base = features.map(prior);
+          const spectrum = net => {
+            const output = net(features, base, 1);
+            shapeSource(null, output, features, model, { ...d2, mix: 0, amount });
+            return contrast(features, output, details.m4);
+          };
+          return correctBroad(spectrum(predict), spectrum(predictBroad), features, broad);
+        });
+      }
     }
     if (changeWord?.gain || changeWord?.extra) {
       vowelMap ??= JSON.parse(readFileSync(new URL("word-vowels.json", import.meta.url)));
