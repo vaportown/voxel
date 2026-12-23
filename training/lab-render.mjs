@@ -93,8 +93,11 @@ export function main(work, phase, part, factory = renderer) {
         item.input = prepare({ text, lexicon, split: "probe" }).input;
       }
     }
-    for (const name of row.names) {
-      if (name === "teacher") continue;
+    for (const requested of row.names) {
+      // Fresh panels score both source waveforms. Regression needs a private
+      // fd1 take so the evaluator can synthesize vc1 before recognition.
+      if (requested === "teacher" || (phase === "fresh" && (requested === "vc1" || requested === "vc0"))) continue;
+      const name = phase === "regression" && requested === "vc1" ? "fd1" : requested;
       if (!/^[a-zA-Z0-9]+$/.test(name)) throw Error("Invalid variant name");
       const start = performance.now();
       const pcm = songs ? variants[name].pcm : render(name, line);

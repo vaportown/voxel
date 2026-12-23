@@ -23,6 +23,9 @@ SWEEPS = {
     "phase-vot-context": dict(votcontext=1),
     "phase-vot-later": dict(votlate=1, votback=2, safety=1),
     "phase-vot": dict(vottext=2, votchoices=1, votcheck=2, safety=1),
+    "phase-field-repeat": dict(fieldback=2, fieldrebuild=2, fieldrestore=2),
+    "phase-field": dict(fieldvocoder=2, fieldtext=1, fieldcheck=1, fieldconfirm=1, safety=1),
+    "phase-field-fit": dict(fieldfit=3),
     "phase-feedback": dict(feedbacktext=2, feedbackcheck=2, safety=1),
     "phase-feedback-context": dict(feedbackrepeat=3, feedbackhalf=2),
     "phase-feedback-fit": dict(feedbackfit=2),
@@ -63,6 +66,10 @@ def plan(model, runners=6):
     # When lanes already outnumber runners, max-parallel queues the excess.
     # Otherwise balance spare workers across lanes without adding another wave.
     counts = dict.fromkeys(caps, 1)
+    # The three independent objectives run once each, even if a smaller
+    # runner limit queues one behind another.
+    if model == "phase-field-fit":
+        counts.update(caps)
     for _ in range(limit - len(counts)):
         eligible = [name for name in caps if counts[name] < caps[name]]
         if not eligible:
