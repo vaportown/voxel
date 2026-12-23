@@ -71,6 +71,13 @@ class Assemble(unittest.TestCase):
                     self.assertIn(i ^ 1, indices)
                     self.assertEqual(cases[i]["set"], cases[i ^ 1]["set"])
 
+    def test_feedback_contexts_share_a_worker(self):
+        for parts in (2, 3):
+            shards = [sweep.positions("feedbackrepeat", 64, i, parts) for i in range(parts)]
+            self.assertEqual(sorted(k for indices in shards for k in indices), list(range(64)))
+            for indices in shards:
+                self.assertEqual(indices[1::2], [i+1 for i in indices[::2]])
+
     def test_vot_quartets_share_a_worker(self):
         rows = sweep.shape_check.confirm_cases("vt1", flow="votchoices")
         self.assertEqual(len(rows), 24)

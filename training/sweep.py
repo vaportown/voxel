@@ -71,7 +71,7 @@ def replay_files(work, lane, stage):
 def positions(lane, length, part, parts):
     # Adjacent placetext rows match the vowel, punctuation, and sentence
     # position. A plain two-way stride would send all /p/ to one runner.
-    if lane not in ("placetext", "transferplace") and lane not in shape_check.PAIRS:
+    if lane not in ("placetext", "transferplace", "feedbackrepeat") and lane not in shape_check.PAIRS:
         return range(part, length, parts)
     if lane in ("barpairs", "jetpairs", "votchoices"):
         # Compare both voicing directions in every preceding context

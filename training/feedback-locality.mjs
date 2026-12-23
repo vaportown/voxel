@@ -15,9 +15,9 @@ const rows = JSON.parse(read("fresh.json"));
 for (const [i, row] of rows.entries()) {
   const { line } = speech(row.text, { dictionary });
   const events = onsets(plan(line));
-  assert.equal(events.length, Number(row.set === "p"));
+  assert.equal(events.length, Number(row.set !== "control"));
   const reference = read(`fresh-${i}-sm2.f32`);
-  for (const name of Object.keys(feedback)) {
+  for (const name of row.names.filter(n => Object.hasOwn(feedback, n))) {
     const take = read(`fresh-${i}-${name}.f32`);
     assert.equal(take.length, reference.length);
     assert.equal(take.equals(reference), row.set === "control", row.text);

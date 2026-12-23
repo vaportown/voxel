@@ -26,6 +26,8 @@ class SweepPlan(unittest.TestCase):
             self.assert_matrix("phase-vot-context", limit, dict(votcontext=1))
             self.assert_matrix("phase-feedback", limit, dict(feedbacktext=2 if limit >= 4 else 1,
                                                            feedbackcheck=2 if limit == 6 else 1, safety=1))
+            self.assert_matrix("phase-feedback-context", limit, dict(feedbackrepeat=max(1, limit//2),
+                                                                   feedbackhalf=2 if limit >= 4 else 1))
             self.assert_matrix("phase-feedback-fit", limit, dict(feedbackfit=min(limit, 2)))
             self.assert_matrix("phase-vot-fit", limit, dict(votfit=min(limit, 2)))
             self.assert_matrix("phase-wave-fit", limit, dict(wavefit=min(limit, 2)))
