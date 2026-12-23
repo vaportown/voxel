@@ -100,3 +100,14 @@ test("the fourth band and phone interiors can be excluded independently", () => 
   x[202] = 0;
   assert.ok(run("cy8", true)[0] < -24);
 });
+
+test("restricting the mix to higher bands leaves the low bands identical", () => {
+  const tone = new Float32Array(40).fill(-24), air = new Float32Array(40).fill(-120);
+  const net = constant([.6, .5, .4, .3]);
+  cyclePower(tone, air, frame(), { blend: .07, lowerBand: 2, net });
+  for (let j = 0; j < 40; j++) {
+    const hz = 700 * Math.expm1(j * Math.log1p(10000 / 700) / 39);
+    assert.equal(tone[j] === -24, hz < 3000);
+    assert.equal(air[j] === -120, hz < 3000);
+  }
+});

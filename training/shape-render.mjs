@@ -21,7 +21,7 @@ import { synthesize, sources, voicing } from "./shape-source.mjs";
 import { smooth, correctBroad } from "./phone-broad.mjs";
 import { boundary, applyBoundary } from "./word-boundary.mjs";
 import { vowels, restoreVowels } from "./word-vowels.mjs";
-import { dispersion } from "./dispersion.mjs";
+import { dispersion, selective } from "./dispersion.mjs";
 import { bars } from "./bar.mjs";
 import { cycle } from "./cycle-power.mjs";
 import { flow, excite } from "./flow.mjs";
@@ -75,14 +75,14 @@ const diction = {
   wv0: { ...boundary.wb2, ...vowels.vv0 },
   wv1: { ...boundary.wb2, ...vowels.vv2 },
 };
-export const families = { dispersion, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { dispersion: { ...selective, ...dispersion }, bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
 for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
 for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) settings[id] = { ...combine.k4, ...patch };
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
-for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...dispersion })) settings[id] = settings.st0;
+for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...families.dispersion })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
@@ -117,7 +117,8 @@ export function renderer(work) {
       rows = guide(inputs, rows, phoneMap, guidance[name]);
     }
     const changeWord = diction[name];
-    const periodicity = cycle[name], bar = bars[name], phaseShift = dispersion[name];
+    const periodicity = cycle[name] ?? selective[name]?.mix;
+    const bar = bars[name], phaseShift = dispersion[name];
     const excitation = flow[name] && (state => excite(state, flow[name]));
     const broad = name === "st0" || changeWord || excitation || periodicity || bar || phaseShift ? smooth.sm2 : smooth[name];
     if (broad) {

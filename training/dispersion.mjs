@@ -4,6 +4,19 @@ import { vowel } from "../plan.mjs";
 import { rate } from "../tract.mjs";
 
 const seed = 0x9e3779b9;
+// Keep phase and aspiration interventions separable. The aspiration
+// settings use the frozen periodicity head from the preceding experiment.
+export const selective = {
+  pa0: { mix: { blend: .02 } },
+  pa1: { mix: { blend: .04 } },
+  pa2: { mix: { blend: .07, region: "consonant" } },
+  pa3: { mix: { blend: .07, region: "edge" } },
+  pa4: { mix: { blend: .07, lowerBand: 1 } },
+  pa5: { mix: { blend: .07, lowerBand: 2 } },
+  pa6: { mix: { blend: .07, lowerBand: 1, region: "edge" } },
+  pa7: { mix: { blend: .07, lowerBand: 1, region: "consonant" } },
+};
+
 export const dispersion = {
   pd0: { first: 2, last: 8, radians: .35, seed },
   pd1: { first: 2, last: 8, radians: 1, seed },
