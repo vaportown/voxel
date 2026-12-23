@@ -4,6 +4,7 @@ import { Singer, rate } from "./singer.mjs";
 import { vowel } from "./plan.mjs";
 import { frames, predictor, gestureMix } from "./contour.mjs";
 import model from "./contour-profile.mjs";
+import contactsModel from "./contacts-profile.mjs";
 import songModel from "./song-profile.mjs";
 import { enhancer } from "./clarity.mjs";
 import { SpectralStream } from "./trajectory.mjs";
@@ -64,6 +65,10 @@ function filtered(source, line, profile, adjust) {
 
 export function createVoice(line, voice = {}, contour) {
   const source = new Singer(line, voice);
+  if (contour === "contacts") {
+    if (!source.spoken) throw Error("Contacts requires a speech score");
+    return filtered(source, line, contactsModel);
+  }
   if (contour === "sung") {
     if (source.spoken) throw Error("The singing model requires a song");
     return filtered(source, line, songModel);
@@ -74,7 +79,7 @@ export function createVoice(line, voice = {}, contour) {
   }
   if (contour !== undefined && typeof contour !== "boolean")
     throw Error(
-      "Choose true, false, sung, formants, attacks, or combined for the filter",
+      "Choose true, false, sung, contacts, formants, attacks, or combined for the filter",
     );
   return (contour ?? source.spoken) ? filtered(source, line, model) : source;
 }

@@ -16,3 +16,5 @@ jobs:
       - run: node sing.mjs --out demo.wav
       - run: node speak.mjs 'Hello, world! Can you hear me?' --out speech.wav
       - run: python3 -m unittest discover -s training -t .
+      - name: Report warm speech latency and throughput
+        run: node training/speed.mjs

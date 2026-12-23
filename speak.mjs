@@ -2,20 +2,26 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parseDictionary } from "./english.mjs";
 import { speech } from "./speech.mjs";
-import { presets, rate } from "./singer.mjs";
+import { plan } from "./plan.mjs";
+import { retime } from "./retime.mjs";
+import { presets, rate, Singer } from "./singer.mjs";
 import { renderVoice } from "./voice.mjs";
 import { wav } from "./wav.mjs";
 
 try {
   const { values, positionals } = parseArgs({
     options: {
+      plan: { type: "boolean" },
       "no-contour": { type: "boolean" },
       ...Object.fromEntries(
         [
           "dictionary",
           "speed",
+          "seconds",
+          "weights",
           "delivery",
           "clarity",
+          "model",
           "pitch",
           "expression",
           "intonation",
@@ -37,12 +43,17 @@ try {
     intonation,
     rhythm = 1,
     clarity = "off",
+    model = "classic",
     voice = "lyric",
     set = "{}",
     out = "speech.wav",
   } = values;
   if (!positionals.length)
     throw Error('Usage: node speak.mjs "Hello, world!" --out hello.wav');
+  if (!["classic", "contacts"].includes(model))
+    throw Error("Choose classic or contacts for --model.");
+  if (model === "contacts" && (values["no-contour"] || clarity !== "off"))
+    throw Error("For Contacts, omit --no-contour and --clarity.");
   if (!["off", "formants", "attacks", "combined"].includes(clarity))
     throw Error("Clarity must be off, formants, attacks, or combined.");
   if (values["no-contour"] && clarity !== "off")
@@ -52,7 +63,7 @@ try {
   const options = JSON.parse(set);
   if (!options || typeof options !== "object" || Array.isArray(options))
     throw Error("Use a JSON object after --set");
-  const { line, guesses } = speech(positionals.join(" "), {
+  const { line: original, guesses } = speech(positionals.join(" "), {
     speed: Number(speed),
     delivery: values.delivery,
     pitch: Number(pitch),
@@ -66,13 +77,50 @@ try {
   });
   if (guesses.length)
     console.error("Guessed pronunciations for " + guesses.join(", "));
-  const pcm = renderVoice(
-    line,
-    { ...presets[voice], ...options },
-    clarity === "off" ? !values["no-contour"] : clarity,
-  );
-  writeFileSync(out, wav(pcm), { flag: "wx" });
-  console.log(out, (pcm.length / rate).toFixed(3) + " s");
+  const settings = { ...presets[voice], ...options };
+  let line = original;
+  if (values.seconds !== undefined || values.weights !== undefined) {
+    const target =
+      values.seconds === undefined
+        ? plan(original, settings.lead).seconds
+        : Number(values.seconds);
+    line = retime(original, target, {
+      lead: settings.lead,
+      weights: values.weights === undefined ? {} : JSON.parse(values.weights),
+    });
+  }
+  if (values.plan) {
+    if (values.out !== undefined) throw Error("Omit --out when using --plan.");
+    // Build the physical source to validate the voice and read its exact grid.
+    // No samples or neural predictions are needed to plan a performance.
+    const source = new Singer(line, settings);
+    const syllables = line
+      .filter(([pitch]) => pitch !== null)
+      .map((row, i) => {
+        const { start, end } = source.score.notes[i];
+        return {
+          index: i,
+          ipa: row[2],
+          start: Math.round(start * rate),
+          end: Math.round(end * rate),
+        };
+      });
+    console.log(
+      JSON.stringify({ rate, frames: source.frames, syllables, guesses }),
+    );
+  } else {
+    const pcm = renderVoice(
+      line,
+      settings,
+      model === "contacts"
+        ? "contacts"
+        : clarity === "off"
+          ? !values["no-contour"]
+          : clarity,
+    );
+    writeFileSync(out, wav(pcm), { flag: "wx" });
+    console.log(out, (pcm.length / rate).toFixed(3) + " s");
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

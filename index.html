@@ -79,6 +79,7 @@
     button,
     select,
     textarea,
+    #seconds,
     .pick {
       font: inherit;
       color: inherit;
@@ -150,6 +151,14 @@
       width: 18px;
       height: 18px;
       margin: 0;
+    }
+    #seconds {
+      width: 8em;
+      cursor: text;
+      font-variant-numeric: tabular-nums;
+    }
+    #seconds::placeholder {
+      color: var(--gray);
     }
     #comparison button {
       padding: 6px 12px;
@@ -477,13 +486,34 @@
             <p id="contourHelp">Turn off to bypass the speech filter.</p>
           </div>
           <div class="row compare">
-            <label for="clarity">Spectral contrast</label>
+            <label for="clarity">Speech model</label>
             <select id="clarity" aria-describedby="contourHelp">
-              <option value="off">Off</option>
-              <option value="formants">Resonances</option>
-              <option value="attacks">Attacks</option>
-              <option value="combined">Both</option>
+              <option value="off">Classic</option>
+              <option value="contacts">Contacts</option>
+              <optgroup label="Classic with spectral contrast">
+                <option value="formants">Resonances</option>
+                <option value="attacks">Attacks</option>
+                <option value="combined">Both</option>
+              </optgroup>
             </select>
+          </div>
+          <div class="row compare">
+            <label for="seconds">Duration in seconds</label>
+            <input id="seconds" type="number" min="0" step="any"
+              placeholder="Auto" aria-describedby="fitHelp" />
+            <p id="fitHelp">Set a total length or leave it blank. Vowels stretch or
+              shrink while pauses and consonants keep their timing.</p>
+          </div>
+          <div class="row compare">
+            <label for="ending">Last syllable</label>
+            <select id="ending" aria-describedby="endingHelp">
+              <option value="original">Original</option>
+              <option value="hold">Hold the vowel</option>
+              <option value="soft">Soften</option>
+              <option value="both">Hold and soften</option>
+            </select>
+            <p id="endingHelp">Hold gives the last vowel more of the same time.
+              Soften raises breath and lowers effort as the line ends.</p>
           </div>
           <div class="row compare">
             <label for="delivery">Phrasing</label>

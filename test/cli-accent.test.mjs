@@ -64,7 +64,10 @@ test("sing --accent gb respects an IPA override in the same score", (t) => {
 
 test("invalid accent values fail before either CLI writes a file", (t) => {
   const dir = workspace(t);
-  for (const [cli, input] of [["speak", "hi"], ["sing", "@240 C4 sing"]]) {
+  for (const [cli, input] of [
+    ["speak", "hi"],
+    ["sing", "@240 C4 sing"],
+  ]) {
     take(dir, cli, cli, [input, "--accent", "uk"], /Accent must be/);
   }
 });
@@ -94,4 +97,51 @@ test("speak can combine phrasing and contrast and rejects incompatible filters",
   assert.deepEqual(take(dir, "speak", "learned", args), Buffer.from(wav(pcm)));
   take(dir, "speak", "bypass", [...args, "--no-contour"], /speech filter/);
   take(dir, "speak", "bad", ["Hi.", "--clarity", "sung"], /Clarity/);
+});
+
+test("the speech CLI selects the same Contacts profile and reports conflicting models", (t) => {
+  const dir = workspace(t);
+  const args = ["Stop.", "--model", "contacts"];
+  const pcm = renderVoice(speech("Stop.").line, {}, "contacts");
+  assert.deepEqual(take(dir, "speak", "stop", args), Buffer.from(wav(pcm)));
+  take(dir, "speak", "conflict", [...args, "--no-contour"], /omit/);
+  take(dir, "speak", "contrast", [...args, "--clarity", "attacks"], /omit/);
+  take(dir, "speak", "bad", ["Hi", "--model", "missing"], /--model/);
+});
+
+test("plan reports the same syllable grid as the directed WAV, skipping pauses", (t) => {
+  const dir = workspace(t);
+  const args = [
+    "Hi, home.",
+    "--seconds",
+    "1.6",
+    "--weights",
+    '{"1":2}',
+    "--model",
+    "contacts",
+    "--set",
+    '{"lead":0.05,"curves":{"breath":[[1,0.2],[2,0.8]],"effort":[[1,0.6],[2,0.15]]}}',
+  ];
+  const script = fileURLToPath(new URL("../speak.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [script, ...args, "--plan"], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(join(dir, "speech.wav")), false);
+  const { rate, frames, syllables } = JSON.parse(result.stdout);
+  assert.equal(rate, 24000);
+  assert.equal(frames, 38400);
+  assert.deepEqual(
+    syllables.map((s) => s.index),
+    [0, 1],
+  );
+  assert.equal(syllables[0].start, 1200);
+  assert.equal(syllables[1].start - syllables[0].end, 3720);
+  assert.equal(syllables[1].end, frames);
+  const wav = take(dir, "speak", "directed", args);
+  assert.equal(wav.length, 44 + 2 * frames);
+  take(dir, "speak", "ambiguous", [...args, "--plan"], /--out/);
+  take(dir, "speak", "infeasible", ["Home.", "--seconds", "0.1"], /Target/);
+  take(dir, "speak", "index", ["Home.", "--weights", '{"1":2}'], /index/);
 });

@@ -1,4 +1,5 @@
 import { parseDictionary } from "./english.mjs";
+import { retime } from "./retime.mjs";
 import { speech } from "./speech.mjs";
 import { parseScore } from "./score.mjs";
 import { diphthongs, plan, syllabics, vowel } from "./plan.mjs";
@@ -15,6 +16,7 @@ const canvas = document.querySelector("canvas"),
 const texts = {
   "Hello, world": "Hello, world! This is Voxel. Can you hear me?",
   "Good morning": "Good morning. How did you sleep?",
+  "Consonant transitions": "The puppy took my toast. Please pass the soup.",
   "Water glasses": "Please bring two glasses of water.",
   "Held-out speech": "Did you lock the garage? The kettle is whistling again.",
   "The sun is shining": "The sun is shining. Where are you going?",
@@ -111,7 +113,9 @@ const controls = [
   slider("voice", spec, (value) => {
     mode.voice[spec[0]] = value;
     if (spec[0] === "articulation") syncComparison();
-    player?.port.postMessage(mode.voice);
+    if (softEnding() && !preview && ["breath", "effort"].includes(spec[0]))
+      stop();
+    else player?.port.postMessage({ [spec[0]]: value });
   }),
 );
 function syncComparison() {
@@ -129,6 +133,31 @@ function useContour() {
   const value = el("sungContour").value;
   return value === "sung" ? "sung" : value === "speech";
 }
+el("seconds").oninput = el("ending").onchange = refresh;
+
+function softEnding() {
+  return mode === spoken && ["soft", "both"].includes(el("ending").value);
+}
+
+function takeVoice() {
+  if (!softEnding()) return mode.voice;
+  const n = chart.notes.length;
+  const { breath, effort } = mode.voice;
+  return {
+    ...mode.voice,
+    curves: {
+      breath: [
+        [n - 1, breath],
+        [n, breath + 0.7 * (1 - breath)],
+      ],
+      effort: [
+        [n - 1, effort],
+        [n, effort * 0.25],
+      ],
+    },
+  };
+}
+
 el("contour").onchange = () => {
   el("clarity").disabled = !el("contour").checked;
   refresh();
@@ -240,7 +269,8 @@ preset.onchange = () => {
   mode.preset = preset.value;
   Object.assign(mode.voice, presets[mode.preset]);
   syncVoice();
-  player?.port.postMessage(mode.voice);
+  if (softEnding() && !preview) stop();
+  else player?.port.postMessage(mode.voice);
 };
 
 function draw() {
@@ -374,6 +404,18 @@ function refresh() {
     if (mode === spoken) {
       const result = speech(score.value, { ...delivery, accent: mode.accent });
       line = result.line;
+      const length = el("seconds");
+      const hold = ["hold", "both"].includes(el("ending").value);
+      if (length.validity.badInput) throw Error("Enter a duration in seconds.");
+      if (length.value || hold) {
+        const original = plan(line);
+        const n = original.notes.length;
+        line = retime(
+          line,
+          length.value ? length.valueAsNumber : original.seconds,
+          { weights: hold && n > 1 ? { [n - 1]: 2 } : {} },
+        );
+      }
       if (result.guesses.length)
         el("guesses").textContent =
           "Voxel guessed the pronunciation of " +
@@ -485,7 +527,7 @@ async function play(notes, seconds, button) {
       outputChannelCount: [1],
       processorOptions: {
         line: notes,
-        voice: mode.voice,
+        voice: button ? mode.voice : takeVoice(),
         contour: useContour(),
       },
     });
@@ -525,7 +567,7 @@ el("save").onclick = () => {
   try {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
-      new Blob([wav(renderVoice(line, mode.voice, useContour()))], {
+      new Blob([wav(renderVoice(line, takeVoice(), useContour()))], {
         type: "audio/wav",
       }),
     );

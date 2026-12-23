@@ -3,12 +3,14 @@ import { join } from "node:path";
 import { predictor } from "../contour.mjs";
 
 const [dir, name = "contour"] = process.argv.slice(2);
-if (!["contour", "song"].includes(name)) throw Error("Choose contour or song");
+const models = { contour: [1, 2], song: [3], contacts: [4] };
+if (!Object.hasOwn(models, name))
+  throw Error("Choose contour, contacts, or song");
 if (!dir) throw Error("Supply the extracted experiment directory.");
 const read = (name) =>
   JSON.parse(readFileSync(join(dir, name + ".json"), "utf8"));
 const { version, layers } = read(name);
-if ((name === "song") !== (version === 3))
+if (!models[name].includes(version))
   throw Error("Profile version does not match the selected model");
 const model = { version, layers: layers.map(({ s, w, b }) => ({ s, w, b })) };
 predictor(model);
