@@ -1,6 +1,6 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes per job for `lab`, `lab-harmonics`, `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs set the OpenMP, OpenBLAS, and MKL thread limits to one. The two [speech fine-tunes](#compare-vowel-control-and-consonant-clarity) use two PyTorch threads. The timeout is ten minutes per job for the `phase` runs, `lab`, `lab-harmonics`, `research`, `research-classic`, `judge`, `adapt`, `heldout`, `phrases`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Choose a training batch without listening to clips
 
@@ -438,6 +438,137 @@ Use the following layout for the [saved inputs](phase.py).
 | `development/<lane>/` | The report for each of the ten [speech searches](phase_select.py) and the three context models |
 
 Replay requires the saved models and dictionary. It runs offline without any recorded speech or a copy of Kokoro. The [hosted comparison](../.github/workflows/research.yml) also needs training features, prior diagnostics, teacher weights, and recognition models. Its input artifacts expire after one day. Save the outputs of each job before expiry. The first context fit has a separate report and a replacement model. Use the retained weights to reproduce the confirmation.
+
+## Compare vowel control and consonant clarity
+
+The [new 48 sentences](shape-lines.json) gave k4 a higher predicted quality than m4 on 41 sentences, with more total word edits on both recognizers. Use k4 to test the voice controls. Keep m4 as a speech reference. Classic remains the default.
+
+| Voice | Ordinary edits, 138 words | Difficult edits, 148 words | All edits | UTMOS22 | Matched levels and padding |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Context model n5 | 26 / 6 | 33 / 22 | 59 / 28 | 2.21 | 2.24 |
+| Contrast model m4 | 30 / 4 | 33 / 21 | 63 / 25 | 2.59 | 2.62 |
+| Split source k4 | 32 / 5 | 37 / 23 | 69 / 28 | 2.74 | 2.78 |
+| Kokoro bf_emma | 15 / 3 | 16 / 11 | 31 / 14 | 4.32 | 4.33 |
+
+Read the edit counts as Wav2Vec2 / Whisper. The [confirmation run](https://github.com/vaportown/voxel/actions/runs/51343720634) used shared CMUdict pronunciations and let Kokoro use its own timing. For the last column, [trim the edges](shape_check.py), aim for active RMS of 0.05 subject to peak headroom, and add 150 ms at both ends. The predicted scores do not establish listener preference.
+
+Across [2,000 paired resamples](shape_audit.py), the mean predicted gain for k4 over m4 was 0.151 points (95% interval 0.106 to 0.197). The change in word error rate was +2.10 percentage points on Wav2Vec2 (−1.39 to +5.54) and +1.05 on Whisper (−0.70 to +3.44). The intervals include zero for both recognizers. Kokoro led k4 by 1.58 predicted points (1.52 to 1.64), 13.29 percentage points on Wav2Vec2 (7.07 to 19.72), and 4.90 on Whisper (1.38 to 8.63).
+
+### Select the voice before opening new sentences
+
+The [first search](https://github.com/vaportown/voxel/actions/runs/51341838794) tested 37 settings on 24 retired sentences. Six jobs varied the pitch contour, spectral contrast, network architecture, correction strength, training objective, and noise source. The [eight-epoch fit](shape_train.py) reused 121,727 frames. It penalized missed spectral peaks and changes across 10 and 30 ms, with extra weight on voicing changes. Absolute error rose from 3.97 to 4.02 dB on 5,402 validation frames.
+
+Use the [shortlist](shape-shortlist.json) to compare six finalists and twelve combinations on the [other 24 sentences](https://github.com/vaportown/voxel/actions/runs/51342840250). Apply the previous capped edit rate minus 0.15 times predicted quality. The [selection](shape-selection.json) favored k4 with 13 / 3 edits and 2.73 predicted quality. Without separate aspiration filtering, k0 scored 14 / 6 and 2.73. Restricting the k0 contrast to vowel interiors produced l0 with 11 / 3 and 2.54. The control m4 scored 14 / 5 and 2.62.
+
+The [k4 renderer](shape-render.mjs) puts the middle pitch knot near the energy center of the vowel and expands excursions around the phrase median by 30%. It [filters aspiration separately](shape-source.mjs) with a crossover at 6.8 kHz and smooths the periodic signal across neighboring oscillator cycles in sustained vowels. Four warm renders of a 2.09-second line averaged 140 ms on one Linux runner, about 14.9 times playback speed. The phrase baseline took 88 ms. Timings exclude startup and text processing.
+
+| Voice | 96 sentences | 50 rare targets | 24 stop probes | 24 phrases | Raw edits across 194 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Previous m4](https://github.com/vaportown/voxel/actions/runs/51337521921) | 68 / 15 | 117 / 106 | 17 / 15 | 22 / 7 | 367 |
+| k4 | 69 / 15 | 122 / 106 | 21 / 6 | 21 / 7 | 367 |
+| l0 | 69 / 20 | 124 / 98 | 22 / 7 | 20 / 8 | 368 |
+
+### Separate changes in pitch, energy, and spectrum
+
+The [first diagnostic](https://github.com/vaportown/voxel/actions/runs/51342523883) used 16 retired sentences and a synthetic pulse source. Using measured voicing in place of the planned mask raised the predicted score from 2.22 to 2.42, below the physical source at 2.80. With measured voicing and the predicted spectrum, substituting measured pitch raised mean quality by 0.05. With programmed pitch, substituting the aligned teacher spectrum raised it by 0.40. The teacher spectrum retains harmonic detail, so the two factors can interact.
+
+The [second diagnostic](https://github.com/vaportown/voxel/actions/runs/51344512448) held the m4 carrier, pitch, and timing fixed. Replacing frame levels alone reduced predicted quality from 2.80 to 2.55. Replacing the broad envelope alone scored 2.75 and cut edits from 12 / 3 to 7 / 2. Replacing both reached 2.99 with 8 / 3 edits. These interventions require teacher audio. Kokoro scored 4.36 on the same lines.
+
+A [six-epoch fit](shape_broad.py) then learned separate shape and level targets from cached frames. Broad shape error fell from 3.41 to 3.35 dB and level error from 2.88 to 2.78 dB. Across all 48 retired prompts, swapping only the k4 network for this fit changed edits from 39 / 18 to 41 / 16 and the predicted score from 2.66 to 2.65. Improving the training measures did not reduce the combined edits.
+
+### Check whether the voice controls survive filtering
+
+On the eight 200 Hz probes k4 moved breath, effort, and roughness in the expected direction eight times each. Tract scale failed the centroid test on all eight. The [kt0 setting](shape-scale.mjs) redistributes band power before the pitch adjustment. It passed all four checks on all eight vowels. All 45 neutral renders matched k4 byte for byte.
+
+On nine other vowels with two scale settings, the [smoothed envelope](shape-probe.mjs) moved in the expected direction for both voices on all 72 trials. Mean absolute level change fell from 2.01 to 0.20 dB at 150 and 285 Hz, and from 1.89 to 0.17 dB at 180 and 315 Hz. Neither voice had a missing pitch or a median error above a semitone on those trials. The centroid and envelope tests measure different effects. Neither measures a listener's perception of vocal tract size.
+
+### Test the sung fundamental separately
+
+Use [12 lyrics at four settings](shape_song.py), covering 248 words and 2,448 pitch windows. The upper-register filter gave 507 errors above 600 cents and 150 / 110 lyric edits. Replacing the vowel core with harmonics gave 566 errors and 171 / 135 edits. [Reinforcing the fundamental](shape-anchor.mjs) at up to 10% of local power gave 462 errors and 149 / 113 edits. The additional pitch estimator found 460 and 394 large errors for the upper filter and the reinforced version respectively. It also recovered the requested pitch within a semitone in 493 of 535 windows where Praat reported half pitch for harmonic replacement. The trackers can disagree even when the lyric regression is measurable.
+
+### Keep the two recognizers separate
+
+The [clarity comparison](https://github.com/vaportown/voxel/actions/runs/51345154227) tested 12 additional settings on the same 48 retired prompts. Four [restore older predictions](shape-edge.mjs) around selected consonants. Four [emphasize weak consonants](shape-cues.mjs) relative to nearby vowels. Four [mix network weights](shape-weights.mjs) from the parent and its fine-tune, including a setting that keeps the original output filters in the top 12 bands. The pitch rule stays fixed, but a different energy contour can move the accent.
+
+The [selection rule](shape_compare.py) requires fewer raw edits in total than k4, equal or fewer edits on each recognizer, and a predicted quality loss of at most 0.03. This threshold is a development choice. It does not estimate a perceptual threshold. Apply the previous ranking to eligible settings only.
+
+[None of the 12](shape-pick.json) qualified. Mixing 35% of the tuned weights into the parent gave 38 / 18 edits against 39 / 18 for k4, but predicted quality fell by 0.062. Restoring the original context prediction around obstruents with m4 contrast gave 37 / 19 and 2.62. Boosting both noisy consonants and sonorants gave 38 / 24 and 2.67. The [next 48 sentences](shape-holdback.json) stayed out of the selection. They share no three-word sequence with the two previous panels.
+
+### Compare voicing and pitch range independently
+
+The [voicing experiment](https://github.com/vaportown/voxel/actions/runs/51346530870) kept the m4 prediction fixed on the 16 diagnostic lines. Replace the carrier with [level-matched noise](shape-oracle.mjs) when the phone plan marks a frame unvoiced. This raised the mean predicted score from 2.80 to 2.87, improved 15 sentences, and cut edits from 12 / 3 to 10 / 3. Full replacement on frames where Praat found no pitch in the aligned teacher reduced the mean to 2.74 with the same 10 / 3 edits. The teacher mask brought the average number of detected voiced frames closer to Kokoro (131 versus 128). Matching that count does not predict the better voice.
+
+The [pitch range comparison](shape-accent.mjs) tested four settings with k4 on the original 48 development sentences. The [selected setting](shape-range.json), rp2, multiplies vowel excursions by 1.65 and shared boundary excursions by 1.30. It widened the mean tracked span from 4.26 to 5.13 semitones. Predicted quality rose from 2.66 to 2.74, and edits fell from 39 / 18 to 35 / 16. This met the same two-recognizer rule. The pitch comparison and the voicing experiment use different prompts and different models.
+
+### Check the pitch setting on new text
+
+The [second confirmation](https://github.com/vaportown/voxel/actions/runs/51347585578) used 24 ordinary sentences and 24 more with obstruent boundaries, liquid or nasal clusters, and stops before vowels. Compare models within each panel. The first and second confirmation panels have different texts.
+
+| Voice | Ordinary edits, 139 words | Difficult edits, 144 words | All edits | Predicted quality | Matched levels and padding |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| m4 | 19 / 3 | 32 / 13 | 51 / 16 | 2.67 | 2.69 |
+| k4 | 25 / 4 | 34 / 12 | 59 / 16 | 2.82 | 2.84 |
+| rp2 | 21 / 4 | 32 / 13 | 53 / 17 | 2.82 | 2.84 |
+| Kokoro bf_emma | 13 / 4 | 12 / 6 | 25 / 10 | 4.33 | 4.33 |
+
+Mean pitch span reached 5.34 semitones for rp2, compared with 4.44 for k4 and 5.72 for Kokoro. Against k4 the predicted quality change was −0.003 points (95% interval −0.036 to +0.029). The word error rate changes were −2.12 percentage points (−6.25 to +1.74) on Wav2Vec2 and +0.35 (−1.39 to +2.47) on Whisper. Against m4, rp2 gained 0.141 predicted points (0.099 to 0.181).
+
+On the 194 repeated prompts rp2 scored 67 / 20 for the 96 sentences, 128 / 105 for rare words, 23 / 8 for stops, and 22 / 6 for phrases. These sum to 379 edits versus 367 for m4. Keep rp2 for testing pitch changes. Four warm renders of the 2.09-second line took 79 ms on average with rp2, compared with 48 ms for the phrase baseline on the same runner. The k4 timing came from a different job.
+
+The [rt0 setting](https://github.com/vaportown/voxel/actions/runs/51347751790) applies the kt0 scale change to rp2. It repeated the 32 directional wins and 45 byte-identical neutral comparisons against rp2. The vowel probes have fixed pitch. They cannot measure how a changing speech accent interacts with scale. On one connected line with a fixed seed, all four combinations of the two pitch rules and two scale values had distinct waveforms of 50,179 samples each.
+
+### Check whether the noise switch transfers
+
+Apply the [planned noise switch](shape-source.mjs) before projecting the periodic carrier. Keep the aspiration path separate. Full and half strength correspond to replacing all or half the planned unvoiced carrier power after each 5 ms transition. These variants use the phone plan alone and leave score gaps unchanged.
+
+| Base voice on the 48 retired prompts | Original | Full strength | Half strength |
+| --- | ---: | ---: | ---: |
+| k4 edits | 39 / 18 | 39 / 20 | 41 / 17 |
+| k4 predicted quality | 2.662 | 2.705 | 2.696 |
+| rp2 edits | 35 / 16 | 35 / 18 | 35 / 17 |
+| rp2 predicted quality | 2.739 | 2.772 | 2.763 |
+
+All four settings raised predicted quality slightly. Each also increased total edits against its own parent. The combined ranking favored half strength with rp2. The two-recognizer rule rejects it. The 16-sentence diagnostic on m4 and this comparison change both the voice and the sentences, so the results cannot isolate which difference mattered.
+
+### Reproduce the speech decisions and a control change
+
+Use Node 22 and Python 3.11. Set `work` to the absolute path of the unpacked run. The directory uses the [previous replay inputs](#reproduce-a-speech-result) for the phrase profile, dictionary, and w12. Put the files from the `research-phase-held` artifact in `out/`. Put each first-stage report under `dev/<lane>/` with `dynamic.json` in `dev/refine/`. Put the three second-stage reports under `mid/<lane>/` and the additional comparison reports under `clarify/<lane>/`. Put the pitch development report in `voice/ranges/ranges.json`. For the second replay, repeat the dictionary, phrase profile, and w12 layout under `pitch/` and put the `research-phase-holdback` artifact in `pitch/out/`. The workflow pins prior model files by run ID and checks their hashes. Replaying a saved run avoids relying on the temporary hosted artifacts.
+
+```sh
+python3.11 training/shape_select.py "$work/dev" > "$work/first.json"
+cmp training/shape-shortlist.json "$work/first.json"
+python3.11 training/shape_select.py "$work/mid" 51342840250 duel combine localized > "$work/second.json"
+cmp training/shape-selection.json "$work/second.json"
+python3.11 training/shape_compare.py "$work/clarify" > "$work/pick.json"
+cmp training/shape-pick.json "$work/pick.json"
+python3.11 training/shape_compare.py "$work/voice" ranges > "$work/range.json"
+cmp training/shape-range.json "$work/range.json"
+node training/phase-replay.mjs "$work" "$work/k4.wav"
+node training/phase-replay.mjs "$work/pitch" "$work/rp2.wav"
+node training/shape-probe.mjs "$work" winner
+```
+
+To change tract scale for a single line, pass a control value to the [experimental renderer](shape-render.mjs). This example writes four 24 kHz WAV files with the same text and random seed. Choose new output names on each run.
+
+```sh
+node --input-type=module - "$work" <<'JS'
+import { writeFileSync } from "node:fs";
+import { speech } from "./speech.mjs";
+import { wav } from "./wav.mjs";
+import { renderer } from "./training/shape-render.mjs";
+
+const work = process.argv[2];
+const render = renderer(work);
+const { line } = speech("Please put the box on the table.");
+for (const voice of ["kt0", "rt0"]) {
+  for (const scale of [0.91, 1.15]) {
+    const pcm = render(voice, line, { seed: 1729, scale });
+    const name = work + "/scale-" + voice + "-" + scale + ".wav";
+    writeFileSync(name, wav(pcm), { flag: "wx" });
+  }
+}
+JS
+```
 
 ## Measure filtered voice quality
 
