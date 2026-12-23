@@ -1,6 +1,50 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `context`, eight for `trajectory`, five for `conversation`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `song` and `context`, eight for `trajectory`, five for `conversation`, and three for the other runs. Tests on pushes do not train models.
+
+## Check English sound coverage
+
+```sh
+node training/phonetic-audit.mjs
+node training/phonetic-audit.mjs --render
+```
+
+The first command counts vowel nuclei, initial consonants, and final consonants in the training text. Each pair shows the count in 240 conversational sentences and the count in [36 practice sequences](practice.json). The conversation set lacks standalone /a e o ɒ/, /ɪə ɛə ʊə/, and final /b/, among other gaps. The 216 practice syllables include each of the 24 nuclei and all 24 consonants in both positions. Some combinations are uncommon in English. The speech model used conversation alone. The singing model used both sets.
+
+The second command renders 360 probes. Each of 72 inputs runs through two speech settings and three singing settings. Consonants occur before or after /ɑ/. The checks detect silence, nonfinite samples, duplicate signals within a group, and filters with no effect. A difference in a waveform cannot establish that people hear two different sounds. [The teacher transcription](phones.mjs) also approximates some vowels, including /a/ with /ɑ/ and /ɚ/ with /ə/.
+
+## Compare singing across pitch and note length
+
+```sh
+takes=$(mktemp -d)
+node training/listen.mjs "$takes" --song
+```
+
+Compare “Can you hear me sing?” on short, low notes in `song-low.wav` and long, high notes in `song-high.wav`. Each file plays the speech model first, leaves a one-second gap, and plays the singing model at matched RMS.
+
+[The experiment](https://github.com/vaportown/voxel/actions/runs/51208271672) repeats the same [16 held-out sentences](novel.json) in four settings. Each row counts edits for 85 words. Both models sing the same notes, with a tie down two semitones on the final syllable. Each recognizer gets the audio alone.
+
+| Start and note length | Wav2Vec2 speech model | Wav2Vec2 singing model | Whisper tiny.en speech model | Whisper tiny.en singing model |
+| --- | ---: | ---: | ---: | ---: |
+| F3, 270 ms | 40 | 40 | 12 | 18 |
+| F3, 560 ms | 62 | 53 | 19 | 24 |
+| F4, 270 ms | 42 | 38 | 18 | 18 |
+| F4, 560 ms | 73 | 62 | 22 | 18 |
+| Total | 217 | 193 | 71 | 78 |
+
+The two recognizers agree on a gain for high, long notes. Whisper made more errors at both lower settings. The speech model fades out during a sustained vowel. The singing model stays active through it. This comparison changes training data, model inputs, and how we mix the output. It cannot attribute gains to any one change or tell us how listeners perceive the lyrics.
+
+[Training](song.py) starts with the 32,824-parameter speech network and zeroes the weights for 12 additional inputs, including pitch, note duration, and tie position. [The planner](song.mjs) sets each of 276 utterances to two melodies. The targets are 165,858 frames from Kokoro bf_emma, aligned separately to initial consonants, the vowel, and final consonants. We stretch the speech spectra in time. Both registers share the same speech reference.
+
+[The vowel importer](real_vowels.py) adds pitch measurements for /ɑ ɛ i o u/ from [VocalSet 1.0](https://zenodo.org/records/1193957) by Julia Wilkins, Prem Seetharaman, Alison Wahl, and Bryan Pardo ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We resample to 24 kHz, select 62 stable 800 ms windows from f6, m2, and m11, and normalize each to 0.075 RMS. Crops of 200, 420, and 740 ms contribute 7,316 frames after trimming 30 ms at each edge. Only these five vowels use recordings of singing. The [33,784-parameter profile](../song-profile.mjs) stores quantized weights and biases. Playback uses the synthesized source.
+
+To repeat the fit with the [Python dependencies](#reproduce-the-experiment), run the following from the repository root. After reviewing the results, `node training/install-contour.mjs "$work" song` replaces the singing profile.
+
+```sh
+work=$(mktemp -d)
+python training/song.py "$work"
+cat "$work/song-metrics.json" "$work/song-ctc.json" "$work/song-whisper.json"
+```
 
 ## Compare consonant context and sung lyrics
 

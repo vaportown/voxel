@@ -366,7 +366,9 @@ function explicitWord(word) {
       syllable(split[0]);
       return split;
     } catch {
-      return [part];
+      // A mark inside the first onset belongs to that syllable. Keep
+      // subsequent boundaries, e.g. /hˈəˌloʊ/ means /hˈə.ˌloʊ/.
+      return [split[0] + split[1], ...split.slice(2)];
     }
   });
   return parts.map((ipa, i) => {

@@ -47,5 +47,5 @@ test("practice uses unique explicit syllables with a terminal period", () => {
 });
 
 test("each IPA contrast produces distinct raw and filtered speech and song", () => {
-  assert.equal(auditSignals(), 3 * 24 * 2 * 2);
+  assert.equal(auditSignals(), 3 * 24 * (2 + 3));
 });

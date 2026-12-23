@@ -68,13 +68,24 @@ export function auditSignals() {
       const prior = new Map();
       for (const symbol of symbols) {
         const ipa =
-          part === "onset" ? symbol + "ɑ" : part === "coda" ? "ɑ" + symbol : symbol;
+          part === "onset"
+            ? symbol + "ɑ"
+            : part === "coda"
+              ? "ɑ" + symbol
+              : symbol;
         const line = probe(ipa, part, sung);
         const pair = [];
-        for (const filtered of [false, true]) {
+        for (const [i, filtered] of (sung
+          ? [false, true, "sung"]
+          : [false, true]
+        ).entries()) {
           const label = [
             sung ? "song" : "speech",
-            filtered ? "filtered" : "raw",
+            filtered === "sung"
+              ? "sung model"
+              : filtered
+                ? "speech model"
+                : "raw",
             ipa,
           ].join(" ");
           const pcm = renderVoice(line, {}, filtered);
@@ -84,12 +95,14 @@ export function auditSignals() {
           )
             throw Error("Invalid or quiet signal for " + label);
           for (const [other, samples] of prior)
-            if (!distinct(pcm, samples[filtered ? 1 : 0]))
+            if (!distinct(pcm, samples[i]))
               throw Error("Duplicate signal for " + label + " and " + other);
           pair.push(pcm);
           renders++;
         }
-        if (!distinct(...pair)) throw Error("Filter had no effect on " + ipa);
+        for (let j = 1; j < pair.length; j++)
+          if (!distinct(pair[j - 1], pair[j]))
+            throw Error("Filter had no effect on " + ipa);
         prior.set(ipa, pair);
       }
     }
@@ -97,12 +110,25 @@ export function auditSignals() {
   return renders;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   const { training, practice } = coverage();
   for (const [name, data] of Object.entries({ training, practice }))
-    console.log(name, data.sentences, "sentences,", data.syllables, "syllables");
+    console.log(
+      name,
+      data.sentences,
+      "sentences,",
+      data.syllables,
+      "syllables",
+    );
   for (const [part, symbols] of Object.entries(inventory)) {
-    console.log(part, symbols.length, "symbols. Each pair counts training/practice.");
+    console.log(
+      part,
+      symbols.length,
+      "symbols. Each pair counts training/practice.",
+    );
     console.log(
       symbols
         .map((s) => s + " " + training[part][s] + "/" + practice[part][s])

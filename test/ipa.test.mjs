@@ -83,6 +83,24 @@ test("IPA aliases preserve canonical timing, contacts, and targets", () => {
   });
 });
 
+test("one sung syllable accepts one stress mark before its vowel", () => {
+  for (const ipa of ["ˈhə", "hˈə", "ˌhə", "hˌə", "'hə"])
+    assert.deepEqual(syllable(ipa), syllable("hə"));
+  assert.deepEqual(syllable("t͡ʃˈɛə"), syllable("tʃɛə"));
+  for (const ipa of [
+    "ɪˈə",
+    "aˌɪ",
+    "əˈʊ",
+    "iˈ",
+    "kæˌt",
+    "ˌˈhi",
+    "ˈhˌə",
+    "'ˈhi",
+  ]) {
+    assert.throws(() => plan([[60, 0.5, ipa]]), /IPA/, ipa);
+  }
+});
+
 test("each affricate closes and releases into contiguous frication", () => {
   for (const [stop, fricative] of [
     ["t", "ʃ"],

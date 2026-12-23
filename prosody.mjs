@@ -129,19 +129,12 @@ export function phrase(
       mark === "?" &&
       !/^(who|where|what|why|how|when|which)$/i.test(tokens[0].word));
   const emphatic = ending === "auto" && mark === "!";
-  const terminal = rising
-    ? 4.4
-    : mark === ","
-      ? 1.4
-      : emphatic
-        ? -4.2
-        : -3.6;
+  const terminal = rising ? 4.4 : mark === "," ? 1.4 : emphatic ? -4.2 : -3.6;
   const contour = (offset) =>
     intonation === "level" ? base : clamp(base + expression * offset, 36, 84);
   const centers = accent.map((a, i) => {
     const decline = 1.4 - (3 * i) / Math.max(1, n - 1);
-    const emphasis =
-      i === focus ? (rising ? -1.5 : emphatic ? 3 : 1.6) : 0;
+    const emphasis = i === focus ? (rising ? -1.5 : emphatic ? 3 : 1.6) : 0;
     return decline + 2.2 * (a - 0.55) + emphasis;
   });
   const edges = Array.from({ length: n + 1 }, (_, i) =>
@@ -167,6 +160,10 @@ export function phrase(
       const target = contextualTiming(tokens, i, contextual);
       parts = original.map((x, j) => x + (target[j] - x) * rhythm);
     }
+    // An explicit length mark affects only the vowel. A sung score
+    // supplies its own durations and never passes through this planner.
+    if (/[ː:]/u.test(ipa)) parts[1] *= 1.5;
+    else if (ipa.includes("ˑ")) parts[1] *= 1.25;
     const onset = parts[0] / speed,
       coda = parts[2] / speed;
     const duration = (parts[0] + parts[2] + parts[1]) / speed;

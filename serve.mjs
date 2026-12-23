@@ -19,6 +19,7 @@ const files = new Map(
     "singing-profile.mjs",
     "contour.mjs",
     "contour-profile.mjs",
+    "song-profile.mjs",
     "trajectory.mjs",
     "voice.mjs",
     "player.mjs",

@@ -67,6 +67,9 @@ export const consonant = Object.keys({
 }).join("");
 const vowels = Object.keys(vowel).join("");
 const cluster = `([${consonant}]*)`;
+// Accept one mark before the nucleus. A mark between vowels starts
+// another syllable, even when those vowels could form a diphthong.
+const stress = new RegExp(`^${cluster}[ˈˌ]`, "u");
 const nucleus = `([${vowels}])(?:[͜͡]?([${vowels}])̯?)?`;
 const pattern = new RegExp(`^${cluster}${nucleus}${cluster}$`, "u");
 
@@ -74,13 +77,13 @@ export function syllable(text) {
   if (typeof text !== "string") throw TypeError("Expected an IPA syllable.");
   const ipa = text
     .normalize("NFC")
-    .replace(/^['‘’]/u, "")
+    .replace(/^['‘’]/u, "ˈ")
     .replaceAll("g", "ɡ")
     .replaceAll("r", "ɹ")
-    .replace(/[ːˑˈˌ]/gu, "")
-    .replace(/([aeiouɑæɒɔəɚɛɜɝɪʊʌ˞]):/gu, "$1")
+    .replace(/([aeiouɑæɒɔəɚɛɜɝɪʊʌ˞])[ːˑ:]/gu, "$1")
     .replace(/ʧ|t[͜͡]ʃ/gu, "tʃ")
     .replace(/ʤ|d[͜͡]ʒ/gu, "dʒ")
+    .replace(stress, "$1")
     .replace(/ɜ[˞ɹ]/gu, "ɝ")
     .replaceAll("ə˞", "ɚ");
   const m = pattern.exec(ipa);
