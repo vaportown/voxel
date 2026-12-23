@@ -87,8 +87,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-landing","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
-      FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words","phase-rare","phase-cycletext","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-labialfit","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-landing","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words","phase-rare","phase-cycletext","phase-labialfit","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
       PARTS: ${{ inputs.parts }}
@@ -123,6 +123,12 @@ jobs:
           path: ${{ runner.temp }}/teacher
           key: voxel-teacher-${{ hashFiles('training/teacher.py') }}
           fail-on-cache-miss: true
+      - name: Restore Kokoro for the labial fit
+        if: inputs.lane == 'phase-labialfit'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/teacher
+          key: voxel-teacher-${{ hashFiles('training/teacher.py') }}
       - name: Restore the connected phrase features, profile, and coverage plan
         if: inputs.lane != 'classic' && inputs.lane != 'lab-song' && inputs.lane != 'harmonics' && !contains(fromJSON('["phase-singing","phase-oracle","phase-thirds"]'), inputs.lane)
         uses: actions/download-artifact@v4
@@ -192,7 +198,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-labialfit","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -200,7 +206,7 @@ jobs:
           name: research-phase-refine
           path: ${{ runner.temp }}/work/tuned
       - name: Restore the second envelope predictor
-        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-dispersion' || inputs.lane == 'phase-cycle' || inputs.lane == 'phase-flow' || inputs.lane == 'phase-transferplace' || inputs.lane == 'phase-clockpairs' || inputs.lane == 'phase-clockcheck' || inputs.lane == 'phase-placetext' || inputs.lane == 'phase-placepairs' || inputs.lane == 'phase-placecheck' || inputs.lane == 'phase-shared' || inputs.lane == 'phase-jetpairs' || inputs.lane == 'phase-jetcheck' || inputs.lane == 'phase-barpairs' || inputs.lane == 'phase-barcheck' || inputs.lane == 'phase-cycletext' || inputs.lane == 'phase-cyclecheck' || inputs.lane == 'phase-cyclepairs' || inputs.lane == 'phase-passage' || inputs.lane == 'phase-listening' || inputs.lane == 'phase-flowcheck' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
+        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-dispersion' || inputs.lane == 'phase-cycle' || inputs.lane == 'phase-flow' || inputs.lane == 'phase-labialfit' || inputs.lane == 'phase-transferplace' || inputs.lane == 'phase-clockpairs' || inputs.lane == 'phase-clockcheck' || inputs.lane == 'phase-placetext' || inputs.lane == 'phase-placepairs' || inputs.lane == 'phase-placecheck' || inputs.lane == 'phase-shared' || inputs.lane == 'phase-jetpairs' || inputs.lane == 'phase-jetcheck' || inputs.lane == 'phase-barpairs' || inputs.lane == 'phase-barcheck' || inputs.lane == 'phase-cycletext' || inputs.lane == 'phase-cyclecheck' || inputs.lane == 'phase-cyclepairs' || inputs.lane == 'phase-passage' || inputs.lane == 'phase-listening' || inputs.lane == 'phase-flowcheck' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -325,6 +331,17 @@ jobs:
           if [ -f "$work/broad/broad-net.json" ]; then
             echo "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691  $work/broad/broad-net.json" | sha256sum -c -
             cp "$work/broad/broad-net.json" "$work/out/"
+          fi
+          if [ "$LANE" = phase-labialfit ]; then
+            export PLAN="$work/cache/plan.json" CMUDICT="$work/cmudict.dict" WORK="$work"
+            python -m training.labial_pins "$work"
+            node --test training/labial*.test.mjs
+            node training/labial-fit.mjs "$work" prepare
+            if [ -d "$RUNNER_TEMP/teacher/kokoro" ]; then mv "$RUNNER_TEMP/teacher/kokoro" "$work/"; fi
+            python training/sweep.py prefetch "$work" teacher
+            seq 0 3 | xargs -P4 -n1 python -c 'import os, sys; from pathlib import Path; from training.experiment import labels; labels(Path(os.environ["WORK"]), int(sys.argv[1]), parts=4, tokens=True)'
+            node training/labial-fit.mjs "$work" fit
+            exit 0
           fi
           if [ "$CONTROL" != true ] && [ "$PARTS" = 1 ]; then
             python -m pip install --quiet onnxruntime==1.20.1

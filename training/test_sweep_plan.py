@@ -54,6 +54,7 @@ class SweepPlan(unittest.TestCase):
 
     def test_other_sweeps_only_run_each_lane_once(self):
         groups = {
+            "phase-labial-fit": "labialfit",
             "phase-landing": "landing",
             "phase-onsets": "entry rare",
             "phase-periodicity": "periodicity",

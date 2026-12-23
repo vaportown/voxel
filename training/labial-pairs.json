@@ -1,0 +1,26 @@
+{
+  "frames": [
+    "Did she say _ again?",
+    "His word was _.",
+    "Was your answer _?",
+    "Say _ slowly.",
+    "Do you hear _ now?",
+    "We heard _ earlier.",
+    "Did he mean _?",
+    "The final word is _."
+  ],
+  "foils": {
+    "onset": ["b", "t", "k", "b", "t", "k", "b", "t"],
+    "coda": ["k", "b", "t", "t", "k", "b", "k", "t"]
+  },
+  "pairs": {
+    "onset": [
+      ["pace", "base"], ["poise", "toys"], ["pearl", "curl"], ["pounce", "bounce"],
+      ["pile", "tile"], ["pod", "cod"], ["pit", "bit"], ["puff", "tough"]
+    ],
+    "coda": [
+      ["chip", "chick"], ["swap", "swab"], ["heap", "heat"], ["grip", "grit"],
+      ["snap", "snack"], ["gap", "gab"], ["drape", "drake"], ["tripe", "trite"]
+    ]
+  }
+}
