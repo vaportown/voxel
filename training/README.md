@@ -11,9 +11,49 @@ python3 training/sweep_plan.py phase-switch 4
 gh workflow run envelope.yml -f model=phase-transfer -f runners=6
 ```
 
-With four runners, `phase-switch` splits the voicing prompts across three workers and runs the range check on the fourth. With six, `phase-transfer` assigns three workers each to fresh speech and regression tests. The planner also splits prompt sets for `phase-clarify`, `phase-combine`, `phase-evaluate`, and `phase-voice`. Each fit runs once. Submitting the same model, ref, and saved input IDs cancels its previous run, even if you change the runner limit. Different sweeps can overlap.
+With four runners, `phase-switch` splits the voicing prompts across three workers and runs the range check on the fourth. With six, `phase-transfer` assigns three workers each to fresh speech and regression tests. The planner also splits prompt sets for `phase-articulate`, `phase-verify`, `phase-clarify`, `phase-combine`, `phase-evaluate`, and `phase-voice`. Each fit runs once. Submitting the same model, ref, and saved input IDs cancels its previous run, even if you change the runner limit. Different sweeps can overlap.
 
 Planning has a six-minute timeout and prepares a cache of verified weights for split jobs. Each report job has three minutes to check all its parts, restore prompt order, and score the full set. Download the `research-phase-*` artifacts within one day. The `slice-phase-*` artifacts contain intermediate results.
+
+## Render the experimental singing voice
+
+Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
+
+```sh
+node training/lyric-replay.mjs take.wav '@104 F4 sing G4 me A4:1.5 home G4 - R:.5 E4 in F4 the A4:2 star G4:2 light'
+```
+
+Choose a new file path for every take. Pass `upper` as the last argument to hear the preceding cycle filter, or `speechCore` for the reference before pitch correction. Import `renderLyric(line, voice)` from [lyric-replay.mjs](lyric-replay.mjs) for a 24 kHz mono buffer. These research settings render a whole score at once.
+
+The [initial run](https://github.com/vaportown/voxel/actions/runs/51356810069) compared three filters. Select the lowest mean word error rate across both recognizers plus half the pitch failure rate. A pitch window fails if Praat misses voicing or the error exceeds six semitones. The [second run](https://github.com/vaportown/voxel/actions/runs/51357824682) kept `lowNotch` fixed and changed both the melody and the 12 lyrics. Each panel used two registers, two durations, and a tied final note.
+
+| Panel | Praat failures, upper → lowNotch | Independent tracker failures | Wav2Vec2 edits | Whisper edits |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 419 → 241 of 2,020 | 317 → 215 | 146 → 143 | 59 → 59 |
+| New lyrics | 698 → 307 of 1,972 | 449 → 226 | 116 → 114 | 37 → 38 |
+
+Both pitch trackers found fewer failures on all 12 new lyrics. The Praat failure rate fell 19.8 percentage points, with a paired 95% interval of 13.0 to 27.1 points. Resample the 12 lyrics as groups to keep repeated words, tempos, and overlapping windows together. Both recognizers' intervals for the word error change include zero. The `speechCore` reference had more pitch failures (1,342) and fewer lyric edits (101 and 23) than either filtered voice on this panel. These scores cannot establish a listener preference.
+
+On [12 additional lyrics](https://github.com/vaportown/voxel/actions/runs/51358767869), extending the subtraction to lower pitches cut Praat failures in the low register from 83 to 13 of 983 windows. High-register failures stayed at 150 of 983. Wav2Vec2 and Whisper counted 111 and 25 edits respectively for all three depths. Pass `halfDepth` or `fullDepth` to the replay command to try those settings. This panel informed the choice of depth.
+
+## Compare phone corrections on new speech
+
+The [phone classifier](https://github.com/vaportown/voxel/actions/runs/51356259272) trained on 121,727 cached teacher frames. A linear layer estimates 38 phone and release classes from level-normalized spectra and their change over 40 ms. It matched the planned class on 56.5% of 15,501 probe frames. Guessing the most frequent training class matched 8.4%. The [five classifier-guided corrections](phone-guide.mjs) failed to reduce total word edits against `rp2` on the development panel.
+
+The [development ranking](phone-choice.json) selected `sm2` from nine interventions. It blends half the difference in broad spectral shape from a second predictor and uses noise for planned unvoiced regions. The correction preserves frame power and limits movement to 3 dB per band. It runs independently of the phone classifier.
+
+| Voice on [48 fresh sentences](https://github.com/vaportown/voxel/actions/runs/51357824682) | Wav2Vec2 edits | Whisper edits | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| m4 | 65 | 34 | 2.552 |
+| rp2 | 61 | 34 | 2.710 |
+| sm2 | 61 | 33 | 2.755 |
+| Kokoro bf_emma | 31 | 10 | 4.308 |
+
+On the 309 fresh words, `sm2` raised predicted quality over `rp2` on 37 of 48 sentences. The mean gain was 0.045 with a paired 95% interval of 0.030 to 0.063. After matching levels and end padding the gain was 0.053. Both word error intervals include zero. The [96-sentence test](https://github.com/vaportown/voxel/actions/runs/51357824682) went from 67 and 20 edits to 62 and 20, but the 50 difficult sentences went from 128 and 105 to 131 and 114. Across all 194 regression prompts the two recognizers counted 379 edits for `rp2` and 381 for `sm2`.
+
+The [control run](https://github.com/vaportown/voxel/actions/runs/51359063111) compares `sm2` with `st0`, which shifts vowel energy before projecting the pitch. At 200 Hz, `st0` moved the scale measurement in the requested direction on eight of eight vowels, up from zero. Breath, effort, and roughness each passed all eight probes for both settings. All 45 neutral waveforms matched byte for byte. Both voices passed 72 envelope-direction checks at four other pitches. These tests check signal changes. They cannot establish perceived independence.
+
+Use `phase-phonetics` for the classifier fit, `phase-articulate` for development, `phase-verify` for the paired speech and lyric tests, `phase-registers` for the low-register experiment, and `phase-tract` for the control run. The evaluation jobs use the saved classifier and retained model artifacts. Those upstream artifacts can expire. The singing replay uses the bundled model profiles.
 
 ## Choose a training batch without listening to clips
 

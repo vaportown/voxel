@@ -14,5 +14,8 @@ test("replay reproduces the experiment with a rest, tie, and two registers", () 
   const selected = subtract(upper, cycles, groups, filters.lowNotch);
   assert.notDeepEqual(upper, selected);
   assert.deepEqual(renderLyric(line), selected);
+  const full = subtract(upper, cycles, groups, { ...filters.lowNotch, lowDepth: 1 });
+  assert.deepEqual(renderLyric(line, "fullDepth"), full);
+  assert.notDeepEqual(selected, full);
   assert.throws(() => renderLyric(line, "missing"));
 });
