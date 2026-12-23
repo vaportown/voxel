@@ -20,6 +20,7 @@ SWEEPS = {
     "phase-wordcheck": dict(words=3, wordcheck=3),
     "phase-landing": dict(landing=1),
     "phase-onsets": dict(entry=1, rare=1),
+    "phase-listen": dict(passage=2, listening=2, flowcheck=2),
     "phase-flow": dict(flow=5, safety=1),
     "phase-diction": dict(diction=4),
     "phase-timbre": dict(vowels=1, sustain=1),

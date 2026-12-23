@@ -12,14 +12,15 @@ if (!root || !target || !target.endsWith(".wav"))
 const work = resolve(root);
 const read = name => JSON.parse(readFileSync(join(work, "out", name + ".json")));
 const { winner, sha256, run } = read("locked");
+const flow = run === "51369431538";
 const transfer = run === "51363571346";
 const clarity = run === "51356810069";
 const follow = run === "51346530870";
 const shape = Object.hasOwn(sha256, "dynamic");
-const report = read(transfer ? "words" : clarity ? "newtext" : follow ? "holdback" : shape ? "held" : "confirm");
+const report = read(flow ? "passage" : transfer ? "words" : clarity ? "newtext" : follow ? "holdback" : shape ? "held" : "confirm");
 const { renderer } = shape ? await import("./shape-render.mjs") : await import("./phase-render.mjs");
 if (shape) {
-  const expected = JSON.parse(readFileSync(new URL(transfer ? "word-choice.json" : clarity ? "phone-choice.json" : follow ? "shape-range.json" : "shape-selection.json", import.meta.url)));
+  const expected = JSON.parse(readFileSync(new URL(flow ? "flow-choice.json" : transfer ? "word-choice.json" : clarity ? "phone-choice.json" : follow ? "shape-range.json" : "shape-selection.json", import.meta.url)));
   if (transfer && createHash("sha256").update(readFileSync(new URL("word-vowels.json", import.meta.url))).digest("hex") !== expected.vowelMap)
     throw Error("Mismatched vowel shapes");
   if (clarity && createHash("sha256").update(readFileSync(new URL("phone-map.json", import.meta.url))).digest("hex") !== expected.phoneMap)

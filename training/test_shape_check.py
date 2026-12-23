@@ -7,6 +7,26 @@ from . import shape_check, shape_select
 
 
 class Confirmation(unittest.TestCase):
+    def test_all_flow_panels_use_the_same_choice_and_score_the_full_pairs(self):
+        names = ["tr2", "sm2", "teacher"]
+        with patch.object(shape_check.flow_select, "verify", return_value=tuple(names[:2])) as lock, \
+                patch.object(shape_check.shape, "verify", return_value={}), \
+                patch.object(Path, "read_bytes", return_value=b"test"):
+            for lane in ("passage", "listening", "flowcheck"):
+                self.assertEqual(shape_check.verify(Path("work"), **shape_check.options(lane)), tuple(names[:2]))
+            self.assertEqual(lock.call_count, 3)
+        rows = shape_check.confirm_cases(names[0], flow="listening")
+        self.assertEqual(len(rows), 64)
+        for row in rows:
+            self.assertEqual(row.pop("names"), names)
+            row["quality"] = {n: dict(utmos=3., equalEdges=3.) for n in names}
+            row["heard"] = {n: dict(ctc=row["text"][:-1].lower(), whisper="") for n in names}
+            row["losses"] = {n: [1., 2.] for n in names}
+        report = shape_check.confirm_report(names[0], rows, flow="listening")
+        self.assertNotIn("paired", report["scores"]["teacher"]["ctc"])
+        self.assertEqual(report["audit"]["combined"]["values"]["sm2"]["matched"], 32)
+        self.assertEqual(len(shape_check.confirm_cases(names[0], flow="passage")), 48)
+
     def test_both_word_lanes_verify_the_diction_lock(self):
         work = Path("experiment")
         for lane in ("words", "wordcheck"):

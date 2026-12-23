@@ -6,26 +6,31 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    from . import word_audit, word_select
+    from . import word_audit, word_select, flow_select, flow_audit, listening
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    import word_audit, word_select
+    import word_audit, word_select, flow_select, flow_audit, listening
 
 
-FRESH = ("held", "holdback", "newtext", "words")
-REGRESSION = ("again", "recheck", "backtest", "wordcheck")
+FLOW = ("passage", "listening", "flowcheck")
+FRESH = ("passage", "listening", "held", "holdback", "newtext", "words")
+REGRESSION = ("flowcheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
     if lane not in FRESH + REGRESSION:
         raise ValueError("Unknown comparison")
+    if lane in FLOW:
+        return dict(flow=lane)
     return dict(holdback=lane in ("holdback", "recheck"),
                 clarity=lane in ("newtext", "backtest"), words=lane in ("words", "wordcheck"))
 
 
-def verify(work, holdback=False, *, clarity=False, words=False):
+def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
     pins = shape.verify(work)
     pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+    if flow:
+        return flow_select.verify(work, pins)
     if words:
         return word_select.verify(work, pins)
     if clarity:
@@ -62,9 +67,11 @@ def equal_edges(pcm):
     return np.pad(audio, 3600)
 
 
-def confirm_cases(winner, holdback=False, *, clarity=False, words=False):
-    if clarity or words:
-        audit = word_audit if words else clarity_audit
+def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow == "listening":
+        return listening.cases([winner, *flow_audit.CONTROLS])
+    if clarity or words or flow:
+        audit = flow_audit if flow else word_audit if words else clarity_audit
         controls, panel = audit.CONTROLS, audit.manifest()
     else:
         controls, panel = shape_audit.controls(holdback), shape_audit.manifest(holdback)
@@ -84,12 +91,18 @@ def rate(work, rows):
             r["quality"][name]["equalEdges"] = predict(phase.lab_quality.wave16(equal_edges(pcm)))
 
 
-def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False):
+def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, flow=None):
     quality = phase.means(rows)
-    baseline = word_audit.CONTROLS[0] if words else "m4"
+    baseline = flow_audit.CONTROLS[0] if flow else word_audit.CONTROLS[0] if words else "m4"
     report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline=baseline))
-    if clarity or words:
-        audit = word_audit if words else clarity_audit
+    if flow == "listening":
+        report["audit"] = listening.summarize(rows, [winner, *flow_audit.CONTROLS])
+        # Sentence-level draws do not preserve paired spellings.
+        for results in report["scores"].values():
+            for metrics in results.values():
+                metrics.pop("paired", None)
+    elif clarity or words or flow:
+        audit = flow_audit if flow else word_audit if words else clarity_audit
         report["audit"] = audit.summarize(report)
     else:
         report["audit"] = shape_audit.summarize(report, holdback)
@@ -98,11 +111,11 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False):
     return report
 
 
-def confirm(work, winner, holdback=False, *, clarity=False, words=False):
-    cases = confirm_cases(winner, holdback, clarity=clarity, words=words)
+def confirm(work, winner, holdback=False, *, clarity=False, words=False, flow=None):
+    cases = confirm_cases(winner, holdback, clarity=clarity, words=words, flow=flow)
     rows = t.run(work, "fresh", cases, renderer="shape-render.mjs")
     rate(work, rows)
-    return confirm_report(winner, rows, holdback, clarity=clarity, words=words)
+    return confirm_report(winner, rows, holdback, clarity=clarity, words=words, flow=flow)
 
 
 def regression_cases(work, winner, comparison):

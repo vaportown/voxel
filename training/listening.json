@@ -1,0 +1,30 @@
+{
+  "frames": [
+    "Please say _ again.",
+    "Did you hear _?",
+    "Was _ the last word?",
+    "The word was _.",
+    "Can you repeat _ slowly?",
+    "My answer is _.",
+    "She said _ twice.",
+    "Can you spell _?"
+  ],
+  "pairs": {
+    "onsetStops": [
+      ["pack", "back"], ["bin", "pin"], ["down", "town"], ["time", "dime"],
+      ["ten", "den"], ["goat", "coat"], ["gold", "cold"], ["class", "glass"]
+    ],
+    "codaStops": [
+      ["cup", "cub"], ["rib", "rip"], ["robe", "rope"], ["seat", "seed"],
+      ["cart", "card"], ["pig", "pick"], ["dug", "duck"], ["rack", "rag"]
+    ],
+    "onsetFricatives": [
+      ["fine", "vine"], ["zeal", "seal"], ["veer", "fear"], ["sip", "zip"],
+      ["sink", "zinc"], ["view", "few"], ["zap", "sap"], ["file", "vile"]
+    ],
+    "codaFricatives": [
+      ["grief", "grieve"], ["eyes", "ice"], ["save", "safe"], ["price", "prize"],
+      ["bus", "buzz"], ["prove", "proof"], ["lose", "loose"], ["leaf", "leave"]
+    ]
+  }
+}
