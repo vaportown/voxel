@@ -94,7 +94,8 @@ export function main(work, phase, part, factory = renderer) {
       }
     }
     for (const name of row.names) {
-      if (name === "teacher") continue;
+      // The evaluator creates these takes with the optional neural vocoder.
+      if (name === "teacher" || (phase === "fresh" && (name === "vc1" || name === "vc0"))) continue;
       if (!/^[a-zA-Z0-9]+$/.test(name)) throw Error("Invalid variant name");
       const start = performance.now();
       const pcm = songs ? variants[name].pcm : render(name, line);

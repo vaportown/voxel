@@ -31,6 +31,17 @@ class FieldFit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 f.collect(root)
 
+    @unittest.skipUnless(find_spec("numpy"),"CPU fitting worker")
+    def test_teacher_clock_after_a_shift_and_two_different_speeds(self):
+        import numpy as np
+        # Shift by 10 ms. Leave out the first and last windows in silence.
+        start = 199.5/16000-.010
+        knots = np.array([[start+.015,.005], [start+.060,.095], [start+.105,.1175]])
+        i, offsets = f.correspondence(knots,7,8,240)
+        np.testing.assert_array_equal(i,[1,2,3,4,5])
+        teacher = np.array([.015,.055,.095,.105,.115])
+        np.testing.assert_allclose(offsets,(teacher*16000-199.5)/320,atol=1e-8)
+
     @unittest.skipUnless(find_spec("torch") and find_spec("numpy"),"CPU fitting worker")
     def test_warp_and_both_losses_reach_the_gains(self):
         import numpy as np

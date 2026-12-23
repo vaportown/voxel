@@ -6,16 +6,17 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat
+    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat, field_audit, resynthesis
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat
+    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit, feedback_repeat, field_audit, resynthesis
 
 
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-FIXED = {"feedbackrepeat": "feedbackrepeat", "feedbackhalf": "feedbackrepeat",
+FIXED = {"fieldvocoder": "resynthesis", "fieldtext": "field", "fieldconfirm": "fieldconfirm", "fieldcheck": "field",
+         "feedbackrepeat": "feedbackrepeat", "feedbackhalf": "feedbackrepeat",
          "feedbacktext": "feedback", "feedbackcheck": "feedback",
          "votlate": "later", "votback": "later",
          "vottext": "vot", "votchoices": "vot", "votcheck": "vot",
@@ -27,8 +28,8 @@ FIXED = {"feedbackrepeat": "feedbackrepeat", "feedbackhalf": "feedbackrepeat",
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
 PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs", "labialpairs", "wavepairs", "votchoices")
-FRESH = (*PAIRS, "feedbackrepeat", "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("feedbackhalf", "feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+FRESH = (*PAIRS, "fieldvocoder", "fieldtext", "fieldconfirm", "feedbackrepeat", "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("fieldcheck", "feedbackhalf", "feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -48,6 +49,7 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
         first = {"jet": JET_NAMES, "bar": BAR_NAMES, "shared": flow_audit.SHARED,
                  "place": place_audit.NAMES, "clock": place_audit.REPEAT,
                  "labial": labial_audit.NAMES, "wave": stop_wave_audit.NAMES,
+                 "resynthesis": resynthesis.NAMES, "field": field_audit.NAMES, "fieldconfirm": field_audit.SECOND,
                  "feedbackrepeat": feedback_repeat.NAMES, "feedback": feedback_audit.NAMES,
                  "vot": vot_audit.NAMES, "later": vot_audit.LATER}[FIXED[flow]][0]
         if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
@@ -55,6 +57,8 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
             raise ValueError("Unexpected speech models for fixed comparison")
         lock = dict(winner=first, comparison="sm2", run="fixed-" + FIXED[flow],
                     sha256={**pins, "broad-net": phone_select.BROAD})
+        if FIXED[flow] in ("resynthesis", "field", "fieldconfirm"):
+            lock["field"] = field_audit.verify()
         if FIXED[flow] in ("feedback", "feedbackrepeat"):
             lock["feedback"] = feedback_audit.verify()
         if FIXED[flow] == "vot":
@@ -108,6 +112,10 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow == "fieldvocoder":
+        return resynthesis.sentences()
+    if flow in ("fieldtext", "fieldconfirm"):
+        return field_audit.sentences(second=flow == "fieldconfirm")
     if flow == "feedbackrepeat":
         return feedback_repeat.sentences()
     if flow == "feedbacktext":
@@ -191,6 +199,10 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
+    elif flow == "fieldvocoder":
+        report["audit"] = resynthesis.summarize(report)
+    elif flow in ("fieldtext", "fieldconfirm"):
+        report["audit"] = field_audit.summarize(report, second=flow == "fieldconfirm")
     elif flow == "feedbacktext":
         report["audit"] = feedback_audit.summarize(report)
     elif flow in ("votlate", "vottext"):

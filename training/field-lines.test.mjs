@@ -8,9 +8,13 @@ import { trainingRows } from "./labial-cache.mjs";
 import { prepare } from "./phones.mjs";
 import { history, read, triples, words } from "./place-history.mjs";
 
-const panels = read("field-lines");
+function panels() {
+  const field = read("field-lines");
+  assert.deepEqual(Object.keys(field), ["first", "second"]);
+  return [field.first, field.second, read("resynthesis-lines")];
+}
 
-test("two balanced sentence panels share no three-word sequence with training or earlier panels", () => {
+test("field and resynthesis panels share no three-word sequence with training or earlier panels", () => {
   const { sequences } = history();
   const reserve = text => triples(words(text)).forEach(t => sequences.add(t));
   for (const name of ["place-lines", "replicate-lines", "labial-lines", "stop-wave-lines",
@@ -34,8 +38,7 @@ test("two balanced sentence panels share no three-word sequence with training or
   if (process.env.CMUDICT && process.env.PLAN)
     for (const { text } of trainingRows(dirname(process.env.CMUDICT))) reserve(text);
 
-  assert.deepEqual(Object.keys(panels), ["first", "second"]);
-  for (const panel of Object.values(panels)) {
+  for (const panel of panels()) {
     assert.deepEqual(Object.keys(panel), ["ordinary", "transitions"]);
     for (const lines of Object.values(panel)) {
       assert.equal(lines.length, 24);
@@ -56,7 +59,7 @@ test("every subset covers the English phone inventory and matches teacher and sp
 }, () => {
   const dictionary = parseDictionary(readFileSync(process.env.CMUDICT, "utf8"));
   const consonants = list => list.filter(x => !/\d/.test(x));
-  for (const panel of Object.values(panels)) {
+  for (const panel of panels()) {
     const initial = [], medial = [], final = [];
     for (const [group, lines] of Object.entries(panel)) {
       const vowels = new Set(), phones = new Set(), joins = new Set();

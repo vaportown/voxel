@@ -1,0 +1,66 @@
+"""Measure a separately loaded neural vocoder on the physical speech waveforms."""
+import json
+from pathlib import Path
+from time import monotonic
+
+if __package__:
+    from . import field_audit
+else:
+    import field_audit
+
+
+NAMES = ("vc1","vc0","fd1","sm2","teacher")
+SOURCES = {"vc1":"fd1", "vc0":"sm2"}
+
+
+def sentences():
+    groups = json.loads(Path(__file__).with_name("resynthesis-lines.json").read_bytes())
+    return field_audit.panel(groups,NAMES)
+
+
+def render(work, assigned, rows, info, path):
+    import numpy as np
+    if __package__:
+        from . import vocoder
+    else:
+        import vocoder
+    synth = vocoder.predictor(work)
+    for i in assigned:
+        if rows[i]["names"] != list(NAMES):
+            raise ValueError("Unexpected resynthesis voices")
+        item = info[str(i)]
+        raw = item["metrics"]
+        variants = {}
+        for name, source in SOURCES.items():
+            pcm = np.fromfile(path(i,source), dtype="<f4")
+            start = monotonic()
+            result = synth(pcm)
+            extra = (monotonic()-start)*1000
+            if (result.shape != pcm.shape or result.dtype != np.float32 or not np.isfinite(result).all()
+                    or not 0 < np.abs(result).max() <= 1 or np.array_equal(result,pcm)):
+                raise ValueError("Invalid resynthesis")
+            result.tofile(path(i,name))
+            # Both timings exclude model loading and disk access.
+            variants[name] = dict(peak=float(np.abs(result).max()), rms=float(np.sqrt((result**2).mean())),
+                                  rail=int((np.abs(result)>=.999).sum()), ms=raw[source]["ms"]+extra,
+                                  vocoderMs=extra, seconds=len(pcm)/24000)
+        item["metrics"] = {**variants,**raw}
+
+
+def summarize(report):
+    audit = field_audit.measure(report,NAMES,sentences())
+    rows = report["rows"]
+    cost = {}
+    for name,source in SOURCES.items():
+        values = [r["audio"][name] for r in rows]
+        seconds = sum(r["seconds"] for r in values)
+        extra = sum(r["vocoderMs"] for r in values)
+        total = sum(r["ms"] for r in values)
+        if (not 0 < extra < total or not seconds > 0 or
+                any(abs(r["audio"][source]["ms"]+v["vocoderMs"]-v["ms"])>1e-6
+                    for r,v in zip(rows,values,strict=True))):
+            raise ValueError("Invalid vocoder timing")
+        cost[name] = dict(seconds=seconds, source=source, extraMsPerSecond=extra/seconds,
+                          totalMsPerSecond=total/seconds)
+    audit["cost"] = cost
+    return audit

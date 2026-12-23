@@ -97,6 +97,12 @@ def worker(work, phase, part):
             pcm, _ = synth(info[str(i)]["input"])
             pcm.tofile(path(i, "teacher"))
         del synth
+        if any("vc1" in rows[i]["names"] for i in assigned):
+            if __package__:
+                from . import resynthesis
+            else:
+                import resynthesis
+            resynthesis.render(work,assigned,rows,info,path)
     results = {}
     for i in assigned:
         item = info[str(i)]

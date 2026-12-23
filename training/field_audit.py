@@ -16,9 +16,9 @@ else:
 NAMES = ("fd1", "fd0", "fd2", "sm2", "teacher")
 SECOND = ("fd1", "sm2", "teacher")
 GROUPS = ("ordinary", "transitions")
-MODEL = ""
-RUN = ""
-COMMIT = ""
+MODEL = "11ee294cfff07eeb206d9b4e7c9f25cf74d6c3fff101d691aec4061b66865408"
+RUN = "51409710008"
+COMMIT = "c13dcbd9627ea02e0375bd3f9b2b1b320f74542c"
 
 
 def verify():
@@ -48,6 +48,12 @@ def sentences(second=False):
                 seen.add(text[:-1].lower())
     groups = panels["second" if second else "first"]
     names = SECOND if second else NAMES
+    return panel(groups,names)
+
+
+def panel(groups,names):
+    if (tuple(groups) != GROUPS or any(len(g)!=24 for g in groups.values())):
+        raise ValueError("Expected two sets of 24 sentences")
     prompts = [(k, text) for k in GROUPS for text in groups[k]]
     return [dict(index=i, set=k, text=text, names=list(names)) for i, (k, text) in enumerate(prompts)]
 
@@ -79,11 +85,14 @@ def _block(data, levels, words, strata):
 
 
 def summarize(report, second=False):
-    names = SECOND if second else NAMES
+    return measure(report, SECOND if second else NAMES, sentences(second))
+
+
+def measure(report,names,prompts):
     if not isinstance(report, dict) or report.get("winner") != names[0]:
         raise ValueError("Expected the fixed field comparison")
     rows = report.get("rows")
-    vot._validate(rows, sentences(second), "quality", names)
+    vot._validate(rows, prompts, "quality", names)
     words = []
     data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in names}
     levels = {n: [] for n in names}
