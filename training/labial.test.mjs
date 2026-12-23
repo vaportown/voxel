@@ -95,3 +95,11 @@ test("condition only speech with adjacent /p/ and preserve power in the primary 
     assert.equal(applyLabial(transitions(line), rows, model, labial.pv1), rows);
   assert.throws(() => applyLabial(events, [], model, labial.pv1));
 });
+
+test("the zero-weight end of a shortened vowel never requests a ninth knot", () => {
+  const { line } = speech("/pi/.");
+  line[0][3].onset = .076;
+  line[0][1] = .164;
+  const [event] = transitions(plan(line, .03));
+  assert.ok(event.frames.every(({ k }) => k < 8));
+});

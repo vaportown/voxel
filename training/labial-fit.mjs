@@ -110,6 +110,8 @@ function evaluate(corpus, predict, model) {
     for (const event of events) {
       const scores = { nucleus: event.nucleus };
       for (const [name, mode] of Object.entries({ sm2: null, ...labial })) {
+        // Hold the vowel reference fixed while scoring each correction.
+        // A short /pVp/ can put the other edge inside this reference.
         const rows = mode ? applyLabial([event], reference, model, mode) : reference;
         const frames = errors(event, rows, targets);
         scores[name] = {

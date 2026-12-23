@@ -7,6 +7,17 @@ from . import shape_check, shape_select
 
 
 class Confirmation(unittest.TestCase):
+    def test_frozen_labial_panels(self):
+        audit = shape_check.labial_audit
+        self.assertEqual(audit.verify(), audit.MODEL)
+        with patch.object(Path, "read_bytes", side_effect=[b'{}', b'corrupt']):
+            with self.assertRaisesRegex(ValueError, "labial model"):
+                audit.verify()
+        for lane, cases in [("labialtext", audit.sentences()), ("labialpairs", audit.pairs())]:
+            settings = shape_check.options(lane)
+            self.assertEqual(shape_check.confirm_cases(audit.NAMES[0], **settings), cases)
+        self.assertIn("labialcheck", shape_check.REGRESSION)
+
     def test_all_flow_panels_use_the_same_choice_and_score_the_full_pairs(self):
         names = ["tr2", "sm2", "teacher"]
         with patch.object(shape_check.flow_select, "verify", return_value=tuple(names[:2])) as lock, \

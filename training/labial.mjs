@@ -49,7 +49,9 @@ export function transitions(score) {
       const distance = onset ? t - g.start : end - t;
       if (distance < span) {
         const u = distance * .045 / span;
-        frames.push({ i, k: 4 + Math.max(0, u * 100 - .5) });
+        const k = 4 + Math.max(0, u * 100 - .5);
+        // A distance just below span can round up to the zero-weight endpoint.
+        if (k < 8) frames.push({ i, k });
       } else if (distance < span + .02) center.push(i);
     }
     if (center.length) events.push({ side: onset ? "onset" : "coda", nucleus: g.nucleus, center, frames });

@@ -21,6 +21,7 @@ SWEEPS = {
     "phase-landing": dict(landing=1),
     "phase-onsets": dict(entry=1, rare=1),
     "phase-labial-fit": dict(labialfit=1),
+    "phase-labial": dict(labialtext=2, labialpairs=1, labialcheck=2, safety=1),
     "phase-clock": dict(transferplace=2, clockpairs=1, clockcheck=2, safety=1),
     "phase-place": dict(placetext=2, placepairs=1, placecheck=2, safety=1),
     "phase-shared": dict(shared=5, safety=1),
