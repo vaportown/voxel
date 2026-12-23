@@ -1,16 +1,16 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `judge`, `adapt`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `judge`, `adapt`, `heldout`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
 
 ## Choose a training batch without listening to clips
 
-Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations.
+Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations or [extend the pilot](#measure-300-more-pronunciations). Choose `heldout` to compare the saved profiles on 50 new sentences.
 
 ```sh
 gh workflow run envelope.yml -f model=audit
 ```
 
-Each option uses one standard Linux runner in a public repository. The audit has a three-minute limit. The two training options have ten minutes each and limit numerical libraries to one thread per process. No job schedules another run, installs weights, or calls a paid model API. Download the artifacts within one day.
+Each option uses one standard Linux runner in a public repository. The audit has a three-minute limit. The training and recognition options have ten minutes each and limit numerical libraries to one thread per process. No job schedules another run, installs weights, or calls a paid model API. Download the artifacts within one day.
 
 ### Check controls and pick new pronunciations
 
@@ -98,6 +98,52 @@ To try a candidate without installing it, extract `adaptation` into a scratch di
 ```sh
 node training/preview.mjs ../adaptation/adapted.json 'Did the driver miss our stop?' ../candidate.wav ../cmudict.dict
 ```
+
+### Measure 300 more pronunciations
+
+The [continuation](https://github.com/vaportown/voxel/actions/runs/51239104001) took 5 minutes 50 seconds on one standard Linux runner. It preserved all 68,647 training frames from the [75-pronunciation pilot](https://github.com/vaportown/voxel/actions/runs/51235963418) and added 24,277. Only the 300 training pronunciations at ranks 101–400 and 50 probes at ranks 401–450 needed new teacher features. The 25 probes at ranks 76–100 stayed out of training. The fit used the same frozen hidden layers and original output weights as its starting point. It took 0.377 seconds to update the 3,880 output parameters.
+
+| Acoustic test | Pilot | With 300 more |
+| --- | ---: | ---: |
+| 50 fresh pronunciations in 22 drills | 5.5407 dB | 5.4533 dB |
+| 25 earlier pronunciations in 12 drills | 5.6730 dB | 5.5743 dB |
+| 32 ordinary sentences | 4.3477 dB | 4.3303 dB |
+
+All 22 new drills had lower mean absolute error across 40 bands. The frame-weighted change was −0.0874 dB. A 95% bootstrap interval from 10,000 paired draws of whole drills spans −0.100 to −0.075 dB. These numbers measure agreement with the teacher.
+
+A separate 79-second [recognition run](https://github.com/vaportown/voxel/actions/runs/51240221905) placed each of the 50 reserved pronunciations in [a new sentence](heldout.json). It used the specified dictionary variants for playback and split hyphenated words for scoring. The list includes names and uncommon spellings. Compare the two profiles within each row. The other two sets repeat earlier tests.
+
+| Word edits | Pilot | With 300 more | Paired 95% interval for change in word error rate |
+| --- | ---: | ---: | ---: |
+| Wav2Vec2, 50 fresh sentences | 132 | 138 | −0.29 to +3.83 pp |
+| Whisper, 50 fresh sentences | 112 | 110 | −2.60 to +1.16 pp |
+| Wav2Vec2, 24 /p/ sentences | 30 | 31 | −1.92 to +4.00 pp |
+| Whisper, 24 /p/ sentences | 15 | 15 | −1.99 to +1.96 pp |
+| Wav2Vec2, 96 regression sentences | 83 | 81 | −0.92 to +0.30 pp |
+| Whisper, 96 regression sentences | 27 | 28 | −0.62 to +1.08 pp |
+
+The intervals use 2,000 paired resamples of whole sentences and report percentage points. All include zero. On the 342 fresh words, neither recognizer recovered any additional target spellings. Wav2Vec2 matched the same 9 of 50 target words. Whisper dropped from 10 to 8, losing “flavorists” and “unreliability.” Exact spelling penalizes plausible transcriptions of unfamiliar names. These results support keeping the candidate experimental.
+
+#### Estimate remaining English coverage
+
+The 607 training rows cover all 41 mapped sounds. The 300 additions increased pair coverage from 742 to 1,050 distinct types and triple coverage from 1,485 to 3,404. Counting within words across 135,158 dictionary pronunciations gives the following estimates. Exclude both reserved ranges and continue at rank 451. The percentages in the third column weight each context by its dictionary count.
+
+| Sequence | Distinct types seen | Occurrences covered | More pronunciations for 95% of types | More for 95% of occurrences |
+| --- | ---: | ---: | ---: | ---: |
+| Two sounds | 1,050 / 1,396 (75.2%) | 99.1% | 1,336 | 0 |
+| Three sounds | 3,404 / 19,797 (17.2%) | 61.6% | 7,963 | 3,374 |
+
+Only 387 triple types appear at least three times in training. Even the remaining 8,817 entries leave two pairs and 129 triples unseen when the probes stay reserved. Preparing 1,359 new syllables took 151.7 seconds. At that rate the 9,406 additional syllables for 95% of triple occurrences would take about 18 runner minutes for features alone. Exclude setup, further probes, and transcription from that estimate. Dictionary coverage cannot establish conversational accuracy, perceived quality, or singing performance.
+
+#### Reuse the saved profiles
+
+While the one-day artifacts are available, the manual workflow accepts `model=adapt` with `previous=51235963418` for this continuation. The [cache checks](replay.py) pin the pilot, frozen weights, plan, and feature bytes. To score the saved profiles without training, run the following command.
+
+```sh
+gh workflow run envelope.yml -f model=heldout -f previous=51235963418 -f candidate=51239104001
+```
+
+The `heldout` artifact contains the transcripts and candidate digest. In both continuation reports, `source` refers to the pilot and `fitted` to the new profile. To repeat the comparison offline from the combined `ridge-features`, pass `--previous` to [ridge.py](ridge.py) with a directory containing the pilot’s `adapted.json`. Keep the pilot in a separate directory. The combined cache stores the 22 new probes before the 12 earlier drills and 32 ordinary sentences. All 11,377 probe frames remain outside the fit.
 
 ## Measure filtered voice quality
 
