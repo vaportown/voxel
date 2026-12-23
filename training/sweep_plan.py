@@ -18,6 +18,7 @@ SWEEPS = {
     "phase-voice": dict(mask=1, ranges=4),
     "phase-transfer": dict(holdback=3, recheck=3),
     "phase-wordcheck": dict(words=3, wordcheck=3),
+    "phase-onsets": dict(entry=1, rare=1),
     "phase-diction": dict(diction=4),
     "phase-timbre": dict(vowels=1, sustain=1),
     "phase-tract": dict(tract=1),

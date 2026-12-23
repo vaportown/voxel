@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-guide","phase-diction","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
-      FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words","phase-rare"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
       PARTS: ${{ inputs.parts }}
@@ -125,7 +125,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-guide","phase-diction","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -133,7 +133,7 @@ jobs:
           name: research-phase-refine
           path: ${{ runner.temp }}/work/tuned
       - name: Restore the second envelope predictor
-        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck'
+        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -299,6 +299,14 @@ jobs:
               else
                 python training/lyric.py "$work"
               fi ;;
+            phase-entry)
+              python -m pip install --quiet praat-parselmouth==0.4.5
+              node --test training/lyric-entry.test.mjs training/entry.test.mjs
+              python -m unittest training.test_entry
+              python training/entry.py "$work" ;;
+            phase-rare)
+              python -m unittest training.test_rare_probe
+              python training/rare_probe.py "$work" ;;
             phase-vowels)
               python -m unittest training.test_word_fit
               python training/word_fit.py "$work" ;;

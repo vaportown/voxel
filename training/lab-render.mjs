@@ -75,13 +75,15 @@ export function main(work, phase, part, factory = renderer) {
     } else {
       const options = row.set === "benchmark" ? {} : { dictionary };
       if (row.set === "pace") options.speed = row.speed;
-      const planned = speech(row.input ?? row.text, options);
+      // The scoring text can omit dictionary variant numbers and compound hyphens.
+      const text = row.input ?? row.text;
+      const planned = speech(text, options);
       if (planned.guesses.length) throw Error("Unverified pronunciation");
       line = planned.line;
       if (phase === "fresh") {
-        const words = new Set(row.text.slice(0, -1).toLowerCase().split(" "));
+        const words = new Set(text.slice(0, -1).toLowerCase().split(" "));
         const lexicon = [...words].map((w) => [w, dictionary.get(w)]);
-        item.input = prepare({ text: row.text, lexicon, split: "probe" }).input;
+        item.input = prepare({ text, lexicon, split: "probe" }).input;
       }
     }
     for (const name of row.names) {
