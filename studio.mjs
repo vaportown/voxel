@@ -42,6 +42,7 @@ const delivery = {
   pitch: 175,
   expression: 1,
   intonation: el("intonation").value,
+  delivery: el("delivery").value,
   rhythm: 1,
   dictionary: null,
 };
@@ -120,13 +121,25 @@ function syncComparison() {
   el("contextual").setAttribute("aria-pressed", String(matches(1)));
 }
 function useContour() {
-  if (mode === spoken) return el("contour").checked;
+  if (mode === spoken) {
+    if (!el("contour").checked) return false;
+    const filter = el("clarity").value;
+    return filter === "off" ? true : filter;
+  }
   const value = el("sungContour").value;
   return value === "sung" ? "sung" : value === "speech";
 }
-el("contour").onchange = el("sungContour").onchange = refresh;
+el("contour").onchange = () => {
+  el("clarity").disabled = !el("contour").checked;
+  refresh();
+};
+el("clarity").onchange = el("sungContour").onchange = refresh;
 el("accent").onchange = (event) => {
   mode.accent = event.target.value;
+  refresh();
+};
+el("delivery").onchange = (event) => {
+  delivery.delivery = event.target.value;
   refresh();
 };
 el("intonation").onchange = (event) => {

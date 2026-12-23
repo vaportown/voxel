@@ -38,6 +38,30 @@ Speech accepts up to 10,000 characters and ten minutes of planned audio. It uses
 
 Speed runs from 0.65 to 1.6 times the default rate. Pitch sets the center from 115 to 240 Hz and defaults to 175 Hz. Expression scales the pitch contour from 0 (level) to 1.5. Speed and expression default to 1. Commas add short pauses. Periods and most wh-questions end low. Other questions rise. Choose **Intonation** or pass `--intonation auto`, `rise`, `fall`, `level`, or `fall-rise`. Automatic uses punctuation. Level holds pitch throughout. The other settings change the ending of each sentence. You can pass the same value as `intonation` to `speech()`. Intonation changes pitch. Choose pronunciation separately.
 
+### Try learned phrasing
+
+```sh
+node speak.mjs "Are you coming home?" --delivery full --out phrasing.wav
+```
+
+Choose **Phrasing** in Speech or pass `delivery` to `speech()`. The default `classic` keeps the rule-based pitch and contextual timing. Use `pitch` or `timing` to change one, `full` to change both, or `half` to blend both halfway with Classic. The model learns phrase shape and syllable timing from 240 synthetic sentences.
+
+Learned pitch uses **Automatic** intonation. Manual intonation overrides it. Commas keep the continuation contour. **Pitch** sets the center and **Expression** scales the movement. **Rhythm** controls the timing blend, so 0 bypasses learned timing. Singing follows your score.
+
+Learned pitch can give a question a falling ending. Select **Rise** when you need a specific ending. For the [comparison with Kokoro](training/README.md#compare-speech-with-kokoro), try `--delivery timing`. On 235 test words, Whisper tiny.en made two fewer word edits than with Classic and Wav2Vec2 made two more.
+
+### Adjust spectral contrast
+
+```sh
+node speak.mjs "Are you coming home?" --delivery full --clarity combined --out contrast.wav
+```
+
+Turn on **Learned spectrum** in Speech and choose **Spectral contrast**. **Resonances** sharpens peaks in the predicted spectrum. **Attacks** emphasizes changes over time. **Both** combines them. The CLI accepts `--clarity formants`, `attacks`, `combined`, or `off` (default). The controls limit changes to 5 dB per band and add no audio lookahead.
+
+### Compare with Kokoro
+
+Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#compare-speech-with-kokoro) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic and 13 for Kokoro bf_emma. Wav2Vec2 counted 95 and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
+
 ### Choose a pronunciation
 
 Select the **Pronunciation** example. Switch between **Dictionary**, **US English**, and **British English** below the editor. Watch the IPA labels on the pitch plot. Speech and singing keep separate choices.
@@ -103,7 +127,7 @@ const baseline = renderVoice(line, {}, false) // Bypass Learned spectrum
 
 The speech planner returns a score with onset and coda durations, three pitch targets, and a level for each syllable. Speech ignores musical vibrato and glide. Call `read(block)` until it returns zero, or use `renderVoice` to get the whole take as a `Float32Array`.
 
-Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Pass `true` for the speech model in either mode or `"sung"` for the singing model on a score. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
+Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. For speech, pass `"formants"`, `"attacks"`, or `"combined"` for spectral contrast. Pass `true` for the speech model in either mode or `"sung"` for the singing model on a score. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
 
 ## Compare conversational speech
 

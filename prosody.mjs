@@ -97,8 +97,7 @@ export function rhythmFeatures(tokens, i) {
   };
 }
 
-function contextualTiming(tokens, i, weights) {
-  const x = rhythmFeatures(tokens, i);
+function contextualTiming(x, weights) {
   const [start, vowel, end] = predict(x, weights);
   return [
     clamp(start, 0.025 * x.left, 0.115 * x.left),
@@ -118,34 +117,92 @@ function shortGestures(phones, seconds) {
   return total;
 }
 
+// Fit the same pitch knots the source interpolates. Stress, distance to
+// the focus, and question type can each affect the turn at the end.
+export function deliveryFeatures(tokens, mark, accent = strengths(tokens)) {
+  const last = tokens.length - 1;
+  const focus = focusIndex(accent);
+  const question = mark === "?";
+  const rising = question && !wh.test(tokens[0].word);
+  return tokens.map((token, i) => {
+    const position = i / Math.max(1, last);
+    const final = +(i === last);
+    const tail = Math.max(0, 1 - (last - i) / 3);
+    const strength = accent[i];
+    return {
+      ...rhythmFeatures(tokens, i),
+      position,
+      arc: 4 * position * (1 - position),
+      short: Math.min(1, 4 / tokens.length),
+      second: +(i === 1),
+      focus: +(i === focus),
+      preFocus: +(i + 1 === focus),
+      postFocus: +(i > focus),
+      strength,
+      firstStrong: +(i === 0) * strength,
+      finalStrong: final * strength,
+      prior: accent[i - 1] ?? 0,
+      next: accent[i + 1] ?? 0,
+      strongTail: tail * strength,
+      question: +question,
+      questionTail: +question * tail,
+      questionEnd: +question * final,
+      rising: +rising,
+      riseTail: +rising * tail,
+      riseFocus: +(rising && i === focus),
+      riseEnd: +rising * final,
+      exclamation: +(mark === "!"),
+    };
+  });
+}
+
+const wh = /^(who|where|what|why|how|when|which)$/i;
+function strengths(tokens) {
+  return tokens.map(({ stress, word }, i) =>
+    stress === 0
+      ? 0.12
+      : weak.has(word) && i < tokens.length - 1
+        ? 0.23
+        : stress === 2
+          ? 0.55
+          : 1,
+  );
+}
+
+function focusIndex(accent) {
+  const i = accent.lastIndexOf(1);
+  return i < 0 ? accent.length - 1 : i;
+}
+
+const blend = (a, b, mix) => a + mix * (b - a);
+
+export const deliveryModes = {
+  classic: { pitchMix: 0, timingMix: 0 },
+  pitch: { pitchMix: 1, timingMix: 0 },
+  timing: { pitchMix: 0, timingMix: 1 },
+  half: { pitchMix: 0.5, timingMix: 0.5 },
+  full: { pitchMix: 1, timingMix: 1 },
+};
+
 export function phrase(
   tokens,
   mark,
   { pitch, speed, expression, intonation = "auto", rhythm = 0 },
   weights,
   contextual,
+  profile,
 ) {
   const base = 69 + 12 * Math.log2(pitch / 440);
   const n = tokens.length;
-  const accent = tokens.map(({ stress, word }, i) =>
-    stress === 0
-      ? 0.12
-      : weak.has(word) && i < n - 1
-        ? 0.23
-        : stress === 2
-          ? 0.55
-          : 1,
-  );
-  let focus = accent.lastIndexOf(1);
-  if (focus < 0) focus = n - 1;
+  const accent = strengths(tokens);
+  const focus = focusIndex(accent);
+  const features = profile ? deliveryFeatures(tokens, mark, accent) : null;
   // A yes/no question rises across the final stress. Wh-questions
   // normally end low. The knots at syllable boundaries are shared.
   const ending = mark === "," ? "auto" : intonation;
   const rising =
     ending === "rise" ||
-    (ending === "auto" &&
-      mark === "?" &&
-      !/^(who|where|what|why|how|when|which)$/i.test(tokens[0].word));
+    (ending === "auto" && mark === "?" && !wh.test(tokens[0].word));
   const emphatic = ending === "auto" && mark === "!";
   const terminal = rising ? 4.4 : mark === "," ? 1.4 : emphatic ? -4.2 : -3.6;
   const contour = (offset) =>
@@ -162,6 +219,17 @@ export function phrase(
         ? terminal
         : 0.5 * (centers[i - 1] + centers[i]) - 0.8,
   );
+  if (features && profile.pitchMix && intonation === "auto" && mark !== ",") {
+    const mix = profile.pitchMix;
+    const targets = features.map((x) => predict(x, profile.pitch));
+    for (let i = 0; i < n; i++) {
+      const [left, center] = targets[i];
+      const edge = i ? (targets[i - 1][2] + left) / 2 : left;
+      edges[i] = blend(edges[i], clamp(edge, -7, 7), mix);
+      centers[i] = blend(centers[i], clamp(center, -7, 7), mix);
+    }
+    edges[n] = blend(edges[n], clamp(targets[n - 1][2], -7, 7), mix);
+  }
   if (ending === "fall-rise") {
     // Put the dip inside the final syllable, even in a one-word answer.
     edges[n - 1] = Math.max(0.25, edges[n - 1]);
@@ -175,7 +243,11 @@ export function phrase(
     const original = [a, b * (0.65 + 0.35 * strength), c];
     let parts = original;
     if (rhythm) {
-      const target = contextualTiming(tokens, i, contextual);
+      let target = contextualTiming(rhythmFeatures(tokens, i), contextual);
+      if (features && profile.timingMix) {
+        const trained = contextualTiming(features[i], profile.timing);
+        target = target.map((t, k) => blend(t, trained[k], profile.timingMix));
+      }
       parts = original.map((x, j) => x + (target[j] - x) * rhythm);
     }
     if (/[ɾʔ]/u.test(ipa)) {

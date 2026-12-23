@@ -477,6 +477,29 @@
             <p id="contourHelp">Turn off to bypass the speech filter.</p>
           </div>
           <div class="row compare">
+            <label for="clarity">Spectral contrast</label>
+            <select id="clarity" aria-describedby="contourHelp">
+              <option value="off">Off</option>
+              <option value="formants">Resonances</option>
+              <option value="attacks">Attacks</option>
+              <option value="combined">Both</option>
+            </select>
+          </div>
+          <div class="row compare">
+            <label for="delivery">Phrasing</label>
+            <select id="delivery" aria-describedby="deliveryHelp">
+              <option value="classic">Classic</option>
+              <option value="pitch">Learned pitch</option>
+              <option value="timing">Learned timing</option>
+              <option value="half">Half of both</option>
+              <option value="full">Both</option>
+            </select>
+            <p id="deliveryHelp">
+              For learned pitch, choose Automatic intonation. For learned timing,
+              raise Rhythm above 0.
+            </p>
+          </div>
+          <div class="row compare">
             <label for="intonation">Intonation</label>
             <select id="intonation">
               <option value="auto">Automatic</option>
