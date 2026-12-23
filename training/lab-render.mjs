@@ -13,6 +13,7 @@ import { correct } from "./lab-predict.mjs";
 import { shapeSource } from "./lab-source.mjs";
 import { singVariants, songCases, songNames } from "./lab-song.mjs";
 import { matchStopClock } from "./place-clock.mjs";
+import { markWords } from "./nuclei.mjs";
 import { obstruents } from "./protect.mjs";
 import { prepare } from "./phones.mjs";
 import { pathToFileURL } from "node:url";
@@ -81,7 +82,7 @@ export function main(work, phase, part, factory = renderer) {
       const text = row.input ?? row.text;
       const planned = speech(text, options);
       if (planned.guesses.length) throw Error("Unverified pronunciation");
-      line = planned.line;
+      line = row.names.includes("nj1") ? markWords(planned.line, text, options.dictionary) : planned.line;
       if (row.clock !== undefined) {
         if (phase !== "fresh" || row.set !== "listening") throw Error("Unexpected paired clock");
         const anchor = speech(row.clock, options);
@@ -96,14 +97,15 @@ export function main(work, phase, part, factory = renderer) {
     }
     const protect = row.names.includes("pr1");
     if (protect) item.obstruents = obstruents(line);
+    // In fresh comparisons the dry sources have their own scores.
+    // In regression, render them privately for the corresponding decoder.
+    const paired = row.names.includes("nj1");
     for (const requested of row.names) {
-      // One fd1 render feeds all reconstructions. Regression omits fd1
-      // from the reported voices but uses it for the same comparison.
-      if (protect && (requested === "pr1" || requested === "pr2" || requested === "pr3")) continue;
-      // Fresh panels score both source waveforms. Regression needs a private
-      // fd1 take so the evaluator can synthesize vc1 before recognition.
-      if (requested === "teacher" || (phase === "fresh" && (requested === "vc1" || requested === "vc0"))) continue;
-      const name = phase === "regression" && requested === "vc1" ? "fd1" : requested;
+      if (requested === "teacher" || ["pr2", "pr3"].includes(requested)) continue;
+      if (requested === "pr1" && !paired) continue;
+      if (phase === "fresh" && ["nj1", "pr1", "vc1", "vc0"].includes(requested)) continue;
+      const name = requested === "nj1" ? "nj0"
+        : requested === "vc1" || requested === "pr1" ? "fd1" : requested;
       if (!/^[a-zA-Z0-9]+$/.test(name)) throw Error("Invalid variant name");
       const start = performance.now();
       const pcm = songs ? variants[name].pcm : render(name, line);

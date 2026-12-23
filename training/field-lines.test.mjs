@@ -12,7 +12,7 @@ function panels() {
   const field = read("field-lines");
   assert.deepEqual(Object.keys(field), ["first", "second"]);
   return [field.first, field.second, read("resynthesis-lines"), read("rebuild-lines"), read("restore-lines"),
-    read("protect-lines"), read("retain-lines")];
+    read("protect-lines"), read("retain-lines"), read("nuclei-lines"), read("joins-lines")];
 }
 
 test("field and resynthesis panels share no three-word sequence with training or earlier panels", () => {

@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import wave
 
-from . import protect, resynthesis
+from . import nuclei, protect, resynthesis
 
 
 def export(work, out, parts):
@@ -14,7 +14,9 @@ def export(work, out, parts):
         raise ValueError("Expected one or two workers")
     # Part zero gets these rows in both the single and split run.
     rows = json.loads((work / "fresh.json").read_bytes())
-    if rows == protect.sentences("fieldprotect")[::parts]:
+    if rows == nuclei.sentences("fieldnuclei")[::parts]:
+        voices = nuclei.NAMES[:-1]
+    elif rows == protect.sentences("fieldprotect")[::parts]:
         voices = protect.NAMES[:-1]
     elif rows == resynthesis.sentences("rebuild")[::parts]:
         voices = ("sm2", "fd1", "vc0", "vc1")

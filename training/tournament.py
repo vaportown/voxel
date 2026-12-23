@@ -97,7 +97,13 @@ def worker(work, phase, part):
             pcm, _ = synth(info[str(i)]["input"])
             pcm.tofile(path(i, "teacher"))
         del synth
-    if phase in ("fresh", "regression") and any("pr1" in rows[i]["names"] for i in assigned):
+    if phase in ("fresh", "regression") and any("nj1" in rows[i]["names"] for i in assigned):
+        if __package__:
+            from . import nuclei
+        else:
+            import nuclei
+        nuclei.render(work, assigned, rows, info, path, regression=phase == "regression")
+    elif phase in ("fresh", "regression") and any("pr1" in rows[i]["names"] for i in assigned):
         if __package__:
             from . import protect
         else:
