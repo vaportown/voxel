@@ -41,6 +41,20 @@ jobs:
         with:
           python-version: '3.11'
       - run: mkdir -p "$RUNNER_TEMP/work"
+      - name: Restore shared speech judges
+        if: inputs.parts > 1
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/judges
+          key: voxel-judges-${{ hashFiles('training/recognize.py', 'training/whisper_check.py', 'training/lab_quality.py') }}
+          fail-on-cache-miss: true
+      - name: Restore shared Kokoro weights
+        if: inputs.parts > 1 && (inputs.lane == 'phase-held' || inputs.lane == 'phase-holdback')
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/teacher
+          key: voxel-teacher-${{ hashFiles('training/teacher.py') }}
+          fail-on-cache-miss: true
       - name: Restore the connected phrase features, profile, and coverage plan
         if: inputs.lane != 'classic' && inputs.lane != 'lab-song' && inputs.lane != 'harmonics' && !contains(fromJSON('["phase-singing","phase-oracle","phase-thirds"]'), inputs.lane)
         uses: actions/download-artifact@v4
@@ -230,6 +244,10 @@ jobs:
             python -m unittest training.test_shape training.test_shape_select training.test_shape_audit training.test_shape_compare training.test_sweep_plan training.test_sweep
           fi
           if [ "$PARTS" -gt 1 ]; then
+            mv "$RUNNER_TEMP/judges/"{recognizer,whisper,utmos} "$work/"
+            if [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ]; then
+              mv "$RUNNER_TEMP/teacher/kokoro" "$work/"
+            fi
             case "$LANE" in
               phase-held|phase-again|phase-holdback|phase-recheck)
                 if [ "$PART" = 0 ]; then python -m unittest training.test_shape_check; fi ;;

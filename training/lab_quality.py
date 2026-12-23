@@ -19,12 +19,17 @@ DIGEST = "ece7ddb0999d0f12ffe8d7586b3618b8b6fa89269b5152288e4440d686409f69"
 SIZE = 411462406
 
 
-def predictor(work):
-    import onnxruntime as ort
+def weights(work):
     path = teacher.asset(work / "utmos", NAME, repo=REPO, revision=REVISION,
                          pins={NAME: DIGEST}, max_bytes=SIZE)
     if Path(path).stat().st_size != SIZE:
         raise ValueError("Unexpected UTMOS size")
+    return path
+
+
+def predictor(work):
+    import onnxruntime as ort
+    path = weights(work)
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
     options.inter_op_num_threads = 1

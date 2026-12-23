@@ -610,7 +610,7 @@ jobs:
   phase-plan:
     if: github.event.repository.private == false && startsWith(inputs.model, 'phase')
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 6
     outputs:
       workers: ${{ steps.plan.outputs.workers }}
       collect: ${{ steps.plan.outputs.collect }}
@@ -624,6 +624,30 @@ jobs:
           MODEL: ${{ inputs.model }}
           RUNNERS: ${{ inputs.runners || '6' }}
         run: python3 training/sweep_plan.py "$MODEL" "$RUNNERS" >> "$GITHUB_OUTPUT"
+
+      # A cache miss costs one set of downloads, regardless of shard count.
+      - name: Look up pinned speech judges
+        if: steps.plan.outputs.collect != '[]'
+        id: judges
+        uses: actions/cache@v5
+        with:
+          lookup-only: true
+          path: ${{ runner.temp }}/judges
+          key: voxel-judges-${{ hashFiles('training/recognize.py', 'training/whisper_check.py', 'training/lab_quality.py') }}
+      - name: Fetch and verify Wav2Vec2, Whisper, and UTMOS
+        if: steps.judges.outcome == 'success' && steps.judges.outputs.cache-hit != 'true'
+        run: python3 training/sweep.py prefetch "$RUNNER_TEMP/judges" judges
+      - name: Look up the pinned teacher for fresh speech
+        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback')
+        id: teacher
+        uses: actions/cache@v5
+        with:
+          lookup-only: true
+          path: ${{ runner.temp }}/teacher
+          key: voxel-teacher-${{ hashFiles('training/teacher.py') }}
+      - name: Fetch and verify Kokoro and bf_emma
+        if: steps.teacher.outcome == 'success' && steps.teacher.outputs.cache-hit != 'true'
+        run: python3 training/sweep.py prefetch "$RUNNER_TEMP/teacher" teacher
 
   # Flatten the lanes and prompt partitions into one bounded matrix.
   phase:

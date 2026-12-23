@@ -16,6 +16,18 @@ FRESH = ("held", "holdback")
 REGRESSION = ("again", "recheck")
 
 
+def prefetch(work, bundle):
+    # Called before the matrix on a cold cache. The workers recheck the
+    # same pinned digests before loading any downloaded model.
+    if bundle == "judges":
+        t.parallel((t.quality96.prefetch, work), (phase.lab_quality.weights, work))
+    elif bundle == "teacher":
+        for name in t.teacher.PINS:
+            t.teacher.asset(work / "kokoro", name)
+    else:
+        raise ValueError("Unknown sweep models")
+
+
 def panel(work, lane):
     """Rebuild the full case list in both worker and collector from pinned inputs."""
     if lane in FRESH + REGRESSION:
@@ -145,10 +157,13 @@ def collect(root, lane, parts):
 
 
 if __name__ == "__main__":
-    _, command, root, lane, parts, *extra = sys.argv
-    if command == "measure" and len(extra) == 1:
-        measure(Path(root).resolve(), lane, int(extra[0]), int(parts))
-    elif command == "collect" and not extra:
-        collect(Path(root).resolve(), lane, int(parts))
+    _, command, root, name, *args = sys.argv
+    work = Path(root).resolve()
+    if command == "prefetch" and not args:
+        prefetch(work, name)
+    elif command == "measure" and len(args) == 2:
+        measure(work, name, int(args[1]), int(args[0]))
+    elif command == "collect" and len(args) == 1:
+        collect(work, name, int(args[0]))
     else:
-        raise ValueError("Expected measure ROOT LANE PARTS PART or collect ROOT LANE PARTS")
+        raise ValueError("Invalid sweep action or partition arguments")

@@ -120,3 +120,23 @@ class Assemble(unittest.TestCase):
             rows[3][key] = dict(reversed(rows[3][key].items()))
             with self.assertRaises(ValueError):
                 sweep.assemble("ranges", "develop", cases, bundles)
+
+
+class Prefetch(unittest.TestCase):
+    def test_only_requested_weights_are_fetched_on_a_cold_cache(self):
+        from pathlib import Path
+        root = Path("shared")
+        with patch.object(sweep.t.quality96, "prefetch") as decoders, \
+                patch.object(sweep.phase.lab_quality, "weights") as ratings, \
+                patch.object(sweep.t.teacher, "asset") as teacher:
+            sweep.prefetch(root, "judges")
+            decoders.assert_called_once_with(root)
+            ratings.assert_called_once_with(root)
+            teacher.assert_not_called()
+            sweep.prefetch(root, "teacher")
+            self.assertEqual([call.args for call in teacher.call_args_list],
+                             [(root / "kokoro", name) for name in sweep.t.teacher.PINS])
+            with self.assertRaises(ValueError):
+                sweep.prefetch(root, "unknown")
+            decoders.assert_called_once()
+            ratings.assert_called_once()
