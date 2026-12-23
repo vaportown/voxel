@@ -1,6 +1,7 @@
 // Split vowel power between two independent three-pass projections.
 // The main carrier keeps the tract, consonant releases and oscillator phase.
 // The second carrier supplies aspiration through a separate noise filter.
+import { applyCycle } from "./cycle-power.mjs";
 import { gestureMix } from "../contour.mjs";
 import { vowel } from "../plan.mjs";
 import { color } from "../quality.mjs";
@@ -140,6 +141,7 @@ export function synthesize(source, inputs, adjusted, config) {
       // Preserve intentional alternate-cycle roughness.
       for (let k = start; k < Math.min(start + 240, frames); k++) gate[k] *= 1 - roughness;
       const [tone, air] = splitPower(target, gate[start], breath, config.crossover);
+      if (config.periodicity) applyCycle(tone, air, inputs[i], hz > 0, config.periodicity);
       toneTargets.push(tone);
       noiseTargets.push(air);
     }
