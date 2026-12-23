@@ -9,7 +9,7 @@ if __package__:
 else:
     import phase, phase_select, phone_select, shape, shape_select, tournament as t
 
-RUN = "pending"
+RUN = "51363571346"
 CONTROLS = ["m4", "rp2", "sm2"]
 CHALLENGERS = ["wb0", "wb1", "wb2", "wb3", "vv0", "vv1", "vv2", "vv3", "wv0", "wv1"]
 

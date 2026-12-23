@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -122,9 +123,39 @@ class Assemble(unittest.TestCase):
                 sweep.assemble("ranges", "develop", cases, bundles)
 
 
+class Diction(unittest.TestCase):
+    def test_word_panels_assign_sm2_and_keep_regression_sentinels(self):
+        work = Path("experiment")
+        names = ("wb1", "sm2")
+        with patch.object(sweep.shape_check, "verify", return_value=names) as verify:
+            stage, models, rows = sweep.panel(work, "words")
+            self.assertEqual((stage, models), ("fresh", names))
+            self.assertEqual(len(rows), 48)
+            self.assertEqual(rows[0]["names"], ["wb1", "sm2", "rp2", "teacher"])
+            self.assertTrue(verify.call_args.kwargs["words"])
+            prompts = [dict(index=i, set="benchmark", text=f"Test line {i}.") for i in range(5)]
+            pins = dict.fromkeys(("plan.json", "adapt-report.json"), sweep.sha256(b"cache").hexdigest())
+            with patch.dict(sweep.t.PINS, pins), patch.object(Path, "read_bytes", return_value=b"cache"), \
+                    patch.object(sweep.t, "previous", return_value={"benchmark": prompts}):
+                stage, models, rows = sweep.panel(work, "wordcheck")
+            self.assertEqual((stage, models), ("regression", names))
+            self.assertTrue(verify.call_args.kwargs["words"])
+            for i, row in enumerate(rows):
+                self.assertEqual(row["names"], [*names, "base"] if i in (0, 2, 4) else list(names))
+
+    def test_word_lanes_require_broad_model_even_for_non_sm_winners(self):
+        work = Path("experiment")
+        with patch.object(Path, "exists", return_value=False):
+            for lane, stage in (("diction", "develop"), ("words", "fresh"), ("wordcheck", "regression")):
+                files = sweep.replay_files(work, lane, stage)
+                self.assertIn("out/broad-net.json", files)
+                self.assertEqual("cache/plan.json" in files, stage == "regression")
+                self.assertEqual("cache/adapt-report.json" in files, stage == "regression")
+            self.assertNotIn("out/broad-net.json", sweep.replay_files(work, "newtext", "fresh"))
+
+
 class Prefetch(unittest.TestCase):
     def test_only_requested_weights_are_fetched_on_a_cold_cache(self):
-        from pathlib import Path
         root = Path("shared")
         with patch.object(sweep.t.quality96, "prefetch") as decoders, \
                 patch.object(sweep.phase.lab_quality, "weights") as ratings, \
