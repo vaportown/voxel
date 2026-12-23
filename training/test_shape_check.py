@@ -27,6 +27,24 @@ class Confirmation(unittest.TestCase):
         self.assertEqual(report["audit"]["combined"]["values"]["sm2"]["matched"], 32)
         self.assertEqual(len(shape_check.confirm_cases(names[0], flow="passage")), 48)
 
+    def test_exploratory_anchors_cannot_raise_fresh_place_scores(self):
+        rows = shape_check.confirm_cases("pc2", flow="placepairs")
+        for row in rows:
+            names = row.pop("names")
+            anchor = row["group"] == "anchor"
+            text = row["text"][:-1].lower() if anchor else ""
+            row["heard"] = {n: dict(ctc=text, whisper=text) for n in names}
+            row["quality"] = {n: dict(utmos=4. if anchor else 2., equalEdges=3. if anchor else 1.) for n in names}
+            row["losses"] = {n: [1., 2.] if anchor else [2., 1.] for n in names}
+        with patch("builtins.print"):
+            report = shape_check.confirm_report("pc2", rows, flow="placepairs")
+        self.assertEqual((len(report["rows"]), len(report["anchorRows"])), (32, 4))
+        self.assertEqual(report["scores"]["pc2"]["ctc"]["hits"], 0)
+        self.assertEqual(report["quality"]["pc2"], 2.)
+        self.assertEqual(report["equalEdges"]["pc2"], 1.)
+        self.assertEqual(report["audit"]["combined"]["values"]["pc2"]["matched"], 0)
+        self.assertEqual(report["audit"]["anchors"]["tip"]["values"]["pc2"]["matched"], 1)
+
     def test_both_word_lanes_verify_the_diction_lock(self):
         work = Path("experiment")
         for lane in ("words", "wordcheck"):

@@ -32,7 +32,7 @@ export function renderer(work, transform) {
     const baseline = () => inputs.map(predict);
     let rows;
     if (transform && name !== "base" && !/^(?:[rcw]\d\d|[eds]\d)$/.test(name)) {
-      const result = transform(name, source, inputs, baseline);
+      const result = transform(name, source, inputs, baseline, line);
       if (result instanceof Float32Array) return result;
       rows = result;
     } else rows = baseline();

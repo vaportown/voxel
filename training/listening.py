@@ -119,8 +119,13 @@ def validate_rows(rows, names, planned):
 
 def summarize(rows, names):
     """Positive paired deltas favor the first voice. Units are accuracy fractions."""
-    validate_rows(rows, names, cases(names))
+    return summarize_panel(rows, names, cases(names), GROUPS)
+
+
+def summarize_panel(rows, names, planned, groups):
+    """Resample complete pairs within the groups of a fixed panel."""
+    validate_rows(rows, names, planned)
     observations = {n: [_pair(a, b, n) for a, b in zip(rows[::2], rows[1::2], strict=True)] for n in names}
-    strata = [[r["pair"] for r in rows[::2] if r["group"] == group] for group in GROUPS]
+    strata = [[r["pair"] for r in rows[::2] if r["group"] == group] for group in groups]
     return dict(challenger=names[0], seed=SEED, draws=DRAWS, combined=_block(observations, names, strata),
-                **{g: _block(observations, names, [s]) for g, s in zip(GROUPS, strata, strict=True)})
+                **{g: _block(observations, names, [s]) for g, s in zip(groups, strata, strict=True)})
