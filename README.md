@@ -78,6 +78,29 @@ Split `sm2` and `fd1` speech into takes of at most 30 seconds including the lead
 
 With Vite, set `worker: { format: "es" }` to split the worker's speech and singing downloads. If your build copies modules as assets, pass same-origin `processorURL` and `workerURL` to `createVoxel`. Copy the package's module tree alongside the worker. For a browser check from the source tree, install Playwright Core and its Chromium and WebKit builds, then run `node tools/browser-smoke.mjs`. It inspects eight in-memory channels at 44.1 and 48 kHz.
 
+### Load a voice pack
+
+Use the included English voice offline or select a signed `.vxp` file per character. Both support the same calls. This example takes a public key from your trusted application build and a download location from your asset catalog.
+
+```js
+import { english, loadVoicePack } from "voxel/packs"
+import { speech } from "voxel/speech"
+
+async function compare(url, publicKey) {
+  const pack = await loadVoicePack(await fetch(url), {
+    id: "english-demo", revision: 1, publicKey
+  })
+  const { line } = speech("Can you hear me?")
+  return Promise.all([english, pack].map(p => p.renderSpeech(line)))
+}
+```
+
+For game audio, pass the returned handle to `scene.prepare(line, { pack })`. Set a scene default with `createVoxel(context, { pack })` and switch back with `{ pack: english }`. Each worker reuses the last voice for consecutive takes in the same mode. You can also call `await pack.renderSinging(line, voice, preset)` for 24 kHz mono PCM. Inspect `pack.modes` before selecting a speech-only or singing-only voice. A missing mode or a failed verification raises an error. The physical preset uses no pack.
+
+`loadVoicePack` accepts a successful fetch response, a `Uint8Array`, or an `ArrayBuffer`. Pin the expected ID, revision, and DER-encoded SPKI public key independently of the download. Use Web Crypto on HTTPS, localhost, or Node 22 or later. A v1 file starts with a 64-byte ECDSA P-256 signature in raw format over the remaining bytes, using SHA-256. The [decoder](pack-format.mjs) accepts up to 4 MiB of UTF-8 JSON with the format `voxel-voice-v1`, an ID, a positive revision, a language tag, and one or both acoustic models. The runtime checks the signature before parsing and executes no downloaded code. It stores no payment details and makes no license requests.
+
+A pack supplies weights for the current acoustic models. Its language tag describes the voice. Text planning uses English, and scores must use the supported IPA inventory. The public package includes the runtime and English models under the [repository license](LICENSE). Historical experiments remain available in the source checkout. Keep future training pipelines, unreleased voices, and licensed bundles outside this repository.
+
 ## Speak English offline
 
 In Speech, choose **Water glasses** and press **Play**. Turn off **Learned spectrum** and play it again. The CLI makes the same comparison with `--no-contour`. Both takes use the same pronunciations, timing, pitch targets, and vowel filter.

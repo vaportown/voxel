@@ -1,6 +1,6 @@
 {
   "name": "voxel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Program English speech and four-part singing in a browser or in Node.",
@@ -8,6 +8,7 @@
   "repository": "github:vaportown/voxel",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {
+    "./packs": "./packs.mjs",
     "./speech": "./speech-runtime.mjs",
     "./singing": "./singing.mjs",
     "./album": "./album.mjs",
@@ -19,9 +20,12 @@
   },
   "sideEffects": ["./processor.mjs", "./render-worker.mjs"],
   "files": [
-    "*.d.mts",
+    "album.d.mts", "cpu-speech.d.mts", "plan.d.mts", "singing.d.mts",
+    "speech-runtime.d.mts", "worklet.d.mts", "packs.d.mts",
+    "packs.mjs", "pack-format.mjs", "pack-render.mjs", "pack-state.mjs",
+    "speech-engine.mjs", "singing-engine.mjs", "english-speech.mjs", "english-singing.mjs",
     "accents.mjs", "album.mjs", "contacts.mjs", "contacts-profile.mjs",
-    "contour.mjs", "contour-profile.mjs", "cpu/*.mjs", "cpu-speech.mjs",
+    "contour.mjs", "contour-profile.mjs", "cpu/acoustic.mjs", "cpu/field.mjs", "cpu/waveform.mjs", "cpu/weights.mjs", "cpu-speech.mjs",
     "delivery-profile.mjs", "english.mjs", "envelope.mjs", "native-rate.mjs",
     "plan.mjs", "processor.mjs", "profile.mjs", "prosody.mjs", "quality.mjs",
     "render-worker.mjs", "rhythm.mjs", "score.mjs", "singer.mjs", "singing.mjs",

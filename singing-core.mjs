@@ -1,14 +1,9 @@
 // Both spectral models use the same physical excitation, note clock,
 // and phone boundaries.
 import { contextDimensions, frames, predictor } from "./contour.mjs";
-import songProfile from "./song-profile.mjs";
-import speechProfile from "./contour-profile.mjs";
 import { vowel } from "./plan.mjs";
 import { Singer, rate } from "./singer.mjs";
 import { reconstruct } from "./trajectory.mjs";
-
-const sung = predictor(songProfile);
-const spoken = predictor(speechProfile);
 
 function ease(x) {
   const u = Math.min(1, Math.max(0, x));
@@ -84,10 +79,19 @@ export function carrier(line, voice) {
   return { pcm, cycles, score: singer.score };
 }
 
+// Compile both predictors once per voice. The research renderer also
+// requests the intermediate spectra for its half-strength comparison.
+export function createSynthesizer({ song, speech }) {
+  if (song?.version !== 3 || speech?.version !== 2)
+    throw Error("Expected a version 3 song model and a version 2 speech model");
+  const sung = predictor(song), spoken = predictor(speech);
+  return (line, voice, halfCore = false) => synthesize(line, voice, halfCore, sung, spoken);
+}
+
 // Start with the singing model for the consonants and vowel edges.
 // Blend in the speech model inside each vowel. Its reference level
 // comes from a separate reconstruction of the singing spectrum.
-export function synthesize(line, voice, halfCore = false) {
+function synthesize(line, voice, halfCore, sung, spoken) {
   const { pcm: input, score, cycles } = carrier(line, voice);
   const groups = nuclei(score);
   const count = Math.ceil(input.length / 240);

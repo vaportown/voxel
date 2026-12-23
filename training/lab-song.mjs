@@ -3,9 +3,11 @@
 import { readFileSync } from "node:fs";
 import { plan } from "../plan.mjs";
 import { speech } from "../speech.mjs";
-import { energy, nuclei, size, synthesize } from "../singing-core.mjs";
+import { createSynthesizer, energy, nuclei, size } from "../singing-core.mjs";
+import english from "../english-singing.mjs";
 export { nuclei };
 
+const synthesize = createSynthesizer(english);
 export const songNames = ["song", "speechCore", "halfCore"];
 
 export function songCases() {
