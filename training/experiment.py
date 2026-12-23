@@ -16,11 +16,11 @@ else:
 HERE = Path(__file__).resolve().parent
 
 
-def labels(work, part):
+def labels(work, part, parts=2, *, tokens=False):
     import numpy as np
     synth = synthesizer(work, 1.0)
     rows = json.loads((work / "manifest.json").read_text())
-    for index in range(part, len(rows), 2):
+    for index in range(part, len(rows), parts):
         row = rows[index]
         pcm, frames = synth(row["input"])
         energy = (pcm[:len(pcm)//240*240].reshape(-1, 240)**2).mean(axis=1)
@@ -34,9 +34,12 @@ def labels(work, part):
             spans.append([at, at+onset, at+onset+vowel, finish])
             at = finish
         (work / f"{index}-alignment.json").write_text(json.dumps(spans, allow_nan=False))
+        if tokens:
+            edges = np.r_[max(0, frames[0]-3), frames[1:-1]].cumsum() * .025
+            (work / f"{index}-edges.json").write_text(json.dumps(edges.tolist(), allow_nan=False))
         pcm.astype("<f4").tofile(work / f"{index}-teacher.f32")
-        if (index//2+1) % 10 == 0:
-            print(f"Worker {part} aligned {index//2+1} examples")
+        if (index//parts+1) % 10 == 0:
+            print(f"Worker {part} aligned {index//parts+1} examples")
 
 
 def fit(work, expanded=False, initialize=None):

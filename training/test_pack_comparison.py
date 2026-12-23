@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 import wave
 
-from training.pack_comparison import pack
+from training.pack_comparison import pack, pack_contacts
 
 
 def samples(uri):
@@ -57,6 +57,30 @@ class ComparisonTest(unittest.TestCase):
             rms = [math.sqrt(sum(s*s for s in x) / len(x)) for x in (a[1], b[1])]
             self.assertAlmostEqual(*rms, delta=1)
             self.assertEqual(max(map(abs, a[1] + b[1])), int(0.97 * 32767))
+
+    def test_contacts_uses_every_twelfth_pair_and_matches_levels(self):
+        texts = [f"Sentence {i}." for i in range(96)]
+        manifest = self.work / "render96.json"
+        manifest.write_text(json.dumps(texts[:-1]))
+        with self.assertRaisesRegex(ValueError, "96"):
+            pack_contacts(self.work)
+        manifest.write_text(json.dumps(texts))
+        for i in range(0, 96, 12):
+            (self.work / f"take-{i}-baseline.f32").write_bytes(struct.pack("<2f", .4, -.4))
+            (self.work / f"take-{i}-contacts.f32").write_bytes(struct.pack("<2f", -.02, .02))
+        output = pack_contacts(self.work)
+        self.assertEqual(output, self.work / "contacts.html")
+        page = output.read_text(encoding="utf-8")
+        self.assertIn('name="experiment" content="contacts"', page)
+        self.assertNotIn('src="./compare.mjs"', page)
+        data = re.search(r'<script id="trials" type="application/json">(.*?)</script>', page)
+        pairs = json.loads(data.group(1))
+        self.assertEqual([pair["text"] for pair in pairs], texts[::12])
+        peak = int(0.97 * 32767)
+        for pair in pairs:
+            self.assertEqual(set(pair), {"text", "baseline", "contacts"})
+            self.assertEqual(samples(pair["baseline"])[1], (peak, -peak))
+            self.assertEqual(samples(pair["contacts"])[1], (-peak, peak))
 
     def test_reject_invalid_audio_and_incomplete_rounds(self):
         for bad in (b"", b"x", bytes(4), struct.pack("<f", math.nan), struct.pack("<f", math.inf)):

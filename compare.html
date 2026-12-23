@@ -36,7 +36,7 @@
     #status { min-height: 1.5em; margin: 8px 0 }
     #restart { font-size: 14px; padding: 8px 12px; min-height: 38px }
     #export { background: var(--lime); color: #151617; font-weight: 600 }
-    #totals div { background: #212325; padding: 12px 4px; text-align: center; border-radius: 9px }
+    #totals div { background: #212325; padding: 12px 4px; text-align: center; border-radius: 9px; display: grid; align-content: space-between; overflow-wrap: anywhere }
     output { display: block; font: 32px Georgia,serif }
     ol { padding-left: 24px }
     li { border-top: 1px solid var(--edge); padding: 14px 0; overflow-wrap: anywhere }
@@ -89,13 +89,9 @@
         <h1 id="score" tabindex="-1">Your preferences</h1>
         <button id="export">Save JSON</button>
       </div>
-      <div class="three" id="totals">
-        <div>Kokoro<output id="kokoro"></output></div>
-        <div>Ties<output id="ties"></output></div>
-        <div>Voxel<output id="voxel"></output></div>
-      </div>
+      <div class="three" id="totals"></div>
       <p id="edits"></p>
-      <p>Kokoro-82M generated the reference clips with the bf_emma voice.</p>
+      <p id="credit"></p>
       <p>JSON includes the experiment, pair order, voice assignments, choices, play counts,
         and word edit counts. Audio and typed answers stay out of the file.</p>
       <h2>Review each sentence</h2>

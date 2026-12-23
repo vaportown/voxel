@@ -1,17 +1,24 @@
+function voices(experiment) {
+  if (![undefined, "", "delivery", "clarity", "student", "contacts"].includes(experiment))
+    throw Error("Unknown comparison experiment.");
+  return experiment === "contacts" ? ["baseline", "contacts"] : ["kokoro", "voxel"];
+}
+
 // Only embedded WAVs can reach the audio player. An empty template is valid.
-export function readTrials(json) {
+export function readTrials(json, experiment) {
   const rows = JSON.parse(json);
+  const keys = voices(experiment);
   const wav = /^data:audio\/wav;base64,[A-Za-z0-9+/]+={0,2}$/;
   if (!Array.isArray(rows) || !rows.every((r) =>
     typeof r?.text === "string" && words(r.text).length &&
-    [r.kokoro, r.voxel].every((x) => typeof x === "string" && wav.test(x))
+    keys.every((k) => typeof r[k] === "string" && wav.test(r[k]))
   )) throw Error("Expected a sentence and two embedded WAVs per pair.");
   return rows;
 }
 
 // Randomize prompt order and A assignments independently. Odd rounds give
 // either voice an equal chance to supply the extra first listen.
-export function balance(count, seed) {
+export function balance(count, seed, experiment) {
   if (!Number.isSafeInteger(count) || count < 1)
     throw Error("Expected at least one pair.");
   if (!Number.isInteger(seed) || seed < 1 || seed >= 2147483647)
@@ -29,12 +36,13 @@ export function balance(count, seed) {
     return values;
   }
   const first = random() < 0.5 ? 0 : 1;
+  const keys = voices(experiment);
   const indices = Array.from({ length: count }, (_, i) => i);
   const sides = shuffle(indices.map((i) => (i + first) % 2));
   return shuffle(indices).map((index, i) => ({
     index,
-    A: sides[i] ? "voxel" : "kokoro",
-    B: sides[i] ? "kokoro" : "voxel",
+    A: keys[sides[i]],
+    B: keys[1 - sides[i]],
   }));
 }
 
@@ -58,18 +66,19 @@ function transcription(text, typed) {
 
 // Rebuild the export from fixed fields. No clip, reference text, typed
 // answer, device detail, or timestamp is copied into the download.
-export function score(prompts, order, responses) {
+export function score(prompts, order, responses, experiment) {
   if (!prompts.length || prompts.length !== order.length || order.length !== responses.length)
     throw Error("Complete every pair before scoring.");
   const seen = new Set();
-  const totals = { kokoro: 0, voxel: 0, tie: 0 };
+  const [left, right] = voices(experiment);
+  const totals = { [left]: 0, [right]: 0, tie: 0 };
   const empty = () => ({ sentences: 0, words: 0, edits: 0 });
-  const transcripts = { kokoro: empty(), voxel: empty() };
+  const transcripts = { [left]: empty(), [right]: empty() };
   const pairs = order.map(({ index, A, B }, i) => {
     if (
       !Number.isInteger(index) || index < 0 || index >= prompts.length ||
       seen.has(index) || A === B ||
-      ![A, B].every((voice) => voice === "kokoro" || voice === "voxel")
+      ![A, B].every((voice) => voice === left || voice === right)
     ) throw Error("Invalid voice assignment.");
     seen.add(index);
     const { choice, plays, transcript = "" } = responses[i] ?? {};
@@ -92,14 +101,18 @@ export function score(prompts, order, responses) {
       firstListen,
     };
   });
-  return { version: 1, totals, transcripts, pairs };
+  const report = { version: 1, totals, transcripts, pairs };
+  if (experiment) report.experiment = experiment;
+  return report;
 }
 
 export function init() {
   const el = (id) => document.getElementById(id);
+  const experiment = document.querySelector('meta[name="experiment"]').content;
+  const [left, right] = voices(experiment);
   let rows;
   try {
-    rows = readTrials(el("trials").textContent);
+    rows = readTrials(el("trials").textContent, experiment);
   } catch {
     el("status").textContent = "The embedded comparison data is invalid.";
     return;
@@ -107,7 +120,20 @@ export function init() {
   if (!rows.length) return;
   el("empty").hidden = true;
   el("restart").hidden = false;
-  const names = { kokoro: "Kokoro", voxel: "Voxel", tie: "Tie" };
+  const names = {
+    kokoro: "Kokoro", voxel: "Voxel", tie: "Ties",
+    baseline: "Voxel Classic", contacts: "Voxel Contacts",
+  };
+  for (const key of [left, "tie", right]) {
+    const cell = document.createElement("div");
+    const count = document.createElement("output");
+    count.id = key === "tie" ? "ties" : key;
+    cell.append(names[key], count);
+    el("totals").append(cell);
+  }
+  el("credit").textContent = experiment === "contacts"
+    ? "Voxel generated both takes. Contacts uses extra features for consonant transitions."
+    : "Kokoro-82M generated the reference clips with the bf_emma voice.";
   const input = el("transcript");
   let order, responses, plays, locked, active, report;
 
@@ -173,10 +199,10 @@ export function init() {
 
   function restart() {
     stop();
-    order = balance(rows.length, 1 + Math.floor(Math.random() * 2147483646));
+    order = balance(rows.length, 1 + Math.floor(Math.random() * 2147483646), experiment);
     responses = [];
     report = null;
-    for (const id of ["kokoro", "voxel", "ties", "edits"])
+    for (const id of [left, right, "ties", "edits"])
       el(id).textContent = "";
     el("breakdown").replaceChildren();
     el("round").hidden = false;
@@ -185,14 +211,12 @@ export function init() {
   }
 
   function reveal() {
-    const experiment = document.querySelector('meta[name="experiment"]').content;
-    report = { ...score(rows, order, responses), experiment };
+    report = score(rows, order, responses, experiment);
     input.value = "";
     el("round").hidden = true;
     el("results").hidden = false;
     el("progress").textContent = "Round complete";
-    el("kokoro").textContent = report.totals.kokoro;
-    el("voxel").textContent = report.totals.voxel;
+    for (const key of [left, right]) el(key).textContent = report.totals[key];
     el("ties").textContent = report.totals.tie;
     const edits = Object.entries(report.transcripts)
       .filter(([, s]) => s.sentences)

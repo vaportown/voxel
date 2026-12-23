@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts]
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
+    timeout-minutes: ${{ (inputs.model == 'contacts' || inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -55,11 +55,25 @@ jobs:
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
-      - name: Learn pitch and timing and compare with native British English Kokoro
-        if: inputs.model == 'delivery' || inputs.model == 'clarity' || inputs.model == 'student'
+      - name: Install the British English reference pipeline
+        if: inputs.model == 'delivery' || inputs.model == 'clarity' || inputs.model == 'student' || inputs.model == 'contacts'
         run: |
           python -m pip install --quiet espeakng-loader==0.2.4 phonemizer-fork==3.3.2 num2words==0.5.14
           python -m pip install --quiet --no-deps 'https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl#sha256=86cc141f63942d4b2c5fcee06630fd6f904788d2f0ab005cce45aadb8fb73889'
+      - name: Generate consonant examples and 96 independent Kokoro references
+        if: inputs.model == 'contacts'
+        run: |
+          python -m unittest training.test_contacts training.test_benchmark96
+          python training/contacts.py "$RUNNER_TEMP/pilot" generate
+      - name: Learn acoustic transitions and measure held-out consonants
+        if: inputs.model == 'contacts'
+        run: python training/contacts.py "$RUNNER_TEMP/pilot" fit
+      - name: Compare Classic, Contacts, and native Kokoro on 96 sentences
+        if: inputs.model == 'contacts'
+        run: python training/contacts.py "$RUNNER_TEMP/pilot" measure
+      - name: Learn pitch and timing and compare with native British English Kokoro
+        if: inputs.model == 'delivery' || inputs.model == 'clarity' || inputs.model == 'student'
+        run: |
           python -m unittest training.test_pitch training.test_prosody_score training.test_delivery
           if [ "$MODEL" = "student" ]; then
             python -m unittest training.test_transfer training.test_student
@@ -144,3 +158,7 @@ jobs:
             ${{ runner.temp }}/pilot/clarity-metrics.json
             ${{ runner.temp }}/pilot/tuned.json
             ${{ runner.temp }}/pilot/student-metrics.json
+            ${{ runner.temp }}/pilot/contacts.json
+            ${{ runner.temp }}/pilot/contacts-metrics.json
+            ${{ runner.temp }}/pilot/contacts.html
+            ${{ runner.temp }}/pilot/benchmark96.json

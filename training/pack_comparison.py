@@ -46,6 +46,14 @@ def wav_uri(samples, gain):
     return "data:audio/wav;base64," + b64encode(buf.getvalue()).decode("ascii")
 
 
+def matched(text, **files):
+    # Preserve timing and leave headroom for the larger crest factor.
+    takes = {name: clip(path) for name, path in files.items()}
+    target = min(PEAK * rms / max(map(abs, x)) for x, rms in takes.values())
+    return {"text": text, **{name: wav_uri(x, target / rms)
+                             for name, (x, rms) in takes.items()}}
+
+
 def pack(work, rows, variant, experiment="delivery"):
     """Keep original manifest indices when subsampling the test split."""
     if not isinstance(variant, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", variant):
@@ -53,25 +61,27 @@ def pack(work, rows, variant, experiment="delivery"):
     chosen = [(i, row["text"]) for i, row in enumerate(rows) if row["split"] == "test"][::4]
     if len(chosen) != 8:
         raise ValueError("Expected eight comparison pairs")
-    pairs = []
-    for i, text in chosen:
-        reference = clip(work / f"reference-{i}.f32")
-        candidate = clip(work / f"take-{i}-{variant}.f32")
-        # Equalize full-clip RMS with one gain per take. Keep the original
-        # timing and leave headroom for the larger of the two crest factors.
-        target = min(PEAK * rms / max(map(abs, x)) for x, rms in (reference, candidate))
-        pairs.append({
-            "text": text,
-            "kokoro": wav_uri(reference[0], target / reference[1]),
-            "voxel": wav_uri(candidate[0], target / candidate[1]),
-        })
-
+    pairs = [matched(text, kokoro=work / f"reference-{i}.f32",
+                     voxel=work / f"take-{i}-{variant}.f32") for i, text in chosen]
     return bundle(pairs, work / "comparison.html", experiment)
 
 
+def pack_contacts(work):
+    texts = json.loads((work / "render96.json").read_text(encoding="utf-8"))
+    if (not isinstance(texts, list) or len(texts) != 96
+            or any(not isinstance(s, str) or not s.strip() for s in texts)):
+        raise ValueError("Expected 96 sentences")
+    pairs = [matched(texts[i], baseline=work / f"take-{i}-baseline.f32",
+                     contacts=work / f"take-{i}-contacts.f32") for i in range(0, 96, 12)]
+    return bundle(pairs, work / "contacts.html", "contacts")
+
+
 def bundle(pairs, destination, experiment):
-    if experiment not in ("delivery", "clarity", "student"):
+    if experiment not in ("delivery", "clarity", "student", "contacts"):
         raise ValueError("Unknown comparison experiment")
+    expected = {"baseline", "contacts"} if experiment == "contacts" else {"kokoro", "voxel"}
+    if any(not expected.issubset(pair) for pair in pairs):
+        raise ValueError("Voice assignments disagree with the experiment")
     template = (ROOT / "compare.html").read_text(encoding="utf-8")
     module = (ROOT / "compare.mjs").read_text(encoding="utf-8")
     if template.count(TRIALS) != 1 or template.count(MODULE) != 1:
