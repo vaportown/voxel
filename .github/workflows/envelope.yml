@@ -6,13 +6,13 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases]
       replay:
         description: Optional Contacts feature run ID for adapt
         type: string
         required: false
       previous:
-        description: Optional 75-pronunciation pilot run ID for a 300-pronunciation continuation of adapt
+        description: Pilot run ID for adapt, or the saved 300-pronunciation run ID for phrases
         type: string
         required: false
       candidate:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases'
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -336,7 +336,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: github.event.repository.private == false && (inputs.model == 'judge' || inputs.model == 'audit' || inputs.model == 'adapt' || inputs.model == 'heldout')
+    if: github.event.repository.private == false && (inputs.model == 'judge' || inputs.model == 'audit' || inputs.model == 'adapt' || inputs.model == 'heldout' || inputs.model == 'phrases')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.model == 'audit' && 3 || 10 }}
     env:
@@ -429,8 +429,8 @@ jobs:
           pattern: contacts-features-*
           merge-multiple: true
           path: ${{ runner.temp }}/replay
-      - name: Restore the previous projection and all 465 training rows and 44 probes
-        if: inputs.model == 'adapt' && inputs.previous != ''
+      - name: Restore the previous projection and its training and probe features
+        if: (inputs.model == 'adapt' || inputs.model == 'phrases') && inputs.previous != ''
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -439,8 +439,9 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/previous
       - name: Fit one output layer on the combined training features
-        if: inputs.model == 'adapt'
+        if: (inputs.model == 'adapt' || inputs.model == 'phrases')
         env:
+          MODEL: ${{ inputs.model }}
           REPLAY: ${{ inputs.replay }}
           PREVIOUS: ${{ inputs.previous }}
         run: |
@@ -454,9 +455,14 @@ jobs:
           if [ -n "$PREVIOUS" ]; then
             args+=(--previous "$RUNNER_TEMP/previous")
           fi
-          python training/adapt.py "$RUNNER_TEMP/pilot" run "${args[@]}"
+          if [ "$MODEL" = phrases ]; then
+            node --test training/phrases.test.mjs
+            python training/adapt.py "$RUNNER_TEMP/pilot" phrases "${args[@]}"
+          else
+            python training/adapt.py "$RUNNER_TEMP/pilot" run "${args[@]}"
+          fi
       - uses: actions/upload-artifact@v4
-        if: inputs.model == 'adapt'
+        if: (inputs.model == 'adapt' || inputs.model == 'phrases')
         with:
           name: ridge-features
           retention-days: 1
@@ -467,11 +473,11 @@ jobs:
             ${{ runner.temp }}/pilot/train.f32
             ${{ runner.temp }}/pilot/probe.f32
             ${{ runner.temp }}/pilot/batch.json
-      - name: Compare the pilot and continuation on the same 24 probes and 96 sentences
-        if: inputs.model == 'adapt' && inputs.previous != ''
+      - name: Compare the fitted and saved profiles on matched tests
+        if: (inputs.model == 'adapt' || inputs.model == 'phrases') && inputs.previous != ''
         run: python training/adapt.py "$RUNNER_TEMP/pilot" score --previous "$RUNNER_TEMP/previous"
       - uses: actions/upload-artifact@v4
-        if: inputs.model == 'adapt' && !cancelled()
+        if: (inputs.model == 'adapt' || inputs.model == 'phrases') && !cancelled()
         with:
           name: adaptation
           retention-days: 1

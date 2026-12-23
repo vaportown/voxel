@@ -1,0 +1,252 @@
+{
+  "train": {
+    "wrap": [
+      "Wrap each gift in paper.",
+      "Wrap some bread for the journey.",
+      "Can you wrap both presents?",
+      "I always wrap fragile things.",
+      "We should wrap it in foil.",
+      "Which parcel should I wrap?",
+      "She ordered a chicken wrap.",
+      "We ran out of plastic wrap."
+    ],
+    "rub": [
+      "Rub a little oil on top.",
+      "Rub firmly with both hands.",
+      "Can you rub butter into flour?",
+      "Cats often rub against my legs.",
+      "These boots rub when I walk.",
+      "Try a spicy dry rub.",
+      "My dog loves a belly rub.",
+      "Give the silver a good rub."
+    ],
+    "cut": [
+      "Cut across the empty lot.",
+      "Cut four slices of cheese.",
+      "Please cut two equal pieces.",
+      "We cut our own firewood.",
+      "Will they cut spending again?",
+      "Show me where to cut.",
+      "The glass left a tiny cut.",
+      "This fabric is hard to cut."
+    ],
+    "feed": [
+      "Feed everyone before noon.",
+      "Feed some hay to the horses.",
+      "Can we feed ducks in winter?",
+      "Who will feed our rabbit?",
+      "We feed three dogs every day.",
+      "The stable needs more feed.",
+      "Which fish should I feed?",
+      "He bought two bags of feed."
+    ],
+    "bake": [
+      "Bake until the crust turns brown.",
+      "Bake for another hour.",
+      "We could bake peanut cookies.",
+      "I bake apple pies on Sundays.",
+      "Does she bake fresh bread daily?",
+      "How long should the muffins bake?",
+      "My mother taught me to bake.",
+      "They brought a pasta bake."
+    ],
+    "dig": [
+      "Dig a hole near the fence.",
+      "Dig farther from the roots.",
+      "Can you dig two trenches?",
+      "The dogs dig under the gate.",
+      "We dig for clams at low tide.",
+      "Where else should we dig?",
+      "She led the summer dig.",
+      "The ground was hard to dig."
+    ],
+    "lift": [
+      "Lift each corner with care.",
+      "Lift slowly from the knees.",
+      "Can you lift both suitcases?",
+      "We need a lift home tonight.",
+      "Do not lift heavy boxes.",
+      "Will the fog finally lift?",
+      "May I offer a lift?",
+      "They installed a ski lift."
+    ],
+    "teeth": [
+      "Teeth can ache in cold weather.",
+      "Why do my teeth feel rough?",
+      "The puppy has tiny teeth.",
+      "Both front teeth are loose again.",
+      "She brushed her teeth before bed.",
+      "Teeth should meet when you bite.",
+      "My teeth hurt after lunch.",
+      "He held the pin between his teeth."
+    ],
+    "breathe": [
+      "Breathe in slowly through your nose.",
+      "Even tree roots need to breathe.",
+      "Can you breathe under water?",
+      "She paused to breathe between lines.",
+      "The doctor said to breathe slowly.",
+      "We heard the baby breathe.",
+      "Breathe deeply before you sing.",
+      "He tried to breathe through the mask."
+    ],
+    "fish": [
+      "Who left the fish outside?",
+      "Fish swim under the ice.",
+      "My uncle grills fresh fish.",
+      "The fish darted past my feet.",
+      "We had fish and rice for lunch.",
+      "These fish feed after dark.",
+      "Fish can hide among the rocks.",
+      "Did the heron find a fish?"
+    ],
+    "catch": [
+      "Catch the ball with both hands.",
+      "That was a lucky catch.",
+      "Did you catch every word?",
+      "I can catch two balls at once.",
+      "Catch an early train tomorrow.",
+      "Can this net catch small flies?",
+      "What did your brother catch?",
+      "Will she catch the last bus?"
+    ],
+    "bridge": [
+      "Who built that wooden bridge?",
+      "Bridge repairs may delay trains.",
+      "A stone bridge spans the stream.",
+      "The bridge over the canal shook.",
+      "Does this bridge cross the border?",
+      "We met under the bridge.",
+      "Bridge traffic moves slowly tonight.",
+      "That bridge is nearly finished."
+    ],
+    "cheese": [
+      "Cheese melts under the grill.",
+      "She put cheese on my burger.",
+      "Does your cheese taste bitter?",
+      "He cut a slice of cheese.",
+      "Do you prefer cheese or butter?",
+      "I grated cheese for dinner.",
+      "Can you smell the blue cheese?",
+      "Cheese goes well with green apples."
+    ],
+    "drive": [
+      "My sister can drive us home.",
+      "Drive slowly past the school.",
+      "Who taught you how to drive?",
+      "We drive across town each week.",
+      "Could he drive back before dawn?",
+      "Drive down to the ferry.",
+      "Grandma took me for a drive.",
+      "Did you drive far today?"
+    ],
+    "nests": [
+      "Nests can be hard to spot.",
+      "Those nests are full of eggs.",
+      "Do these nests fit on one branch?",
+      "Two nests fell during the storm.",
+      "We found three nests by the pond.",
+      "The old nests look empty.",
+      "Why do birds line their nests?",
+      "Wasps built nests under the roof."
+    ],
+    "desk": [
+      "Desk lamps make useful gifts.",
+      "Move your desk away from mine.",
+      "Is that desk for sale yet?",
+      "My desk barely fits in here.",
+      "She keeps her desk spotless.",
+      "What made this desk so heavy?",
+      "He slid a note across my desk.",
+      "Who left these keys on the desk?"
+    ],
+    "sand": [
+      "Sand got into both my shoes.",
+      "The sand is warm today.",
+      "Feel the sand fall through your hands.",
+      "Can you sand down this rough edge?",
+      "Wet sand clung to my boots.",
+      "We drew a face in the sand.",
+      "They hauled sand across the bay.",
+      "How much sand does one bag hold?"
+    ],
+    "pink": [
+      "Pink looks good on both of you.",
+      "The sky turned pink at dawn.",
+      "Where did my pink socks go?",
+      "Try the pink dress on first.",
+      "We picked pink flowers for her.",
+      "My new shirt came out pink.",
+      "Is that pink or light red?",
+      "She tied a pink bow on it."
+    ],
+    "string": [
+      "String the red beads in pairs.",
+      "Wrap some string around the box.",
+      "Cut the string close to the knot.",
+      "Will this string hold the kite?",
+      "A loose string fell from my sleeve.",
+      "He broke a string on stage.",
+      "How long is that piece of string?",
+      "We hung the cards from a string."
+    ],
+    "blanket": [
+      "Blanket forts were my favorite.",
+      "Pull the blanket over me.",
+      "Her blanket feels like silk.",
+      "The blanket kept us warm.",
+      "Can this blanket go outside?",
+      "I folded the spare blanket.",
+      "Which blanket should we take?",
+      "That wool blanket always sheds."
+    ],
+    "basket": [
+      "Basket weaving takes practice.",
+      "Put the basket on that shelf.",
+      "This basket fits my bike.",
+      "Who knocked the basket down?",
+      "A straw basket held the fruit.",
+      "We need a basket for lunch.",
+      "Did he make the last basket?",
+      "Lift the basket by both handles."
+    ]
+  },
+  "probe": {
+    "bump": [
+      "Bump elbows before the game.",
+      "One bump sent the tray flying.",
+      "Did that bump break the jar?",
+      "My bike bounced over a bump."
+    ],
+    "switch": [
+      "Switch seats with me at noon.",
+      "The switch inside the closet broke.",
+      "Can we switch trains at this station?",
+      "The lamp needs a new switch."
+    ],
+    "trunk": [
+      "Trunk space matters on long trips.",
+      "Did you leave the trunk open?",
+      "A hollow trunk caught the rain.",
+      "The bear clawed at the trunk."
+    ],
+    "tap": [
+      "Tap twice on the glass.",
+      "The tap outside is frozen.",
+      "I heard a tap behind me.",
+      "Turn off the kitchen tap."
+    ],
+    "brush": [
+      "Brush off the dry leaves.",
+      "The brush fell into the sink.",
+      "This brush gets tangled in curls.",
+      "Has anyone seen my brush?"
+    ],
+    "stamp": [
+      "Stamp each page in blue.",
+      "A single stamp should cover it.",
+      "Does that stamp belong here?",
+      "She collects every new stamp."
+    ]
+  }
+}
