@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { frames } from "../contour.mjs";
 import { plan } from "../plan.mjs";
 import { speech } from "../speech.mjs";
-import { alignedRows, cachedRows } from "./labial-cache.mjs";
+import { alignedRows, cachedRows, trainingRows } from "./labial-cache.mjs";
+
+test("all 80 target spellings are absent from the cached acoustic training texts", {
+  skip: !process.env.CMUDICT || !process.env.PLAN,
+}, () => {
+  const load = name => JSON.parse(readFileSync(new URL(name + ".json", import.meta.url)));
+  const targets = [
+    ...Object.values(load("labial-lines")).flat().map(r => r.target),
+    ...Object.values(load("labial-pairs").pairs).flat(2),
+  ];
+  assert.equal(new Set(targets).size, 80);
+  const rows = trainingRows(dirname(process.env.CMUDICT));
+  const vocabulary = new Set(rows.flatMap(row => row.words ?? row.text.toLowerCase().match(/[a-z]+/g) ?? [])
+    .map(word => word.replace(/\(\d+\)$/, "")));
+  assert.deepEqual(targets.filter(word => vocabulary.has(word)), []);
+});
 
 // A rest splits the first sentence. The second contains both positions of /p/.
 const rows = [{ text: "/a/, /i/." }, { text: "Pip.", lexicon: [["pip", ["P", "IH1", "P"]]] }];

@@ -1,18 +1,22 @@
 // A table of learned changes relative to the vowel interior. The eight
 // knots follow closure, release, and distance into the vowel respectively.
 import { vowel } from "../plan.mjs";
+import { rate } from "../tract.mjs";
 import { match } from "./shape-contrast.mjs";
 
 export const labial = {
-  lp0: { pooled: true },
-  lp1: { pooled: false },
-  lp2: { pooled: false, level: true },
+  pv0: { pooled: true },
+  pv1: { pooled: false },
+  pv2: { pooled: false, level: true },
 };
 export const nuclei = ["i", "ɪ", "ɛ", "æ", "ɑ", "ɔ", "ʊ", "u", "ʌ", "ɝ", "eɪ", "oʊ", "aɪ", "aʊ", "ɔɪ"];
 const clip = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
-function segment(frames, p, start) {
-  for (let i = Math.floor(100 * p.start); i * .01 < p.end; i++) {
+// Round to the rendered sample count before counting 10 ms hops.
+export const frameCount = score => Math.ceil(Math.round(score.seconds * rate) / 240);
+
+function segment(frames, p, start, count) {
+  for (let i = Math.floor(100 * p.start); i < count && i * .01 < p.end; i++) {
     if (i * .01 < p.start) continue;
     const u = (i * .01 - p.start) / (p.end - p.start);
     frames.push({ i, k: start + clip(2 * u - .5, 0, 1) });
@@ -20,7 +24,7 @@ function segment(frames, p, start) {
 }
 
 export function transitions(score) {
-  const events = [];
+  const events = [], count = frameCount(score);
   for (const [j, burst] of score.phones.entries()) {
     if (burst.symbol !== "p" || !burst.burst) continue;
     const p = score.phones[j - 1], g = burst.group;
@@ -36,10 +40,10 @@ export function transitions(score) {
     const span = Math.min(.045, (end - g.start) / 2);
     if (span < .015) continue;
     const frames = [];
-    segment(frames, p, 0);
-    segment(frames, burst, 2);
+    segment(frames, p, 0, count);
+    segment(frames, burst, 2, count);
     const center = [];
-    for (let i = Math.floor(100 * g.start); i * .01 < end; i++) {
+    for (let i = Math.floor(100 * g.start); i < count && i * .01 < end; i++) {
       const t = i * .01;
       if (t < g.start) continue;
       const distance = onset ? t - g.start : end - t;

@@ -3,7 +3,8 @@ import test from "node:test";
 import { plan } from "../plan.mjs";
 import { speech } from "../speech.mjs";
 import { applyLabial, labial, nuclei, transitions, validateLabial } from "./labial.mjs";
-import { drills } from "./labial-data.mjs";
+import { families } from "./shape-render.mjs";
+import { drills, example } from "./labial-data.mjs";
 import { fit, observations } from "./labial-fit.mjs";
 import { power } from "./phase-blend.mjs";
 
@@ -17,6 +18,25 @@ function fixture() {
     return { side, nucleus, knots };
   }));
 }
+
+test("labial settings cannot enable another renderer experiment", () => {
+  for (const id of Object.keys(labial))
+    for (const [name, grid] of Object.entries(families))
+      if (name !== "labial") assert.ok(!Object.hasOwn(grid, id), id + " overlaps " + name);
+});
+
+test("a final release less than half a sample past the last hop has no extra frame", () => {
+  const row = drills()[136];
+  const edges = Array.from({ length: row.input.length + 1 }, (_, i) => .04 * i + .01);
+  const spans = row.segments.map(s => s.edges.map(i => edges[i]));
+  const { score, targets } = example(row, spans, edges, new Float32Array(32000));
+  assert.equal(targets.length, 128);
+  assert.ok(score.seconds > 1.28);
+  const events = transitions(score);
+  assert.equal(events.length, 2);
+  for (const event of events)
+    for (const { i } of event.frames) assert.equal(targets[i]?.length, 40, String(i));
+});
 
 test("disjoint nonwords balance both edges of all fifteen vowels", () => {
   const rows = drills();
@@ -72,6 +92,6 @@ test("condition only speech with adjacent /p/ and preserve power in the primary 
   assert.notDeepEqual(pooled, conditioned);
   assert.notDeepEqual(conditioned, level);
   for (const line of [planned("/bæ/ /kæ/ /tæ/."), planned("/spaɪ/ /æmp/."), plan([[60, 1, "pæ"]])])
-    assert.equal(applyLabial(transitions(line), rows, model, labial.lp1), rows);
-  assert.throws(() => applyLabial(events, [], model, labial.lp1));
+    assert.equal(applyLabial(transitions(line), rows, model, labial.pv1), rows);
+  assert.throws(() => applyLabial(events, [], model, labial.pv1));
 });
