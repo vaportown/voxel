@@ -189,6 +189,45 @@ All voices assigned the two recordings to the correct words in all 16 pairs. In 
 
 Keep `sm2` as the experimental reference. On the 96-sentence benchmark, `pv1` changed edits from 62 / 20 to 65 / 18. On 50 rare sentences the counts fell from 131 / 114 to 129 / 111. The 24 probes went from 21 / 4 to 19 / 5, and the 24 phrases from 24 / 5 to 24 / 6. Whisper heard “start” for “stop” and “tab” for “tap.” These increases fail the [criteria for adoption](https://github.com/vaportown/voxel/pull/33). The [singing check](flow-song.mjs) matched all 240 waveform hashes across 48 scores and five settings.
 
+## Learn stop contrasts on the rendered waveform
+
+Run `gh workflow run envelope.yml -f model=phase-wave-fit -f runners=2` to fit onsets and codas in parallel. To evaluate the [pinned model](stop-wave-model.json), run `gh workflow run envelope.yml -f model=phase-wave -f runners=4`. The fit exports a model and a report. The evaluation reads the committed weights.
+
+Each [training quartet](stop-wave-data.mjs) changes only the stop among /p/, /b/, /t/, and /k/ in the written IPA. Kokoro bf_emma and Voxel follow their own timing. Align the stop closure, release, and adjacent vowel on each clock. For each position, use 15 vowels in three training contexts, then validate in a fourth frame with a different surrounding consonant. The [fit](https://github.com/vaportown/voxel/actions/runs/51393324960) uses 360 examples for training and 120 for validation.
+
+[Measure the final samples](stop-wave-fit.mjs) in eight bands at three intervals during closure, four during release, and three in the adjoining vowel. Express band power in dB relative to the middle of the vowel. For all six pairs in a quartet, subtract the two stops' readings in the same order for each voice. Fit the difference between the two voices' contrasts with a Huber loss. Backpropagate through the analysis filters and [output gain curves](stop-wave.mjs) while keeping the speech predictor and excitation fixed. The gains depend on stop and position and are shared across vowels. The model limits the magnitude of each gain control point to 5 dB in closure, 6 dB in release, and 2 dB in the adjacent vowel segment of up to 24 ms. Interpolation blends neighboring gains across segment boundaries.
+
+The primary setting `sw1` uses five updates. Compare the first update `sw0` and the final curves restricted to the stop `sw2`. The shorter edit also moves the fade on the stop side of the boundary. The [validation report](stop-wave-report.json) gives the mean absolute error of the signed contrasts. Lower is better.
+
+| Setting | Onset error in dB | Coda error in dB |
+| --- | ---: | ---: |
+| Reference `sm2` | 5.672 | 4.463 |
+| One update `sw0` | 5.478 | 4.329 |
+| Five updates `sw1` | 5.375 | 4.252 |
+| Stop only `sw2` | 5.436 | 4.330 |
+
+The five updates reduced error on five of six contrasts in each position. Initial /p/ versus /t/ rose from 5.23 to 5.33 dB and final /p/ versus /k/ from 3.76 to 3.88 dB. Coda closure error fell from 5.78 to 5.19 dB while coda release error rose from 2.88 to 3.01 dB.
+
+[Research on differentiable signal processing](https://arxiv.org/abs/2001.04643) describes learning through interpretable synthesis components. [Experiments on natural stop consonants](https://pubmed.ncbi.nlm.nih.gov/20370041/) found that release bursts and vowel transitions can carry competing information. Voxel's band limits, time windows, and loss are experimental choices. Test identification on words separately from the acoustic fit.
+
+[Evaluate](https://github.com/vaportown/voxel/actions/runs/51394379307) on [48 sentences](stop-wave-lines.json) and [16 pairs](stop-wave-pairs.json). Each position has four sentence targets for each stop. The 16 controls contain none of the four stops. Each word in a pair uses its own timing. All 80 target spellings are absent from the 775 cached training utterances. A [whole-word phone comparison](stop-wave-pairs.test.mjs) found one match in the IPA drills, the control “egg.” All 64 treated targets are distinct from both the cache and the new fit by whole-word pronunciation.
+
+For each pair of recognition counts below, read Wav2Vec2 first and Whisper second. Word edits and target misses cover the 48 sentences. Forced choices count correct identifications on the 32 recordings of paired words. UTMOS estimates quality from the signal.
+
+| Voice | Word edits | Target misses | Mean UTMOS | Correct choices |
+| --- | ---: | ---: | ---: | ---: |
+| Reference `sm2` | 68 / 28 | 15 / 8 | 2.743 | 30 |
+| One update `sw0` | 70 / 30 | 16 / 8 | 2.736 | 31 |
+| Five updates `sw1` | 70 / 24 | 18 / 7 | 2.735 | 31 |
+| Stop only `sw2` | 69 / 24 | 16 / 7 | 2.740 | 31 |
+| Kokoro bf_emma | 15 / 12 | 4 / 3 | 4.328 | 32 |
+
+Keep `sm2`. The paired 95% bootstrap intervals for both word error rate changes and the quality change from `sm2` to `sw1` include zero. Across the 32 sentences with a stop, edits changed from 46 / 21 to 48 / 17. The 16 controls had identical transcripts across Voxel settings. Excluding “egg” gives the same change in word edits. In a follow-up count without spaces, character edits on the 32 sentences changed from 64 / 35 to 69 / 27.
+
+All voices assigned both recordings to the right words in all 16 pairs when required to use each word once. Scoring each recording separately, `sw1` gained “pools” against “tools.” The open transcripts read “gooles” and “coals.” Exact target hits across the paired recordings stayed at 11 / 13 for `sm2` and `sw1`. Compare each word against more than one competing consonant in the next test.
+
+On the 96 benchmark sentences, word edits rose from 62 / 20 to 63 / 22. The two extra Whisper edits split “somebody” into “some body.” Its character edits without spaces stayed at 51. Edits fell from 131 / 114 to 123 / 110 on 50 rare sentences, rose from 21 / 4 to 22 / 6 on 24 probes, and rose from 24 / 5 to 25 / 5 on 24 phrases. All 240 singing renders matched their pinned hashes.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

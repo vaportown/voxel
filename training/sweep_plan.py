@@ -2,7 +2,7 @@
 import json
 import sys
 
-# Maximum shards per lane. Keep fits and controls on a single runner each.
+# Maximum shards per lane. Only split fits that can combine independent batches.
 SWEEPS = {
     "phase": dict(blends=1, synths=1, wide=1, singing=1),
     "phase-probe": dict(regression=1, pulses=1, pace=1, filters=1, oracle=1),
@@ -20,6 +20,8 @@ SWEEPS = {
     "phase-wordcheck": dict(words=3, wordcheck=3),
     "phase-landing": dict(landing=1),
     "phase-onsets": dict(entry=1, rare=1),
+    "phase-wave-fit": dict(wavefit=2),
+    "phase-wave": dict(wavetext=2, wavepairs=1, wavecheck=2, safety=1),
     "phase-labial-fit": dict(labialfit=1),
     "phase-labial": dict(labialtext=2, labialpairs=1, labialcheck=2, safety=1),
     "phase-clock": dict(transferplace=2, clockpairs=1, clockcheck=2, safety=1),

@@ -1,0 +1,26 @@
+{
+  "frames": [
+    "Who said _ earlier?",
+    "We all heard _.",
+    "Did she mean _?",
+    "Now say _ for me.",
+    "Have you heard _ here?",
+    "Say _ once more.",
+    "Is the answer _?",
+    "Her answer was _."
+  ],
+  "stops": {
+    "onset": ["pb", "bt", "pt", "tk", "tk", "pb", "bk", "pk"],
+    "coda": ["pt", "pk", "pb", "pt", "bk", "bk", "tk", "bt"]
+  },
+  "pairs": {
+    "onset": [
+      ["ponds", "bonds"], ["bean", "teen"], ["pools", "tools"], ["tone", "cone"],
+      ["terse", "curse"], ["pun", "bun"], ["boil", "coil"], ["pegs", "kegs"]
+    ],
+    "coda": [
+      ["weep", "wheat"], ["flop", "flock"], ["nip", "nib"], ["hype", "height"],
+      ["jab", "jack"], ["snub", "snuck"], ["fate", "fake"], ["globe", "gloat"]
+    ]
+  }
+}
