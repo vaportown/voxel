@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract, phase-timbre, phase-diction, phase-wordcheck, phase-onsets, phase-landing, phase-flow, phase-listen, phase-cycle, phase-hearing, phase-fricatives, phase-sibilants, phase-shared, phase-place, phase-dispersion, phase-periodicity]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract, phase-timbre, phase-diction, phase-wordcheck, phase-onsets, phase-landing, phase-flow, phase-listen, phase-cycle, phase-hearing, phase-fricatives, phase-sibilants, phase-shared, phase-place, phase-clock, phase-dispersion, phase-periodicity]
       runners:
         type: choice
         description: Maximum concurrent runners for a phase sweep
@@ -638,7 +638,7 @@ jobs:
         if: steps.judges.outcome == 'success' && steps.judges.outputs.cache-hit != 'true'
         run: python3 training/sweep.py prefetch "$RUNNER_TEMP/judges" judges
       - name: Look up the pinned teacher for fresh speech
-        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback') || contains(steps.plan.outputs.collect, 'phase-newtext') || contains(steps.plan.outputs.collect, 'phase-words') || contains(steps.plan.outputs.collect, 'phase-passage') || contains(steps.plan.outputs.collect, 'phase-listening') || contains(steps.plan.outputs.collect, 'phase-cycletext') || contains(steps.plan.outputs.collect, 'phase-cyclepairs') || contains(steps.plan.outputs.collect, 'phase-barpairs') || contains(steps.plan.outputs.collect, 'phase-jetpairs') || contains(steps.plan.outputs.collect, 'phase-shared') || contains(steps.plan.outputs.collect, 'phase-placetext')
+        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback') || contains(steps.plan.outputs.collect, 'phase-newtext') || contains(steps.plan.outputs.collect, 'phase-words') || contains(steps.plan.outputs.collect, 'phase-passage') || contains(steps.plan.outputs.collect, 'phase-listening') || contains(steps.plan.outputs.collect, 'phase-cycletext') || contains(steps.plan.outputs.collect, 'phase-cyclepairs') || contains(steps.plan.outputs.collect, 'phase-barpairs') || contains(steps.plan.outputs.collect, 'phase-jetpairs') || contains(steps.plan.outputs.collect, 'phase-shared') || contains(steps.plan.outputs.collect, 'phase-placetext') || contains(steps.plan.outputs.collect, 'phase-transferplace')
         id: teacher
         uses: actions/cache@v5
         with:

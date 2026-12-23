@@ -12,6 +12,7 @@ import { renderVoice, renderWithProfile } from "../voice.mjs";
 import { correct } from "./lab-predict.mjs";
 import { shapeSource } from "./lab-source.mjs";
 import { singVariants, songCases, songNames } from "./lab-song.mjs";
+import { matchStopClock } from "./place-clock.mjs";
 import { prepare } from "./phones.mjs";
 import { pathToFileURL } from "node:url";
 
@@ -80,6 +81,12 @@ export function main(work, phase, part, factory = renderer) {
       const planned = speech(text, options);
       if (planned.guesses.length) throw Error("Unverified pronunciation");
       line = planned.line;
+      if (row.clock !== undefined) {
+        if (phase !== "fresh" || row.set !== "listening") throw Error("Unexpected paired clock");
+        const anchor = speech(row.clock, options);
+        if (anchor.guesses.length) throw Error("Unverified clock pronunciation");
+        line = matchStopClock(anchor.line, line, row.place);
+      }
       if (phase === "fresh") {
         const words = new Set(text.slice(0, -1).toLowerCase().split(" "));
         const lexicon = [...words].map((w) => [w, dictionary.get(w)]);

@@ -7,39 +7,56 @@ import { speech } from "../speech.mjs";
 import { prepare } from "./phones.mjs";
 import { history, read, triples, words } from "./place-history.mjs";
 
-const panel = read("place-lines");
+const original = read("place-lines");
+const replication = read("replicate-lines");
 const position = ({ text, target }) => {
   const tokens = words(text);
   return tokens[0] === target ? 0 : tokens.at(-1) === target ? 2 : 1;
 };
 
-test("48 distinct targets and no three-word repeats from earlier panels or drills", () => {
-  const { sequences } = history();
+function checkText(panel, sequences, reserved) {
   assert.deepEqual(Object.keys(panel), ["onset", "coda", "control"]);
   const targets = new Set(Object.values(panel).flat().map(row => row.target));
   assert.equal(targets.size, 48);
-  for (const rows of Object.values(panel)) {
+  for (const [group, rows] of Object.entries(panel)) {
     assert.equal(rows.length, 16);
     assert.equal(rows.filter(r => r.text.endsWith("?")).length, 8);
     assert.deepEqual([0, 1, 2].map(j => rows.filter(r => position(r) === j).length), [4, 8, 4]);
-    for (const { text, target } of rows) {
+    for (const [i, row] of rows.entries()) {
+      const { text, target } = row;
+      assert.equal(position(row), position(original[group][i]), text);
+      assert.equal(text.at(-1), original[group][i].text.at(-1), text);
       assert.match(text, /^[A-Z][a-z]*(?: (?:[a-z]+|I)){4,8}[.?]$/);
       assert.match(target, /^[a-z]+$/);
       const tokens = words(text);
       assert.deepEqual(tokens.filter(w => targets.has(w)), [target]);
-      assert.ok(!tokens.some(w => ["tip", "tick", "palm", "calm"].includes(w)), text);
+      assert.ok(tokens.every(w => !reserved.has(w)), text);
       for (const triple of triples(tokens)) {
         assert.ok(!sequences.has(triple), triple);
         sequences.add(triple);
       }
     }
   }
+  return targets;
+}
+
+test("both panels have distinct targets and no three-word repeats from earlier panels or drills", () => {
+  const { sequences } = history();
+  const reserved = checkText(original, sequences, new Set(["tip", "tick", "palm", "calm"]));
+  function reserve(text, target) {
+    reserved.add(target);
+    for (const triple of triples(words(text))) sequences.add(triple);
+  }
+  const { frames, pairs } = read("place-pairs");
+  for (const group of Object.values(pairs))
+    for (const [i, pair] of group.entries())
+      for (const target of pair) reserve(frames[i].replace("_", target), target);
+  for (const word of ["tip", "tick"]) reserve("Did she leave a " + word + " this time?", word);
+  for (const word of ["palm", "calm"]) reserve("Should I water that " + word + " every morning?", word);
+  checkText(replication, sequences, reserved);
 });
 
-test("each stop has a matching vowel, one release, and an isolated word boundary", {
-  skip: !process.env.CMUDICT,
-}, () => {
-  const dictionary = parseDictionary(readFileSync(process.env.CMUDICT, "utf8"));
+function checkPhones(panel, dictionary) {
   for (const [group, rows] of Object.entries(panel)) {
     for (const [i, row] of rows.entries()) {
       const { text, target } = row;
@@ -70,6 +87,7 @@ test("each stop has a matching vowel, one release, and an isolated word boundary
       assert.deepEqual(arpabet.filter(p => /[012]$/.test(p)), [stress]);
       assert.match(stress, /1$/);
       assert.equal(stress, dictionary.get(other.target).at(onset ? 1 : -2));
+      assert.equal(stress, dictionary.get(original[group][i].target).at(onset ? 1 : -2), target);
       assert.equal(position(row), position(other));
       assert.equal(text.at(-1), other.text.at(-1));
 
@@ -93,4 +111,12 @@ test("each stop has a matching vowel, one release, and an isolated word boundary
       if (onset) assert.ok(release.aspirated && !release.damped, target);
     }
   }
+}
+
+test("both panels match the stressed vowels, releases, and isolated word boundaries", {
+  skip: !process.env.CMUDICT,
+}, () => {
+  const dictionary = parseDictionary(readFileSync(process.env.CMUDICT, "utf8"));
+  checkPhones(original, dictionary);
+  checkPhones(replication, dictionary);
 });
