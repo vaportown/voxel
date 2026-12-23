@@ -361,7 +361,7 @@ gh workflow run envelope.yml -f model=phase-field -f runners=4
 
 The [joint fit](field_fit.py) adds Wav2Vec2 transcript loss to 24 times the mean cosine distance from Kokoro bf_emma at encoder layers 4 and 8. Compare intermediate representations on each recording's own time axis by aligning phone and release landmarks. [Wang et al.](https://www.isca-archive.org/ssw_2023/wang23_ssw.pdf) studied intermediate speech representations. The layers and weighting here are choices for this experiment.
 
-On 16 additional training-corpus sentences, the joint fit reduced transcript loss from 1.664 to 1.656 and cosine distance from 0.193 to 0.185. Transcript loss alone reached 1.497 and 0.208. Feature matching alone reached 1.692 and 0.183. These diagnostics reuse material from the base model.
+On 16 additional training-corpus sentences, the joint fit reduced transcript loss from 1.664 to 1.656 and cosine distance from 0.193 to 0.185. Transcript loss alone reached 1.497 and 0.208. Feature matching alone reached 1.691 and 0.183. These diagnostics reuse material from the base model.
 
 [Evaluation](https://github.com/vaportown/voxel/actions/runs/51411611111) fixed the joint fit as the primary candidate before scoring. The [first two panels](field-lines.json) each contain 24 ordinary sentences and 24 with difficult transitions. Whisper tiny.en transcribed audio without access to the text. Wav2Vec2 also supplied the training gradients. UTMOS estimates quality on the original signal and on a copy with trimmed edge silence and matched levels.
 
