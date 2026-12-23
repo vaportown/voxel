@@ -59,6 +59,17 @@ class Assemble(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sweep.assemble("listening", "fresh", cases[:6], bundles)
 
+    def test_stop_pairs_and_balanced_sentence_blocks_share_a_worker(self):
+        for lane, count in (("placetext", 48), ("placepairs", 36)):
+            cases = sweep.shape_check.confirm_cases("pc2", flow=lane)
+            blocks = [sweep.positions(lane, count, i, 2) for i in range(2)]
+            self.assertEqual(sorted(sum(blocks, [])), list(range(len(cases))))
+            for indices in blocks:
+                self.assertEqual(len(indices), count // 2)
+                for i in indices:
+                    self.assertIn(i ^ 1, indices)
+                    self.assertEqual(cases[i]["set"], cases[i ^ 1]["set"])
+
     def test_matched_fricative_contexts_share_a_worker(self):
         cases = sweep.shape_check.confirm_cases("vb1", flow="barpairs")
         self.assertEqual(len(cases), 48)
