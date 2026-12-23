@@ -53,16 +53,23 @@ def manifest():
 def summarize(report):
     """Keep recognition errors and exact word retention as separate measurements."""
     prompts, labels = _panel()
+    return summarize_panel(report, prompts, labels, SETS, CONTROLS)
+
+
+def summarize_panel(report, prompts, labels, sets, controls):
+    """Use the same paired draws and exact target rules on each 48-line panel."""
+    if len(prompts) != len(labels) or len(prompts) != len(sets) * SIZE:
+        raise ValueError("Incomplete panel")
     if not isinstance(report, dict):
         raise ValueError("Expected a clarity report")
     winner, rows = report.get("winner"), report.get("rows")
     if (not isinstance(winner, str) or not re.fullmatch(r"[A-Za-z0-9]{2,4}", winner)
-            or winner in CONTROLS):
+            or winner in controls):
         raise ValueError("Invalid or reserved candidate ID")
     if not isinstance(rows, list) or len(rows) != len(prompts):
         raise ValueError("Expected 48 clarity rows")
 
-    data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in (winner, *CONTROLS)}
+    data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in (winner, *controls)}
     misses = {n: {e: [] for e in phase.ENGINES} for n in data}
     words = []
     for i, (group, text) in enumerate(prompts):
@@ -100,4 +107,4 @@ def summarize(report):
 
     strata = [range(i, i + SIZE) for i in range(0, len(rows), SIZE)]
     return dict(winner=winner, seed=phase.SEED, draws=phase.DRAWS, combined=block(strata),
-                **{k: block([s]) for k, s in zip(SETS, strata, strict=True)})
+                **{k: block([s]) for k, s in zip(sets, strata, strict=True)})

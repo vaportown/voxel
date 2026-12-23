@@ -6,16 +6,19 @@ import { wav } from "../wav.mjs";
 import { speechCore } from "./lab-song.mjs";
 import { correct, measure } from "./phase-song.mjs";
 import { panelFilters, subtract } from "./lyric.mjs";
+import { entryFilters, smoothEntry } from "./lyric-entry.mjs";
 
 export function renderLyric(line, voice = "lowNotch") {
   const filters = panelFilters("lyric-bass");
-  if (voice !== "speechCore" && voice !== "upper" && !Object.hasOwn(filters, voice))
-    throw Error("Choose speechCore, upper, lowNotch, halfDepth, or fullDepth.");
+  if (voice !== "speechCore" && voice !== "upper" && voice !== "fullEntry" && !Object.hasOwn(filters, voice))
+    throw Error("Choose speechCore, upper, lowNotch, halfDepth, fullDepth, or fullEntry.");
   const base = speechCore(line);
   if (voice === "speechCore") return base;
   const { cycles, groups } = measure(line);
   const upper = correct(base, cycles, groups, "upper");
-  const result = voice === "upper" ? upper : subtract(upper, cycles, groups, filters[voice]);
+  const filter = voice === "fullEntry" ? filters.fullDepth : filters[voice];
+  let result = voice === "upper" ? upper : subtract(upper, cycles, groups, filter);
+  if (voice === "fullEntry") result = smoothEntry(line, result, cycles, entryFilters.fullEntry);
   if (!result.every(value => Math.abs(value) <= 1)) throw Error("Invalid singing sample.");
   return result;
 }

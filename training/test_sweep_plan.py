@@ -21,6 +21,9 @@ class SweepPlan(unittest.TestCase):
         self.assertEqual(result["collect"], collect)
 
     def test_sharded_sweeps(self):
+        self.assert_matrix("phase-wordcheck", 6, dict(words=3, wordcheck=3))
+        self.assert_matrix("phase-wordcheck", 2, dict(words=1, wordcheck=1))
+        self.assert_matrix("phase-diction", 4, dict(diction=4))
         self.assert_matrix("phase-transfer", 6, dict(holdback=3, recheck=3))
         self.assert_matrix("phase-verify", 6, dict(newtext=3, backtest=2, reprise=1))
         self.assert_matrix("phase-articulate", 6, dict(guide=4, lyric=1))
@@ -40,6 +43,9 @@ class SweepPlan(unittest.TestCase):
 
     def test_other_sweeps_only_run_each_lane_once(self):
         groups = {
+            "phase-landing": "landing",
+            "phase-onsets": "entry rare",
+            "phase-timbre": "vowels sustain",
             "phase-tract": "tract",
             "phase-registers": "bass",
             "phase-phonetics": "phonetics",

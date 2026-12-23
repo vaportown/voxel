@@ -1,0 +1,176 @@
+{
+  "winner": "wb0",
+  "qualified": false,
+  "comparison": "sm2",
+  "run": "51363571346",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe",
+    "broad-net": "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691"
+  },
+  "settings": {
+    "release": 0.4,
+    "onset": 0
+  },
+  "vowelMap": "39400f1b00529490a25bd019f899df5e5fe740e021f33ba0bf48223744c38e97",
+  "development": [
+    {
+      "id": "m4",
+      "words": 308,
+      "bounded": 68,
+      "raw": 68,
+      "characters": 126,
+      "utmos": 2.533436852196852,
+      "edits": {
+        "ctc": 42,
+        "whisper": 26
+      }
+    },
+    {
+      "id": "rp2",
+      "words": 308,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 104,
+      "utmos": 2.7394238089521727,
+      "edits": {
+        "ctc": 35,
+        "whisper": 16
+      }
+    },
+    {
+      "id": "sm2",
+      "words": 308,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 107,
+      "utmos": 2.7851167023181915,
+      "edits": {
+        "ctc": 31,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "wb0",
+      "words": 308,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 110,
+      "utmos": 2.7843352307875953,
+      "edits": {
+        "ctc": 32,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "wb1",
+      "words": 308,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 109,
+      "utmos": 2.783266137043635,
+      "edits": {
+        "ctc": 33,
+        "whisper": 18
+      }
+    },
+    {
+      "id": "wb2",
+      "words": 308,
+      "bounded": 52,
+      "raw": 52,
+      "characters": 112,
+      "utmos": 2.7824184695879617,
+      "edits": {
+        "ctc": 33,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "wb3",
+      "words": 308,
+      "bounded": 52,
+      "raw": 52,
+      "characters": 112,
+      "utmos": 2.781371866663297,
+      "edits": {
+        "ctc": 33,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "vv0",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 113,
+      "utmos": 2.782034014662107,
+      "edits": {
+        "ctc": 34,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "vv1",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 109,
+      "utmos": 2.773992493748665,
+      "edits": {
+        "ctc": 35,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "vv2",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 116,
+      "utmos": 2.8065429478883743,
+      "edits": {
+        "ctc": 36,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "vv3",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 120,
+      "utmos": 2.8097741852204003,
+      "edits": {
+        "ctc": 37,
+        "whisper": 19
+      }
+    },
+    {
+      "id": "wv0",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 114,
+      "utmos": 2.7793836841980615,
+      "edits": {
+        "ctc": 35,
+        "whisper": 20
+      }
+    },
+    {
+      "id": "wv1",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 114,
+      "utmos": 2.8039307047923407,
+      "edits": {
+        "ctc": 36,
+        "whisper": 19
+      }
+    }
+  ]
+}

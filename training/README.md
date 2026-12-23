@@ -36,6 +36,67 @@ Both pitch trackers found fewer failures on all 12 new lyrics. The Praat failure
 
 On [12 additional lyrics](https://github.com/vaportown/voxel/actions/runs/51358767869), extending the subtraction to lower pitches cut Praat failures in the low register from 83 to 13 of 983 windows. High-register failures stayed at 150 of 983. Wav2Vec2 and Whisper counted 111 and 25 edits respectively for all three depths. Pass `halfDepth` or `fullDepth` to the replay command to try those settings. This panel informed the choice of depth.
 
+On [12 new lyrics and a different melody](https://github.com/vaportown/voxel/actions/runs/51362576727), the fixed `fullDepth` setting reduced low-register failures from 86 to 2 of 1,036 windows. Eight lyrics improved and four tied. The reduction was 8.1 percentage points, with a paired 95% interval of 4.2 to 12.4 points. The independent tracker counted 264 and 106 failures. Sustained level differed by less than 0.001 dB on each of the 48 takes.
+
+Across both registers, Wav2Vec2 edits rose from 155 to 156 and Whisper edits fell from 44 to 40 on 240 words. Both word error intervals include zero. High-register results differed by tracker. Praat flagged 121 of 1,036 windows for both settings. The independent tracker flagged zero for both. A pitch track alone cannot tell us which take a listener would prefer.
+
+```sh
+node training/lyric-replay.mjs low.wav '@104 F3 sing G3 me A3:1.5 home G3 - R:.5 E3 in F3 the A3:2 star G3:2 light' fullDepth
+```
+
+## Measure the transition into a high vowel
+
+Use `fullEntry` to smooth voiced onsets on notes at F4 and above. The filter mixes samples from one oscillator cycle before and after each sample, with a taper at both edges. It acts on the final sonorant and up to 30 ms of the vowel. The renderer matches entry energy subject to gain and peak limits. It leaves the measured sustained vowel samples alone.
+
+```sh
+node training/lyric-replay.mjs high.wav '@104 F4 sing G4 me A4:1.5 home G4 - R:.5 E4 in F4 the A4:2 star G4:2 light' fullEntry
+```
+
+The [diagnostic](https://github.com/vaportown/voxel/actions/runs/51365066611) reused the previous 12 lyrics and compared three corrections against `fullDepth`. Score 40 ms windows centered 10 ms into each vowel that follows a voiced sonorant within the same syllable. Smoothing the consonant alone left 57 of 60 high entries outside the Praat pitch tolerance. Extending full smoothing into the vowel reduced failures from 60 to 17 with Praat and from 60 to 20 with the independent tracker. This comparison informed the choice of `fullEntry`.
+
+The [confirmation test](https://github.com/vaportown/voxel/actions/runs/51366258265) used a different melody and 12 new lyrics. The 144 entries include equal numbers of /m/, /n/, /ɹ/, /l/, /w/, and /j/ at each register and duration.
+
+High-register attack failures fell from 72 to 31 of 72 with Praat and from 72 to 27 with the independent tracker. The paired 95% intervals for the reductions were 37.5 to 75.0 and 47.2 to 77.8 percentage points respectively, grouping by lyric. Low-register transcripts and pitch tracks matched the reference.
+
+On the same high notes, Praat sustained failures went from 124 to 99 of 876. The independent tracker flagged two windows under each setting. The sustained audio windows were unchanged. Praat uses the whole take to estimate pitch, so a different onset can affect the track beyond the edited samples.
+
+Across 248 words in both registers, Wav2Vec2 edits went from 96 to 106 and Whisper edits went from 36 to 37. Both paired intervals for the error rate change include zero. Keep the correction optional given the extra lyric edits. The singing comparison uses Voxel voices throughout.
+
+## Test vowel identity and stop releases
+
+Use [the frozen selection](word-choice.json) to replay one diagnostic against `sm2`. The [fit](https://github.com/vaportown/voxel/actions/runs/51362576727) estimated 15 vowel profiles from 44,882 interior frames of the cached training split. Remove level and spectral tilt, smooth over five mel bands, and weight by approximate inverse duration. The renderer skips missing profiles, including /ɒ/. Each vowel correction preserves frame power, with a 4 dB limit per band. A separate intervention transfers energy between adjacent frames at a stop release.
+
+The [development sweep](https://github.com/vaportown/voxel/actions/runs/51363571346) tested four vowel corrections, four stop corrections, and two combinations. Require fewer total edits than `sm2`, no increase on either recognizer, and at most 0.03 loss in mean predicted quality. None qualified on the 48 development sentences. The fallback ranking selected `wb0` for diagnosis. It transfers high-frequency energy into an undamped stop burst. Its 32 and 19 edits exceeded the 31 and 18 for `sm2`.
+
+| Voice on [48 new sentences](https://github.com/vaportown/voxel/actions/runs/51364520429) | Wav2Vec2 edits | Whisper edits | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| rp2 | 56 | 19 | 2.737 |
+| sm2 | 55 | 18 | 2.790 |
+| wb0 | 55 | 20 | 2.790 |
+| Kokoro bf_emma | 30 | 3 | 4.317 |
+
+The reference contains 290 words. The panel includes 16 ordinary sentences, 16 with stop clusters, and 16 with a polysyllabic target. Both extra Whisper edits for `wb0` occurred on “Trot around the field before jumping.” Mean UTMOS differed from `sm2` by −0.00056, with a paired 95% interval from −0.00113 to 0.00001. Matching active level and padding gave 2.813 for both. Predicted quality fell short of Kokoro on all 48 sentences.
+
+On the [96-sentence benchmark](https://github.com/vaportown/voxel/actions/runs/51364520429), `sm2` scored 62 and 20 edits, compared with 61 and 20 for `wb0`. Across 194 regression prompts, total edits fell from 381 to 377. Each voice recovered 11 of 50 rare targets with Wav2Vec2 and 13 with Whisper. Keep `sm2` as the reference for further research.
+
+The `wb0` render took 131 ms on average for 2.09 seconds of audio over four warm runs of one sentence on a hosted CPU. Breath, effort, tract scale, and roughness each moved their signal measurement in the requested direction on eight vowels. The probes measure acoustic changes and cannot establish how independently a listener perceives the controls.
+
+On the [same 50 rare sentences](https://github.com/vaportown/voxel/actions/runs/51365066611), Voxel and Kokoro received the same pronunciation choices, including numbered dictionary variants and compound words. Scoring used the normalized text. Both Voxel settings reproduced every transcript from the regression run.
+
+| Voice | Wav2Vec2 edits | Whisper edits | Exact targets recovered by Wav2Vec2 | Exact targets recovered by Whisper |
+| --- | ---: | ---: | ---: | ---: |
+| sm2 | 131 | 114 | 11 | 13 |
+| wb0 | 130 | 112 | 11 | 13 |
+| Kokoro bf_emma | 95 | 66 | 10 | 18 |
+
+Count a target as recovered when at least one recognizer returns the exact word or phrase. Neither recognizer recovered 29 targets on either `sm2` or Kokoro. Six more went unrecognized only on `sm2`. Shared misses can reflect the dictionary, synthesis, accent, transcription, or spelling. Use this comparison to prioritize investigation. These counts cannot measure English coverage.
+
+Choose `phase-timbre` in the manual workflow to fit the vowel profiles and test low-register singing. Use `phase-diction` for selection on retired text, `phase-wordcheck` for the paired speech tests, `phase-onsets` for the rare-word and singing diagnostics, and `phase-landing` for singing confirmation. Selection uses the stored profiles and a pinned run. After downloading the `research-phase-diction` artifact into `diction`, verify the choice from the repository root.
+
+```sh
+python3.11 -B training/word_select.py diction | cmp - training/word-choice.json
+```
+
 ## Compare phone corrections on new speech
 
 The [phone classifier](https://github.com/vaportown/voxel/actions/runs/51356259272) trained on 121,727 cached teacher frames. A linear layer estimates 38 phone and release classes from level-normalized spectra and their change over 40 ms. It matched the planned class on 56.5% of 15,501 probe frames. Guessing the most frequent training class matched 8.4%. The [five classifier-guided corrections](phone-guide.mjs) failed to reduce total word edits against `rp2` on the development panel.

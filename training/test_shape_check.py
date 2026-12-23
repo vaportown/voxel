@@ -1,10 +1,43 @@
 from importlib.util import find_spec
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from . import shape_check, shape_select
 
 
 class Confirmation(unittest.TestCase):
+    def test_both_word_lanes_verify_the_diction_lock(self):
+        work = Path("experiment")
+        for lane in ("words", "wordcheck"):
+            with self.subTest(lane=lane), patch.object(shape_check.shape, "verify", return_value={}), \
+                    patch.object(Path, "read_bytes", return_value=b"weights"), \
+                    patch.object(shape_check.word_select, "verify", return_value=("wb1", "sm2")) as lock:
+                self.assertEqual(shape_check.verify(work, **shape_check.options(lane)), ("wb1", "sm2"))
+                lock.assert_called_once_with(work, {"dynamic": shape_check.sha256(b"weights").hexdigest()})
+        with self.assertRaises(ValueError):
+            shape_check.options("diction")
+
+    def test_words_score_against_sm2_and_audit_all_targets(self):
+        rows = shape_check.confirm_cases("wb1", words=True)
+        self.assertEqual(len(rows), 48)
+        for row in rows:
+            names = row.pop("names")
+            self.assertEqual(names, ["wb1", "sm2", "rp2", "teacher"])
+            text = row["text"][:-1].lower()
+            row["heard"] = {n: dict(ctc=text, whisper=text) for n in names}
+            row["quality"] = {n: dict(utmos=3., equalEdges=3.25) for n in names}
+        rows[0]["heard"]["sm2"]["ctc"] = ""
+        with patch("builtins.print"), patch.object(shape_check.word_audit.clarity.phase, "DRAWS", 50):
+            result = shape_check.confirm_report("wb1", rows, **shape_check.options("words"))
+        combined = result["audit"]["combined"]
+        self.assertEqual(combined["targets"], 48)
+        self.assertEqual(combined["values"]["sm2"]["targetMisses"], dict(ctc=1, whisper=0))
+        self.assertNotIn("paired", result["scores"]["sm2"]["ctc"])
+        self.assertEqual(result["scores"]["wb1"]["ctc"]["paired"]["word_edits_delta"],
+                         -len(rows[0]["text"].split()))
+        self.assertEqual(result["equalEdges"]["wb1"], 3.25)
+
     def test_reject_partial_comparison(self):
         with self.assertRaisesRegex(ValueError, "complete"):
             shape_select.lock(None, "1", ["duel"])

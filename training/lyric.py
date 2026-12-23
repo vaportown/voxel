@@ -1,5 +1,6 @@
 """Measure fractional harmonic removal on new lyrics at two pitches and durations."""
 import json
+import math
 import os
 from pathlib import Path
 from statistics import median
@@ -18,6 +19,7 @@ else:
 PITCHES = (53, 65)
 DURATIONS = (300, 500)
 NAMES = (phase.BASE, "upper", "thirdNotch", "lowNotch", "wideNotch")
+RANGE = (phase.BASE, "upper", "lowNotch", "fullDepth")
 
 
 def prompts(split="lyric"):
@@ -28,7 +30,8 @@ def prompts(split="lyric"):
     lyrics = [r["text"] for r in rows[:12]]
     expected = [(text, p, d) for p in PITCHES for d in DURATIONS for text in lyrics]
     panels = {"lyric": NAMES, "lyric-confirm": (*NAMES[:2], "lowNotch"),
-              "lyric-bass": (*NAMES[:2], "lowNotch", "halfDepth", "fullDepth")}
+              "lyric-bass": (*NAMES[:2], "lowNotch", "halfDepth", "fullDepth"),
+              "lyric-range": RANGE, "lyric-landing": RANGE}
     if (names != panels[split] or len(set(lyrics)) != 12
             or [r["index"] for r in rows] != list(range(48))
             or [(r["text"], r["pitch"], r["ms"]) for r in rows] != expected):
@@ -68,7 +71,6 @@ def diagnostics(stats, rows):
 
 def pitch_comparison(rows, name, *, local=False, baseline="upper"):
     """Resample whole lyrics. Overlapping windows and repeats share a draw."""
-    import math
     groups = {}
     for row in rows:
         totals = groups.setdefault(row["text"], [0, 0])
@@ -89,22 +91,47 @@ def pitch_comparison(rows, name, *, local=False, baseline="upper"):
                 delta=result["wer_delta"], ci95=result["wer_delta_ci95"])
 
 
+def versus_low_notch(rows, name):
+    return dict(praat=pitch_comparison(rows, name, baseline="lowNotch"),
+                local=pitch_comparison(rows, name, local=True, baseline="lowNotch"),
+                **{e: rescore.compare(rows, name, "lowNotch", e) for e in t.bench.ENGINES})
+
+
+def transfer(rows):
+    """Pair sustained levels on the shared 40 ms windows of each performance."""
+    differences = []
+    frames = 0
+    for row in rows:
+        base, trial = (row["audio"][n] for n in RANGE[2:])
+        count = len(row["targets"])
+        delta = trial["sustainDb"] - base["sustainDb"]
+        if (base["samples"] != trial["samples"] or not math.isfinite(delta)
+                or not count or base["frames"] != count or trial["frames"] != count):
+            raise ValueError("Expected matched sustained windows for both depths")
+        differences.append(abs(delta))
+        frames += count
+    return dict(**versus_low_notch(rows, "fullDepth"), matchedPower=dict(
+        performances=len(rows), frames=frames, medianAbsDeltaDb=median(differences),
+        maxAbsDeltaDb=max(differences)))
+
+
 def summary(rows, names=NAMES):
     result = phase.summary(rows, names)
     result["vsUpper"] = {n: {e: rescore.compare(rows, n, "upper", e) for e in t.bench.ENGINES}
                          for n in names[2:]}
     result["pitchVsUpper"] = {n: dict(praat=pitch_comparison(rows, n),
                                     local=pitch_comparison(rows, n, local=True)) for n in names[2:]}
-    if "fullDepth" in names:
-        result["vsLowNotch"] = {
-            n: dict(praat=pitch_comparison(rows, n, baseline="lowNotch"),
-                    local=pitch_comparison(rows, n, local=True, baseline="lowNotch"),
-                    **{e: rescore.compare(rows, n, "lowNotch", e) for e in t.bench.ENGINES})
-            for n in names[3:]}
+    if names == RANGE:
+        result["vsLowNotch"] = {"fullDepth": transfer(rows)}
+        result["byPitchVsLowNotch"] = {}
+    elif "fullDepth" in names:
+        result["vsLowNotch"] = {n: versus_low_notch(rows, n) for n in names[3:]}
     diagnostics(result["stats"], rows)
     result["byScore"] = {}
     for p in PITCHES:
         register = [r for r in rows if r["pitch"] == p]
+        if names == RANGE:
+            result["byPitchVsLowNotch"][str(p)] = transfer(register)
         diagnostics(result["byPitch"][str(p)], register)
         for d in DURATIONS:
             group = [r for r in register if r["ms"] == d]
@@ -133,6 +160,6 @@ def main(work, split="lyric"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["confirm"], ["bass"]):
-        raise ValueError("Expected WORK and optional confirm or bass")
+    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["confirm"], ["bass"], ["range"]):
+        raise ValueError("Expected WORK and optional confirm, bass, or range")
     main(Path(sys.argv[1]).resolve(), "lyric-" + sys.argv[2] if sys.argv[2:] else "lyric")

@@ -12,8 +12,8 @@ else:
     import phase, shape, shape_check, tournament as t
 
 
-FRESH = ("held", "holdback", "newtext")
-REGRESSION = ("again", "recheck", "backtest")
+FRESH = shape_check.FRESH
+REGRESSION = shape_check.REGRESSION
 
 
 def prefetch(work, bundle):
@@ -31,11 +31,10 @@ def prefetch(work, bundle):
 def panel(work, lane):
     """Rebuild the full case list in both worker and collector from pinned inputs."""
     if lane in FRESH + REGRESSION:
-        holdback = lane in ("holdback", "recheck")
-        clarity = lane in ("newtext", "backtest")
-        names = shape_check.verify(work, holdback, clarity=clarity)
+        settings = shape_check.options(lane)
+        names = shape_check.verify(work, **settings)
         if lane in FRESH:
-            return "fresh", names, shape_check.confirm_cases(names[0], holdback, clarity=clarity)
+            return "fresh", names, shape_check.confirm_cases(names[0], **settings)
         for name in ("plan.json", "adapt-report.json"):
             if sha256((work / "cache" / name).read_bytes()).hexdigest() != t.PINS[name]:
                 raise ValueError("Wrong regression metadata")
@@ -55,6 +54,18 @@ def identity(lane, part, parts):
         raise ValueError("Invalid sweep partition")
     return dict(lane=lane, part=part, parts=parts, run=os.environ["GITHUB_RUN_ID"],
                 commit=os.environ["GITHUB_SHA"])
+
+
+def replay_files(work, lane, stage):
+    # Transfer one copy of the inputs needed to reconstruct the panel on the collector.
+    files = [*phase.PARENTS, "out/dynamic.json", "out/context-net.json",
+             "out/recurrent.json", "out/dilated.json"]
+    if stage == "regression":
+        files.extend(["cache/plan.json", "cache/adapt-report.json"])
+    if (lane in ("guide", "diction", "words", "wordcheck")
+            or lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
+        files.append("out/broad-net.json")
+    return files
 
 
 def measure(work, lane, part, parts):
@@ -78,13 +89,7 @@ def measure(work, lane, part, parts):
     if part == 0:
         # Only one copy of the small replay inputs. Never transfer waveforms,
         # the training set, teacher checkpoints, or downloaded decoders.
-        files = [*phase.PARENTS, "out/dynamic.json", "out/context-net.json",
-                 "out/recurrent.json", "out/dilated.json"]
-        if stage == "regression":
-            files.extend(["cache/plan.json", "cache/adapt-report.json"])
-        if lane == "guide" or (lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
-            files.append("out/broad-net.json")
-        for name in files:
+        for name in replay_files(work, lane, stage):
             (bundle / name).parent.mkdir(exist_ok=True)
             copyfile(work / name, bundle / name)
 
@@ -152,7 +157,7 @@ def collect(root, lane, parts):
     else:
         winner, comparison = models
         if stage == "fresh":
-            report = shape_check.confirm_report(winner, rows, lane == "holdback", clarity=lane == "newtext")
+            report = shape_check.confirm_report(winner, rows, **shape_check.options(lane))
         else:
             report = shape_check.regression_report(winner, comparison, rows)
         report["selectionRun"] = t.load(work / "out", "locked")["run"]

@@ -43,9 +43,36 @@ class Lyric(unittest.TestCase):
         self.assertFalse({r["text"] for r in development} & {r["text"] for r in rows})
         self.assertEqual(len(rows), 48)
 
+    def test_range_groups_repeats_and_compares_only_the_selected_depth(self):
+        rows, filters = lyric.prompts("lyric-range")
+        self.assertEqual(tuple(filters), ("lowNotch", "fullDepth"))
+        self.assertEqual({r["names"] for r in rows}, {("speechCore", "upper", "lowNotch", "fullDepth")})
+        self.assertEqual(len(rows), 48)
+        for r in rows:
+            text = r["text"][:-1].lower()
+            low = r["pitch"] == 53
+            r.update(targets=[300, 300], tracks=dict(lowNotch=[300, 150 if low else 300],
+                                                    fullDepth=[300, 300]),
+                     local=dict(lowNotch=dict(hz=[300, 300]), fullDepth=dict(hz=[300, 0 if low else 300])),
+                     heard=dict(lowNotch=dict(ctc=text, whisper=text + " word"),
+                                fullDepth=dict(ctc=text, whisper=text)),
+                     audio=dict(lowNotch=dict(samples=7200, frames=2, sustainDb=-20),
+                                fullDepth=dict(samples=7200, frames=2, sustainDb=-20.25 if low else -20)))
+        paired = lyric.transfer(rows)
+        self.assertEqual(paired["praat"]["groups"], 12)
+        self.assertEqual(paired["praat"]["ci95"], [-.25, -.25])
+        self.assertEqual(paired["local"]["ci95"], [.25, .25])
+        self.assertEqual(paired["ctc"]["pairedGroups"]["wer_delta_ci95"], [0, 0])
+        self.assertEqual(paired["whisper"]["pairedGroups"]["wer_delta_ci95"], [-.2, -.2])
+        self.assertEqual(paired["matchedPower"], dict(performances=48, frames=96,
+                                                      medianAbsDeltaDb=.125, maxAbsDeltaDb=.25))
+        rows[-1]["audio"]["fullDepth"]["frames"] = 1
+        with self.assertRaises(ValueError):
+            lyric.transfer(rows)
+
     @unittest.skipUnless(find_spec("numpy"), "Requires NumPy")
     def test_per_condition_counts_and_grouped_transcript_pairs(self):
-        for split in ("lyric", "lyric-confirm"):
+        for split in ("lyric", "lyric-confirm", "lyric-range"):
             with self.subTest(split=split):
                 self.check_scores(split)
 
@@ -60,11 +87,15 @@ class Lyric(unittest.TestCase):
                 hz = [450, 150 if altered else 450]
                 r["tracks"][n] = hz
                 r["thirdDb"][n] = r["oddHalfDb"][n] = [-30, -35]
-                r["audio"][n] = dict(peak=.6, rail=0, samples=9600, sustainDb=-20)
+                r["audio"][n] = dict(peak=.6, rail=0, samples=9600, sustainDb=-20, frames=2)
                 r["local"][n] = dict(hz=hz, similarity=[[.9, .8, .7]]*2)
                 text = r["text"][:-1].lower()
                 r["heard"][n] = dict(ctc=text, whisper=text + (" word" if altered else ""))
         result = lyric.summary(rows, names)
+        if split == "lyric-range":
+            self.assertEqual(result["vsLowNotch"]["fullDepth"]["praat"]["failedDelta"], -12)
+            for pitch, delta in (("53", 0), ("65", -12)):
+                self.assertEqual(result["byPitchVsLowNotch"][pitch]["local"]["failedDelta"], delta)
         self.assertEqual(set(result["vsUpper"]), set(filters))
         self.assertEqual(result["vsUpper"]["lowNotch"]["whisper"]["groups"], 12)
         self.assertEqual(result["stats"]["lowNotch"]["failed"], 12)
