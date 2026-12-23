@@ -116,7 +116,7 @@ def measure(work, lane, part, parts):
 def check_row(case, row, stage):
     expected = {k: v for k, v in case.items() if k not in ("names", "cached")}
     fields = {"audio", "quality", "heard"}
-    if stage == "fresh" and case["set"] == "listening":
+    if stage == "fresh" and (case["set"] == "listening" or "alternatives" in case):
         fields.add("losses")
         if (not isinstance(row.get("losses"), dict) or list(row["losses"]) != case["names"]
                 or any(not isinstance(values, list) or len(values) != len(case.get("alternatives", (None, None))) or

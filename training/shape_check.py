@@ -6,16 +6,17 @@ import sys
 
 if __package__:
     from . import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit
+    from . import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit
 else:
     import clarity_audit, phone_select, phase, phase_select, shape, shape_audit, shape_compare, tournament as t
-    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit
+    import word_audit, word_select, flow_select, flow_audit, listening, bar_audit, jet_audit, place_audit, labial_audit, stop_wave_audit, vot_audit, feedback_audit
 
 
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-FIXED = {"votlate": "later", "votback": "later",
+FIXED = {"feedbacktext": "feedback", "feedbackcheck": "feedback",
+         "votlate": "later", "votback": "later",
          "vottext": "vot", "votchoices": "vot", "votcheck": "vot",
          "wavetext": "wave", "wavepairs": "wave", "wavecheck": "wave",
          "labialtext": "labial", "labialpairs": "labial", "labialcheck": "labial",
@@ -25,8 +26,8 @@ FIXED = {"votlate": "later", "votback": "later",
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
 PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs", "placepairs", "clockpairs", "labialpairs", "wavepairs", "votchoices")
-FRESH = (*PAIRS, "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
-REGRESSION = ("votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
+FRESH = (*PAIRS, "feedbacktext", "votlate", "vottext", "wavetext", "labialtext", "transferplace", "placetext", "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("feedbackcheck", "votback", "votcheck", "wavecheck", "labialcheck", "clockcheck", "placecheck", "jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -46,12 +47,14 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
         first = {"jet": JET_NAMES, "bar": BAR_NAMES, "shared": flow_audit.SHARED,
                  "place": place_audit.NAMES, "clock": place_audit.REPEAT,
                  "labial": labial_audit.NAMES, "wave": stop_wave_audit.NAMES,
-                 "vot": vot_audit.NAMES, "later": vot_audit.LATER}[FIXED[flow]][0]
+                 "feedback": feedback_audit.NAMES, "vot": vot_audit.NAMES, "later": vot_audit.LATER}[FIXED[flow]][0]
         if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
                 sha256((work / "out/broad-net.json").read_bytes()).hexdigest() != phone_select.BROAD):
             raise ValueError("Unexpected speech models for fixed comparison")
         lock = dict(winner=first, comparison="sm2", run="fixed-" + FIXED[flow],
                     sha256={**pins, "broad-net": phone_select.BROAD})
+        if FIXED[flow] == "feedback":
+            lock["feedback"] = feedback_audit.verify()
         if FIXED[flow] == "vot":
             lock["vot"] = vot_audit.verify()
         if FIXED[flow] == "wave":
@@ -103,6 +106,8 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow == "feedbacktext":
+        return feedback_audit.sentences()
     if flow in ("votlate", "vottext"):
         return vot_audit.sentences(later=flow == "votlate")
     if flow == "votchoices":
@@ -180,6 +185,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
+    elif flow == "feedbacktext":
+        report["audit"] = feedback_audit.summarize(report)
     elif flow in ("votlate", "vottext"):
         report["audit"] = vot_audit.summarize(report, later=flow == "votlate")
     elif flow == "wavetext":
