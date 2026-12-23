@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract, phase-timbre, phase-diction, phase-wordcheck, phase-onsets, phase-landing, phase-flow, phase-listen, phase-cycle, phase-hearing, phase-fricatives, phase-sibilants, phase-shared, phase-place, phase-clock, phase-labial-fit, phase-labial, phase-wave-fit, phase-wave, phase-dispersion, phase-periodicity]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract, phase-timbre, phase-diction, phase-wordcheck, phase-onsets, phase-landing, phase-flow, phase-listen, phase-cycle, phase-hearing, phase-fricatives, phase-sibilants, phase-shared, phase-place, phase-clock, phase-labial-fit, phase-labial, phase-vot-fit, phase-wave-fit, phase-wave, phase-dispersion, phase-periodicity]
       runners:
         type: choice
         description: Maximum concurrent runners for a phase sweep
@@ -627,7 +627,7 @@ jobs:
 
       # A cache miss costs one set of downloads, regardless of shard count.
       - name: Look up pinned speech judges
-        if: steps.plan.outputs.collect != '[]' && inputs.model != 'phase-wave-fit'
+        if: steps.plan.outputs.collect != '[]' && inputs.model != 'phase-wave-fit' && inputs.model != 'phase-vot-fit'
         id: judges
         uses: actions/cache@v5
         with:
@@ -638,7 +638,7 @@ jobs:
         if: steps.judges.outcome == 'success' && steps.judges.outputs.cache-hit != 'true'
         run: python3 training/sweep.py prefetch "$RUNNER_TEMP/judges" judges
       - name: Look up the pinned teacher for fresh speech
-        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback') || contains(steps.plan.outputs.collect, 'phase-newtext') || contains(steps.plan.outputs.collect, 'phase-words') || contains(steps.plan.outputs.collect, 'phase-passage') || contains(steps.plan.outputs.collect, 'phase-listening') || contains(steps.plan.outputs.collect, 'phase-cycletext') || contains(steps.plan.outputs.collect, 'phase-cyclepairs') || contains(steps.plan.outputs.collect, 'phase-barpairs') || contains(steps.plan.outputs.collect, 'phase-jetpairs') || contains(steps.plan.outputs.collect, 'phase-shared') || contains(steps.plan.outputs.collect, 'phase-placetext') || contains(steps.plan.outputs.collect, 'phase-transferplace') || contains(steps.plan.outputs.collect, 'phase-labialtext') || contains(steps.plan.outputs.collect, 'phase-wavefit') || contains(steps.plan.outputs.collect, 'phase-wavetext')
+        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback') || contains(steps.plan.outputs.collect, 'phase-newtext') || contains(steps.plan.outputs.collect, 'phase-words') || contains(steps.plan.outputs.collect, 'phase-passage') || contains(steps.plan.outputs.collect, 'phase-listening') || contains(steps.plan.outputs.collect, 'phase-cycletext') || contains(steps.plan.outputs.collect, 'phase-cyclepairs') || contains(steps.plan.outputs.collect, 'phase-barpairs') || contains(steps.plan.outputs.collect, 'phase-jetpairs') || contains(steps.plan.outputs.collect, 'phase-shared') || contains(steps.plan.outputs.collect, 'phase-placetext') || contains(steps.plan.outputs.collect, 'phase-transferplace') || contains(steps.plan.outputs.collect, 'phase-labialtext') || contains(steps.plan.outputs.collect, 'phase-votfit') || contains(steps.plan.outputs.collect, 'phase-wavefit') || contains(steps.plan.outputs.collect, 'phase-wavetext')
         id: teacher
         uses: actions/cache@v5
         with:
@@ -700,6 +700,10 @@ jobs:
           PARTS: ${{ matrix.parts }}
         run: |
           root="$RUNNER_TEMP/slices"
+          if [ "$LANE" = phase-votfit ]; then
+            node training/vot-fit.mjs "$root" collect "$PARTS"
+            exit 0
+          fi
           if [ "$LANE" = phase-wavefit ]; then
             node training/stop-wave-fit.mjs "$root" collect "$PARTS"
             exit 0
