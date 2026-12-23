@@ -27,15 +27,54 @@ def fingerprint(cache, inputs):
     return digest.hexdigest()
 
 
+# Run 51235963418, including targets, the frozen projection anchor, and
+# the previous fitted model. Reject a stale plan before starting the teacher.
+PILOT = {
+    "initial.json": "09020ccde75181b22f3aad981e1c466e3d4bb511ee710917206514215a4c3419",
+    "train.f32": "b2c8ce72f1be4b0e4c3598547b677442c0ceb38ae5b4b656e6147b95e6fad88c",
+    "probe.f32": "05fd21cf032dc97c2728614493620013df1bb353b3da4dbe3f2a053d1d1833be",
+    "dimensions.json": "55f335b72494cc79af98f6f1f1ffd2be346a92ed62265d02ca78236ce09267a1",
+    "adapted.json": "9008f8d46236c8d967117f84a6c7540bd4c89f02e25bd36fe32989d165817a7b",
+}
+PLAN = "f022f4a460014771e896393bcd002de26b181188453ee46e1a00e7b7b5ad0b43"
+
+
+def reference(shape, previous):
+    if ("freshDrillProbes" in shape) != (previous is not None):
+        raise ValueError("Supply --previous only for the continuation, using the saved pilot")
+    if previous is not None:
+        data = (previous / "adapted.json").read_bytes()
+        if sha256(data).hexdigest() != PILOT["adapted.json"]:
+            raise ValueError("Expected the 75-pronunciation pilot as reference")
+        return json.loads(data)
+
+
+def check_pilot(work, cache):
+    from hashlib import file_digest
+    for root, files in ((work, {"plan.json": PLAN, "initial.json": PILOT["initial.json"]}),
+                        (cache, PILOT)):
+        for name, expected in files.items():
+            with (root / name).open("rb") as stream:
+                if file_digest(stream, "sha256").hexdigest() != expected:
+                    raise ValueError(f"Unexpected pilot input {name}")
+
+
 def combine(work, cache, shape):
-    import numpy as np
     if fingerprint(cache, shape["inputs"]) != CONTACTS_INPUTS:
         raise ValueError("Expected the Contacts training and probe inputs in corpus order")
     shape["replayInputs"] = CONTACTS_INPUTS
     contacts.assemble(cache)
+    return append(work, cache, shape)
+
+
+def append(work, cache, shape):
+    import numpy as np
     prior = json.loads((cache / "dimensions.json").read_text())
     if any(prior[k] != shape[k] for k in ("inputs", "outputs", "prefix")):
         raise ValueError("Incompatible acoustic feature layout")
+    if prior.get("drillProbes"):
+        shape["freshDrillProbes"] = shape["drillProbes"]
+        shape["drillProbes"] += prior["drillProbes"]
     width = shape["inputs"] + 43
     old_count, new_count = prior["train"]["rows"], shape["train"]["rows"]
 
