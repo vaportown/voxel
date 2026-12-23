@@ -1,0 +1,72 @@
+{
+  "run": "51346530870",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe"
+  },
+  "winner": "rp2",
+  "development": [
+    {
+      "id": "m4",
+      "words": 308,
+      "bounded": 68,
+      "raw": 68,
+      "characters": 126,
+      "utmos": 2.53343686213096,
+      "ctc": 42,
+      "whisper": 26
+    },
+    {
+      "id": "k4",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 100,
+      "utmos": 2.661598414182663,
+      "ctc": 39,
+      "whisper": 18
+    },
+    {
+      "id": "rp0",
+      "words": 308,
+      "bounded": 61,
+      "raw": 61,
+      "characters": 123,
+      "utmos": 2.710957114895185,
+      "ctc": 43,
+      "whisper": 18
+    },
+    {
+      "id": "rp1",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 115,
+      "utmos": 2.7360150640209517,
+      "ctc": 38,
+      "whisper": 19
+    },
+    {
+      "id": "rp2",
+      "words": 308,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 104,
+      "utmos": 2.739423801501592,
+      "ctc": 35,
+      "whisper": 16
+    },
+    {
+      "id": "rp3",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 105,
+      "utmos": 2.69235090414683,
+      "ctc": 40,
+      "whisper": 17
+    }
+  ]
+}

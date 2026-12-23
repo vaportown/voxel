@@ -30,6 +30,17 @@ class ShapeAudit(unittest.TestCase):
         self.assertTrue(report["ordinary"]["atTeacherUpperBounds"])
         self.assertFalse(report["difficult"]["atTeacherPointEstimates"])
 
+    def test_second_panel_has_distinct_prompts_and_controls(self):
+        report = fixture()
+        for (group, text), row in zip(audit.manifest(True), report["rows"], strict=True):
+            row.update(set=group, text=text)
+            for field in ("heard", "quality"):
+                row[field]["k4"] = row[field].pop("n5")
+        with self.assertRaises(ValueError):
+            audit.summarize(report)
+        paired = audit.summarize(report, True)["combined"]["paired"]
+        self.assertEqual(set(paired), {"m4", "k4", "teacher"})
+
     def test_rejects_mismatches_before_scoring(self):
         for change in (
             lambda r: r.update(winner="m4"), lambda r: r.update(winner="n5"),

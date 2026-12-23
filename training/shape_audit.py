@@ -13,8 +13,9 @@ else:
 CONTROLS = ("m4", "n5", "teacher")
 
 
-def manifest():
-    groups = json.loads(Path(__file__).with_name("shape-lines.json").read_bytes())
+def manifest(holdback=False):
+    source = "shape-holdback.json" if holdback else "shape-lines.json"
+    groups = json.loads(Path(__file__).with_name(source).read_bytes())
     if (not isinstance(groups, dict) or set(groups) != set(phase.SETS)
             or any(not isinstance(g, list) or len(g) != 24 for g in groups.values())):
         raise ValueError("Expected two groups of 24 prompts")
@@ -24,23 +25,33 @@ def manifest():
             raise ValueError("Expected a five to nine word prompt")
     if len({text[:-1].lower() for _, text in cases}) != 48:
         raise ValueError("Repeated confirmation prompt")
+    if holdback:
+        def triples(rows):
+            sequences = [s[:-1].lower().split() for _, s in rows]
+            return {tuple(w[i:i+3]) for w in sequences for i in range(len(w)-2)}
+        if triples(cases) & triples(manifest() + phase.manifest()):
+            raise ValueError("Repeated phrase from a previous panel")
     return cases
 
 
-def summarize(report):
+def controls(holdback):
+    return ("m4", "k4", "teacher") if holdback else CONTROLS
+
+
+def summarize(report, holdback=False):
     """Use the same sentence draws and signed teacher gaps as the phase study."""
     if not isinstance(report, dict):
         raise ValueError("Expected a confirmation report")
     winner, rows = report.get("winner"), report.get("rows")
     if (not isinstance(winner, str) or not re.fullmatch(r"[A-Za-z0-9]{2,4}", winner)
-            or winner in CONTROLS):
+            or winner in controls(holdback)):
         raise ValueError("Invalid or reserved candidate ID")
     if not isinstance(rows, list) or len(rows) != 48:
         raise ValueError("Expected 48 confirmation rows")
 
-    data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in (winner, *CONTROLS)}
+    data = {n: {k: [] for k in ("utmos", *phase.ENGINES)} for n in (winner, *controls(holdback))}
     words = []
-    for i, (group, text) in enumerate(manifest()):
+    for i, (group, text) in enumerate(manifest(holdback)):
         r = rows[i]
         if (not isinstance(r, dict) or type(r.get("index")) is not int or r["index"] != i
                 or r.get("text") != text or r.get("set") != group):

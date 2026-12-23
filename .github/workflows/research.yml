@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-ranges"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -101,7 +101,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -125,7 +125,7 @@ jobs:
       - name: Install CPU decoders and the teacher for validation
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
-          if [ "$LANE" = phase-envelope ] || [ "$LANE" = phase-mask ] || [ "$LANE" = phase-held ] || [ "$LANE" = phase-cross ] || [ "$LANE" = validate ] || [ "$LANE" = lab-final ] || [ "$LANE" = phase-oracle ] || [ "$LANE" = phase-confirm ]; then
+          if [ "$LANE" = phase-envelope ] || [ "$LANE" = phase-mask ] || [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ] || [ "$LANE" = phase-cross ] || [ "$LANE" = validate ] || [ "$LANE" = lab-final ] || [ "$LANE" = phase-oracle ] || [ "$LANE" = phase-confirm ]; then
             python -m pip install --quiet -r training/requirements.txt
           else
             python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
@@ -234,10 +234,10 @@ jobs:
               node training/shape-probe.mjs "$work" winner ;;
             phase-register)
               node training/shape-probe.mjs "$work" register ;;
-            phase-held|phase-again)
-              python -m unittest training.test_shape_check
+            phase-held|phase-again|phase-holdback|phase-recheck)
+              python -m unittest training.test_shape_check training.test_shape_compare
               python training/shape_check.py "$work" "${LANE#phase-}"
-              if [ "$LANE" = phase-held ]; then
+              if [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ]; then
                 node training/search-controls.mjs "$work" shape
                 node training/phase-replay.mjs "$work" "$RUNNER_TEMP/held.wav"
               fi ;;

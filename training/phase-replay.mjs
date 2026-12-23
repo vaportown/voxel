@@ -11,12 +11,13 @@ if (!root || !target || !target.endsWith(".wav"))
   throw Error("Supply the model directory, a new .wav path, and optional text");
 const work = resolve(root);
 const read = name => JSON.parse(readFileSync(join(work, "out", name + ".json")));
-const { winner, sha256 } = read("locked");
+const { winner, sha256, run } = read("locked");
+const follow = run === "51346530870";
 const shape = Object.hasOwn(sha256, "dynamic");
-const report = read(shape ? "held" : "confirm");
+const report = read(follow ? "holdback" : shape ? "held" : "confirm");
 const { renderer } = shape ? await import("./shape-render.mjs") : await import("./phase-render.mjs");
 if (shape) {
-  const expected = JSON.parse(readFileSync(new URL("shape-selection.json", import.meta.url)));
+  const expected = JSON.parse(readFileSync(new URL(follow ? "shape-range.json" : "shape-selection.json", import.meta.url)));
   if (expected.winner !== winner || expected.run !== report.selectionRun)
     throw Error("Mismatched speech experiment");
   for (const [name, digest] of Object.entries(expected.sha256)) check("out/" + name + ".json", digest);

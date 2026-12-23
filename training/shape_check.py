@@ -5,12 +5,12 @@ from statistics import fmean
 import sys
 
 if __package__:
-    from . import phase, phase_select, shape, shape_audit, tournament as t
+    from . import phase, phase_select, shape, shape_audit, shape_compare, tournament as t
 else:
-    import phase, phase_select, shape, shape_audit, tournament as t
+    import phase, phase_select, shape, shape_audit, shape_compare, tournament as t
 
 
-def verify(work):
+def verify(work, holdback=False):
     pins = shape.verify(work)
     pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
     decision = t.load(t.HERE, "shape-selection")
@@ -18,6 +18,13 @@ def verify(work):
     if (pins != decision["sha256"] or names[0] == names[1] or
             phase_select.decision(decision["development"]) != names[0]):
         raise ValueError("Mismatched finalists or model pins")
+    if holdback:
+        decision = t.load(t.HERE, "shape-range")
+        winner = decision["winner"]
+        if (not winner or pins != decision["sha256"] or decision["run"] != shape_compare.RANGE_RUN
+                or shape_compare.choose(decision["development"]) != winner):
+            raise ValueError("Wrong follow-up selection")
+        names = (winner, "m4")
     t.bench.save(work / "out/locked.json", decision)
     return names
 
@@ -38,15 +45,15 @@ def equal_edges(pcm):
     return np.pad(audio, 3600)
 
 
-def confirm(work, winner):
+def confirm(work, winner, holdback=False):
     import numpy as np
-    names = [winner, *shape_audit.CONTROLS]
+    names = [winner, *shape_audit.controls(holdback)]
     cases = [dict(index=i, set=group, text=text, names=names)
-             for i, (group, text) in enumerate(shape_audit.manifest())]
+             for i, (group, text) in enumerate(shape_audit.manifest(holdback))]
     rows = t.run(work, "fresh", cases, renderer="shape-render.mjs")
     quality = phase.rating(work, "fresh", rows, range(len(rows)))
     report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline="m4"))
-    report["audit"] = shape_audit.summarize(report)
+    report["audit"] = shape_audit.summarize(report, holdback)
     predict = phase.lab_quality.predictor(work)
     for i, r in enumerate(rows):
         for name in names:
@@ -72,11 +79,13 @@ def regression(work, winner, comparison):
 
 
 def main(work, lane):
-    if lane not in ("held", "again"):
+    if lane not in ("held", "again", "holdback", "recheck"):
         raise ValueError("Unknown comparison")
-    winner, comparison = verify(work)
-    t.quality96.prefetch(work, reference=lane == "held")
-    data = confirm(work, winner) if lane == "held" else regression(work, winner, comparison)
+    holdback = lane in ("holdback", "recheck")
+    fresh = lane in ("held", "holdback")
+    winner, comparison = verify(work, holdback)
+    t.quality96.prefetch(work, reference=fresh)
+    data = confirm(work, winner, holdback) if fresh else regression(work, winner, comparison)
     data["selectionRun"] = t.load(work / "out", "locked")["run"]
     phase.save(work, lane, data)
 
