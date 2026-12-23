@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-votfit","phase-votcontext","phase-votlate","phase-vottext","phase-votchoices","phase-wavefit","phase-wavetext","phase-wavepairs","phase-labialfit","phase-labialtext","phase-labialpairs","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-votback","phase-votcheck","phase-wavecheck","phase-labialcheck","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-landing","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-feedbackfit","phase-votfit","phase-votcontext","phase-votlate","phase-vottext","phase-votchoices","phase-wavefit","phase-wavetext","phase-wavepairs","phase-labialfit","phase-labialtext","phase-labialpairs","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-votback","phase-votcheck","phase-wavecheck","phase-labialcheck","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-entry","phase-landing","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
       FRESH: ${{ contains(fromJSON('["phase-held","phase-holdback","phase-newtext","phase-words","phase-rare","phase-cycletext","phase-votfit","phase-votcontext","phase-votlate","phase-vottext","phase-votchoices","phase-wavefit","phase-wavetext","phase-wavepairs","phase-labialfit","phase-labialtext","phase-labialpairs","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
@@ -135,7 +135,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: '51241943559'
-          pattern: ${{ (inputs.lane == 'phase-votcontext' || inputs.lane == 'phase-votfit' || inputs.lane == 'phase-wavefit' || (inputs.lane == 'phase-shared' && inputs.part == 0 && inputs.parts > 1)) && '{adaptation,coverage}' || (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck' && inputs.lane != 'phase-backtest' && inputs.lane != 'phase-wordcheck' && inputs.lane != 'phase-flowcheck' && inputs.lane != 'phase-cyclecheck' && inputs.lane != 'phase-barcheck' && inputs.lane != 'phase-clockcheck' && inputs.lane != 'phase-votback' && inputs.lane != 'phase-votcheck' && inputs.lane != 'phase-wavecheck' && inputs.lane != 'phase-labialcheck' && inputs.lane != 'phase-placecheck' && inputs.lane != 'phase-jetcheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
+          pattern: ${{ (inputs.lane == 'phase-feedbackfit' || inputs.lane == 'phase-votcontext' || inputs.lane == 'phase-votfit' || inputs.lane == 'phase-wavefit' || (inputs.lane == 'phase-shared' && inputs.part == 0 && inputs.parts > 1)) && '{adaptation,coverage}' || (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck' && inputs.lane != 'phase-backtest' && inputs.lane != 'phase-wordcheck' && inputs.lane != 'phase-flowcheck' && inputs.lane != 'phase-cyclecheck' && inputs.lane != 'phase-barcheck' && inputs.lane != 'phase-clockcheck' && inputs.lane != 'phase-votback' && inputs.lane != 'phase-votcheck' && inputs.lane != 'phase-wavecheck' && inputs.lane != 'phase-labialcheck' && inputs.lane != 'phase-placecheck' && inputs.lane != 'phase-jetcheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
           merge-multiple: true
           path: ${{ runner.temp }}/work/cache
       - name: Restore the selected candidates from this run
@@ -198,7 +198,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-votfit","phase-votcontext","phase-votlate","phase-vottext","phase-votchoices","phase-wavefit","phase-wavetext","phase-wavepairs","phase-labialfit","phase-labialtext","phase-labialpairs","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-votback","phase-votcheck","phase-wavecheck","phase-labialcheck","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-words","phase-wordcheck","phase-rare","phase-guide","phase-diction","phase-dispersion","phase-cycle","phase-flow","phase-cycletext","phase-feedbackfit","phase-votfit","phase-votcontext","phase-votlate","phase-vottext","phase-votchoices","phase-wavefit","phase-wavetext","phase-wavepairs","phase-labialfit","phase-labialtext","phase-labialpairs","phase-transferplace","phase-clockpairs","phase-placetext","phase-placepairs","phase-votback","phase-votcheck","phase-wavecheck","phase-labialcheck","phase-clockcheck","phase-placecheck","phase-shared","phase-jetpairs","phase-barpairs","phase-cyclepairs","phase-passage","phase-listening","phase-flowcheck","phase-jetcheck","phase-barcheck","phase-cyclecheck","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -206,7 +206,7 @@ jobs:
           name: research-phase-refine
           path: ${{ runner.temp }}/work/tuned
       - name: Restore the second envelope predictor
-        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-dispersion' || inputs.lane == 'phase-cycle' || inputs.lane == 'phase-flow' || startsWith(inputs.lane, 'phase-wave') || startsWith(inputs.lane, 'phase-vot') || inputs.lane == 'phase-labialfit' || inputs.lane == 'phase-labialtext' || inputs.lane == 'phase-labialpairs' || inputs.lane == 'phase-labialcheck' || inputs.lane == 'phase-transferplace' || inputs.lane == 'phase-clockpairs' || inputs.lane == 'phase-clockcheck' || inputs.lane == 'phase-placetext' || inputs.lane == 'phase-placepairs' || inputs.lane == 'phase-placecheck' || inputs.lane == 'phase-shared' || inputs.lane == 'phase-jetpairs' || inputs.lane == 'phase-jetcheck' || inputs.lane == 'phase-barpairs' || inputs.lane == 'phase-barcheck' || inputs.lane == 'phase-cycletext' || inputs.lane == 'phase-cyclecheck' || inputs.lane == 'phase-cyclepairs' || inputs.lane == 'phase-passage' || inputs.lane == 'phase-listening' || inputs.lane == 'phase-flowcheck' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
+        if: inputs.lane == 'phase-tract' || inputs.lane == 'phase-guide' || inputs.lane == 'phase-diction' || inputs.lane == 'phase-dispersion' || inputs.lane == 'phase-cycle' || inputs.lane == 'phase-flow' || startsWith(inputs.lane, 'phase-wave') || startsWith(inputs.lane, 'phase-vot') || inputs.lane == 'phase-feedbackfit' || inputs.lane == 'phase-labialfit' || inputs.lane == 'phase-labialtext' || inputs.lane == 'phase-labialpairs' || inputs.lane == 'phase-labialcheck' || inputs.lane == 'phase-transferplace' || inputs.lane == 'phase-clockpairs' || inputs.lane == 'phase-clockcheck' || inputs.lane == 'phase-placetext' || inputs.lane == 'phase-placepairs' || inputs.lane == 'phase-placecheck' || inputs.lane == 'phase-shared' || inputs.lane == 'phase-jetpairs' || inputs.lane == 'phase-jetcheck' || inputs.lane == 'phase-barpairs' || inputs.lane == 'phase-barcheck' || inputs.lane == 'phase-cycletext' || inputs.lane == 'phase-cyclecheck' || inputs.lane == 'phase-cyclepairs' || inputs.lane == 'phase-passage' || inputs.lane == 'phase-listening' || inputs.lane == 'phase-flowcheck' || inputs.lane == 'phase-newtext' || inputs.lane == 'phase-backtest' || inputs.lane == 'phase-words' || inputs.lane == 'phase-wordcheck' || inputs.lane == 'phase-rare'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -331,6 +331,17 @@ jobs:
           if [ -f "$work/broad/broad-net.json" ]; then
             echo "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691  $work/broad/broad-net.json" | sha256sum -c -
             cp "$work/broad/broad-net.json" "$work/out/"
+          fi
+          if [ "$LANE" = phase-feedbackfit ]; then
+            if [ "$PARTS" -gt 1 ]; then
+              mv "$RUNNER_TEMP/judges/recognizer" "$work/"
+            fi
+            python -m training.labial_pins "$work"
+            CMUDICT="$work/cmudict.dict" node --test training/feedback.test.mjs training/feedback-train.test.mjs
+            python -m unittest training.test_feedback_fit
+            seq 0 3 | xargs -P4 -n1 node training/feedback-render.mjs "$work"
+            python -m training.feedback_fit "$work" "$PART" "$PARTS"
+            exit 0
           fi
           if [ "$LANE" = phase-labialfit ] || [ "$LANE" = phase-wavefit ] || [ "$LANE" = phase-votfit ] || [ "$LANE" = phase-votcontext ]; then
             export PLAN="$work/cache/plan.json" CMUDICT="$work/cmudict.dict" WORK="$work"
@@ -496,6 +507,6 @@ jobs:
         if: inputs.parts == 1 && (success() || (failure() && (inputs.lane == 'lab-final' || inputs.lane == 'phase-confirm' || inputs.lane == 'phase-held')))
         with:
           name: research-${{ inputs.lane }}
-          path: ${{ runner.temp }}/work/out${{ (inputs.lane == 'phase-votfit' || inputs.lane == 'phase-votcontext') && '/vot-*.json' || inputs.lane == 'phase-wavefit' && '/stop-wave-*.json' || '' }}
+          path: ${{ runner.temp }}/work/out${{ inputs.lane == 'phase-feedbackfit' && '/feedback-*.json' || (inputs.lane == 'phase-votfit' || inputs.lane == 'phase-votcontext') && '/vot-*.json' || inputs.lane == 'phase-wavefit' && '/stop-wave-*.json' || '' }}
           retention-days: 1
           if-no-files-found: error

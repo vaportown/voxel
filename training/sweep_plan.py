@@ -23,6 +23,7 @@ SWEEPS = {
     "phase-vot-context": dict(votcontext=1),
     "phase-vot-later": dict(votlate=1, votback=2, safety=1),
     "phase-vot": dict(vottext=2, votchoices=1, votcheck=2, safety=1),
+    "phase-feedback-fit": dict(feedbackfit=2),
     "phase-vot-fit": dict(votfit=2),
     "phase-wave-fit": dict(wavefit=2),
     "phase-wave": dict(wavetext=2, wavepairs=1, wavecheck=2, safety=1),
