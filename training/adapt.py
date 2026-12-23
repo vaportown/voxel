@@ -1,4 +1,4 @@
-"""Gate pilot decoding on acoustic errors. Measure the follow-up against the saved pilot."""
+"""Fit one projection and compare with a saved reference on independent probes."""
 import argparse
 from hashlib import sha256
 import json
@@ -36,7 +36,7 @@ def splits(heldout, phrases=False):
 
 
 def worker(work, part, heldout=False, phrases=False):
-    # Each worker loads each decoder once and transcribes both evaluation sets.
+    # Load each decoder once per worker for all requested evaluation sets.
     for name, module in bench.ENGINES.items():
         decoder = module.recognizer(work)
         for split in splits(heldout, phrases):
@@ -114,7 +114,8 @@ def run(work, cache, previous=None, *, phrases=False):
     else:
         shape["drillProbes"] = load(work, "drill-count")
     if cache:
-        if cache == work or shape["probe"]["rows"] != shape["phraseProbes" if phrases else "drillProbes"]:
+        expected_probes = shape["phraseProbes" if phrases else "drillProbes"]
+        if cache == work or shape["probe"]["rows"] != expected_probes:
             raise ValueError("Expected a separate replay directory and only new probes")
         if previous:
             replay.append(work, cache, shape)

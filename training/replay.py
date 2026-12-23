@@ -50,7 +50,12 @@ PLAN = "f022f4a460014771e896393bcd002de26b181188453ee46e1a00e7b7b5ad0b43"
 
 
 def reference(shape, previous):
-    if ("freshDrillProbes" in shape) != (previous is not None):
+    if "phraseProbes" in shape:
+        if (shape.get("freshDrillProbes"), shape.get("drillProbes"), shape["phraseProbes"]) != (22, 34, 24):
+            raise ValueError("Expected the 24 phrase probes and 34 saved drill probes")
+        if previous is None:
+            raise ValueError("Supply the 300-pronunciation continuation with --previous")
+    elif ("freshDrillProbes" in shape) != (previous is not None):
         raise ValueError("Supply --previous only for the continuation, using the saved pilot")
     if previous is not None:
         data = (previous / "adapted.json").read_bytes()
