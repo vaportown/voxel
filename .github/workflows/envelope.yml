@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics]
       replay:
         description: Optional Contacts feature run ID for adapt
         type: string
@@ -23,7 +23,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases' && inputs.model != 'research' && inputs.model != 'research-classic'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases' && inputs.model != 'research' && inputs.model != 'research-classic' && inputs.model != 'lab' && inputs.model != 'lab-harmonics'
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -42,6 +42,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Compare the oscillator and Praat on matched singing windows
+        if: inputs.model == 'lab-pitch'
+        run: |
+          python -m pip install --quiet numpy==1.26.4 praat-parselmouth==0.4.5
+          node training/lab-pitch.mjs "$RUNNER_TEMP/pilot"
+          python training/lab_pitch.py "$RUNNER_TEMP/pilot"
       - name: Install NumPy
         if: inputs.model == 'singing'
         run: python -m pip install --quiet numpy==1.26.4
@@ -63,7 +69,7 @@ jobs:
           node training/pairs.mjs "$work"
           python training/pairs.py "$work"
       - name: Install the CPU teacher
-        if: inputs.model != 'singing' && inputs.model != 'variants' && inputs.model != 'pairs'
+        if: inputs.model != 'singing' && inputs.model != 'variants' && inputs.model != 'pairs' && inputs.model != 'lab-pitch'
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --quiet -r training/requirements.txt
@@ -124,6 +130,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
           path: |
+            ${{ runner.temp }}/pilot/pitch-check.json
             ${{ runner.temp }}/pilot/envelope.json
             ${{ runner.temp }}/pilot/metrics.json
             ${{ runner.temp }}/pilot/compare.wav
@@ -331,6 +338,72 @@ jobs:
             ${{ runner.temp }}/pilot/quality-audit.json
           retention-days: 1
           if-no-files-found: error
+
+  lab-harmonics:
+    if: github.event.repository.private == false && inputs.model == 'lab-harmonics'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: harmonics
+
+  lab-net:
+    if: github.event.repository.private == false && inputs.model == 'lab'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: lab-net
+
+  lab-air:
+    if: github.event.repository.private == false && inputs.model == 'lab'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: lab-air
+
+  lab-song:
+    if: github.event.repository.private == false && inputs.model == 'lab'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: lab-song
+
+  lab-rnet:
+    needs: lab-net
+    if: github.event.repository.private == false && inputs.model == 'lab'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: lab-rnet
+
+  lab-rair:
+    needs: lab-air
+    if: github.event.repository.private == false && inputs.model == 'lab'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: lab-rair
+
+  lab-final:
+    needs: [lab-rnet, lab-rair]
+    if: github.event.repository.private == false && inputs.model == 'lab'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: lab-final
 
   classic:
     if: github.event.repository.private == false && inputs.model == 'research-classic'

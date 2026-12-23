@@ -122,12 +122,12 @@ def worker(work, phase, part):
     bench.save(work / f"{phase}-{part}-heard.json", results)
 
 
-def run(work, phase, rows):
+def run(work, phase, rows, *, renderer="search-render.mjs"):
     start = monotonic()
     bench.save(work / f"{phase}.json", rows)
 
     def shard(part):
-        command("node", "search-render.mjs", work, phase, str(part))
+        command("node", renderer, work, phase, str(part))
         command(sys.executable, "tournament.py", work, "decode", phase, str(part))
 
     parallel(*[(shard, part) for part in range(bench.PARTS)])
