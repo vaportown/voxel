@@ -35,3 +35,11 @@ class Lab(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "previous challenger"):
                 lab.finish(path, path)
             self.assertFalse((path / "locked.json").exists())
+
+    def test_ledger_distinguishes_reused_ids_and_detects_conflicts(self):
+        from .lab_ledger import combine
+        first = dict(id="w12", run=1, loss=123)
+        second = dict(id="w12", run=2, loss=321)
+        self.assertEqual(combine([second], [first, first]), [first, second])
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            combine([first], [dict(first, loss=0)])

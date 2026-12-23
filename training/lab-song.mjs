@@ -44,7 +44,7 @@ function ease(x) {
 const size = rate * 0.04;
 // Each tie shares its vowel gain. Exclude the glides on either side of the
 // note boundary when measuring power, pitch and adjacent changes in level.
-function nuclei(score) {
+export function nuclei(score) {
   const groups = new Map();
   for (const p of score.phones) {
     if (p.symbol in vowel)
