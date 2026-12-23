@@ -176,10 +176,18 @@ function focusIndex(accent) {
 
 const blend = (a, b, mix) => a + mix * (b - a);
 
+export const deliveryModes = {
+  classic: { pitchMix: 0, timingMix: 0 },
+  pitch: { pitchMix: 1, timingMix: 0 },
+  timing: { pitchMix: 0, timingMix: 1 },
+  half: { pitchMix: 0.5, timingMix: 0.5 },
+  full: { pitchMix: 1, timingMix: 1 },
+};
+
 export function phrase(
   tokens,
   mark,
-  { pitch, speed, expression, intonation = "auto", rhythm = 0, delivery = 0 },
+  { pitch, speed, expression, intonation = "auto", rhythm = 0 },
   weights,
   contextual,
   profile,
@@ -188,7 +196,7 @@ export function phrase(
   const n = tokens.length;
   const accent = strengths(tokens);
   const focus = focusIndex(accent);
-  const features = delivery ? deliveryFeatures(tokens, mark, accent) : null;
+  const features = profile ? deliveryFeatures(tokens, mark, accent) : null;
   // A yes/no question rises across the final stress. Wh-questions
   // normally end low. The knots at syllable boundaries are shared.
   const ending = mark === "," ? "auto" : intonation;
@@ -212,7 +220,7 @@ export function phrase(
         : 0.5 * (centers[i - 1] + centers[i]) - 0.8,
   );
   if (features && profile.pitchMix && intonation === "auto" && mark !== ",") {
-    const mix = delivery * profile.pitchMix;
+    const mix = profile.pitchMix;
     const targets = features.map((x) => predict(x, profile.pitch));
     for (let i = 0; i < n; i++) {
       const [left, center] = targets[i];
@@ -238,9 +246,7 @@ export function phrase(
       let target = contextualTiming(rhythmFeatures(tokens, i), contextual);
       if (features && profile.timingMix) {
         const trained = contextualTiming(features[i], profile.timing);
-        target = target.map((t, k) =>
-          blend(t, trained[k], delivery * profile.timingMix),
-        );
+        target = target.map((t, k) => blend(t, trained[k], profile.timingMix));
       }
       parts = original.map((x, j) => x + (target[j] - x) * rhythm);
     }

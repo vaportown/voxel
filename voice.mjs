@@ -5,10 +5,16 @@ import { vowel } from "./plan.mjs";
 import { frames, predictor, gestureMix } from "./contour.mjs";
 import model from "./contour-profile.mjs";
 import songModel from "./song-profile.mjs";
+import { enhancer } from "./clarity.mjs";
 import { SpectralStream } from "./trajectory.mjs";
 
+const filters = {
+  formants: [0.7, 0],
+  attacks: [0, 0.8],
+  combined: [0.55, 0.6],
+};
 const predictors = new WeakMap();
-function* envelopes(source, line, profile) {
+function* envelopes(source, line, profile, adjust) {
   if (!predictors.has(profile)) predictors.set(profile, predictor(profile));
   const predict = predictors.get(profile);
   for (const x of frames(
@@ -17,8 +23,10 @@ function* envelopes(source, line, profile) {
     source.score.lead,
     source.score,
     profile.version,
-  ))
-    yield predict(x);
+  )) {
+    const bands = predict(x);
+    yield adjust ? adjust(bands) : bands;
+  }
 }
 
 // Learn consonants and the edges of vowels from speech. Fade back to
@@ -41,13 +49,13 @@ function sungMix({ phones }) {
   };
 }
 
-function filtered(source, line, profile) {
+function filtered(source, line, profile, adjust) {
   const edges =
     source.spoken || profile.version === 3 ? undefined : sungMix(source.score);
   const gestures = gestureMix(source.score.phones);
   const stream = new SpectralStream(
     source,
-    envelopes(source, line, profile),
+    envelopes(source, line, profile, adjust),
     edges && gestures ? (i) => edges(i) * gestures(i) : (edges ?? gestures),
   );
   stream.set = (changes) => source.set(changes);
@@ -60,8 +68,12 @@ export function createVoice(line, voice = {}, contour) {
     if (source.spoken) throw Error("The singing model requires a song");
     return filtered(source, line, songModel);
   }
+  if (typeof contour === "string" && Object.hasOwn(filters, contour)) {
+    if (!source.spoken) throw Error("Speech clarity requires a spoken line");
+    return filtered(source, line, model, enhancer(...filters[contour]));
+  }
   if (contour !== undefined && typeof contour !== "boolean")
-    throw Error("Choose true, false, or sung for the filter");
+    throw Error("Choose true, false, sung, formants, attacks, or combined for the filter");
   return (contour ?? source.spoken) ? filtered(source, line, model) : source;
 }
 

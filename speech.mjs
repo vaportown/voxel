@@ -1,7 +1,8 @@
 import { tokenize } from "./english.mjs";
 import { applyAccent } from "./accents.mjs";
-import { phrase } from "./prosody.mjs";
+import { deliveryModes, phrase } from "./prosody.mjs";
 import { plan } from "./plan.mjs";
+import learned from "./delivery-profile.mjs";
 import timing from "./timing.mjs";
 import conversational from "./rhythm.mjs";
 
@@ -13,12 +14,17 @@ export function speech(
     expression = 1,
     accent = "default",
     intonation = "auto",
+    delivery = "classic",
     rhythm = 1,
     dictionary = null,
   } = {},
 ) {
   if (typeof text !== "string" || !text.trim() || text.length > 10000)
     throw Error("Enter up to 10,000 characters of English text.");
+  if (typeof delivery !== "string" || !Object.hasOwn(deliveryModes, delivery))
+    throw Error("Delivery must be classic, pitch, timing, half, or full.");
+  const profile =
+    delivery === "classic" ? null : { ...learned, ...deliveryModes[delivery] };
   if (!["auto", "rise", "fall", "level", "fall-rise"].includes(intonation))
     throw Error("Intonation must be auto, rise, fall, level, or fall-rise.");
   for (const [label, x, low, high] of [
@@ -45,6 +51,7 @@ export function speech(
         { speed, pitch, expression, intonation, rhythm },
         timing,
         conversational,
+        profile,
       ),
     );
     pause = mark === "," ? 0.155 : mark === "!" ? 0.35 : 0.305;

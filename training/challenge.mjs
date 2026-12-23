@@ -17,6 +17,15 @@ function triples(text) {
 export function challenge(rows = read("challenge")) {
   if (!Array.isArray(rows) || rows.length !== 44)
     throw Error("Expected 12 validation and 32 test sentences.");
+  return validate(rows,12);
+}
+
+export function confirm(rows = read("confirm")) {
+  if (!Array.isArray(rows) || rows.length !== 32) throw Error("Expected 32 test sentences.");
+  return validate(rows,0);
+}
+
+function validate(rows,validation) {
   const seen = new Set();
   const prior = [
     "corpus",
@@ -26,6 +35,7 @@ export function challenge(rows = read("challenge")) {
     "novel",
     "practice",
   ];
+  if (!validation) prior.push("challenge");
   for (const name of prior) {
     for (const row of read(name)) {
       const text = row.text ?? row.words.map((w) => w.word).join(" ");
@@ -35,7 +45,7 @@ export function challenge(rows = read("challenge")) {
 
   const marks = { validation: new Set(), test: new Set() };
   for (const [i, row] of rows.entries()) {
-    const split = i < 12 ? "validation" : "test";
+    const split = i < validation ? "validation" : "test";
     if (row?.split !== split) throw Error("Expected validation rows first.");
     const { text } = row;
     if (
@@ -52,7 +62,7 @@ export function challenge(rows = read("challenge")) {
     }
     marks[split].add(text.at(-1));
   }
-  if (marks.validation.size !== 2 || marks.test.size !== 2)
+  if ((validation && marks.validation.size !== 2) || marks.test.size !== 2)
     throw Error("Each split needs statements and questions.");
   return rows;
 }

@@ -1,10 +1,10 @@
 """Run Kokoro's British English text pipeline on the fixed challenge sentences."""
 
+import argparse
 from importlib.metadata import version
 import json
 import os
 from pathlib import Path
-import sys
 
 if __package__:
     from . import teacher
@@ -12,8 +12,10 @@ else:
     import teacher
 
 
-def challenge():
+def challenge(confirm=False):
     rows = json.loads(Path(__file__).with_name("challenge.json").read_text(encoding="utf8"))
+    if confirm:
+        rows = rows[:12] + json.loads(Path(__file__).with_name("confirm.json").read_text(encoding="utf8"))
     if [r["split"] for r in rows] != ["validation"] * 12 + ["test"] * 32:
         raise ValueError("Expected 12 validation sentences followed by 32 test sentences")
     texts = [row["text"] for row in rows]
@@ -67,8 +69,8 @@ def british(work):
     return synthesize
 
 
-def run(work):
-    texts = challenge()
+def run(work, confirm=False):
+    texts = challenge(confirm)
     work.mkdir(parents=True, exist_ok=True)
     synthesize = british(work)
     manifest = []
@@ -83,6 +85,8 @@ def run(work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python training/reference.py WORK")
-    run(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("--confirm", action="store_true", help="Use the test sentences in confirm.json.")
+    args = parser.parse_args()
+    run(args.work.resolve(), args.confirm)

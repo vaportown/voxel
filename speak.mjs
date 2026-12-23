@@ -14,6 +14,7 @@ try {
         [
           "dictionary",
           "speed",
+          "delivery",
           "pitch",
           "expression",
           "intonation",
@@ -47,6 +48,7 @@ try {
     throw Error("Use a JSON object after --set");
   const { line, guesses } = speech(positionals.join(" "), {
     speed: Number(speed),
+    delivery: values.delivery,
     pitch: Number(pitch),
     expression: Number(expression),
     intonation,

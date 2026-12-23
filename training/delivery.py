@@ -7,17 +7,20 @@ import subprocess
 import sys
 
 if __package__:
-    from . import evaluate, pack_comparison, pitch, recognize, teacher, whisper_check
+    from . import evaluate, pack_comparison, pitch, prosody_score, recognize, teacher, whisper_check
 else:
-    import evaluate, pack_comparison, pitch, recognize, teacher, whisper_check
+    import evaluate, pack_comparison, pitch, prosody_score, recognize, teacher, whisper_check
 
 HERE = Path(__file__).resolve().parent
 ENGINES = {"ctc": recognize.recognizer, "whisper": whisper_check.recognizer}
-MIXES = {
-    "pitch": dict(pitchMix=1, timingMix=0),
-    "half": dict(pitchMix=0.5, timingMix=0.5),
-    "full": dict(pitchMix=1, timingMix=1),
-    "timing": dict(pitchMix=0, timingMix=1),
+# Tie order for the four learned presets. The mix values come from prosody.mjs.
+MIXES = ("pitch", "half", "full", "timing")
+CLARITY = {
+    "formants": dict(filter="formants"),
+    "attacks": dict(filter="attacks"),
+    "combined": dict(filter="combined"),
+    "low": dict(filter=True, hz=150),
+    "lowercombined": dict(filter="combined", hz=150),
 }
 
 
@@ -100,21 +103,26 @@ def transcribe(work, rows, split, variants, engine):
         group = [(r["text"], work / (f"reference-{i}.f32" if name == "kokoro"
                                       else f"take-{i}-{name}.f32"))
                  for i, r in enumerate(rows) if r["split"] == split]
-        metrics[name] = evaluate.score(transcriber, group)
+        heard = {path: transcriber(path) for _, path in group}
+        metrics[name] = evaluate.score(heard.__getitem__, group)
+        if split == "test":
+            save(work, f"errors-{engine}-{name}",
+                 [{"text": text, "heard": heard[path]} for text, path in group
+                  if text[:-1].lower() != heard[path]])
         print(engine, split, name, metrics[name], flush=True)
     save(work, f"{split}-{engine}", metrics)
 
 
-def select(scores):
+def select(scores, names=MIXES):
     # Rank on validation only. Retain the previous voice as a separate control.
     def rank(name):
         return tuple(sum(scores[e][name][metric] for e in ENGINES)
                      for metric in ("word_edits", "character_edits"))
-    return min(MIXES, key=rank)
+    return min(names, key=rank)
 
 
-def run(work, rows):
-    from prosody_score import acoustic
+def run(work, rows, confirm=False):
+    flags = ["--confirm"] if confirm else []
     work.mkdir(parents=True, exist_ok=True)
 
     def command(*args):
@@ -128,26 +136,38 @@ def run(work, rows):
 
     def compare(split, variants):
         save(work, "variants", variants)
-        command("node", "delivery.mjs", work, split)
-        parallel([("delivery.py", work, split, e) for e in ENGINES])
+        command("node", "delivery.mjs", work, split, *flags)
+        parallel([("delivery.py", work, split, e, *flags) for e in ENGINES])
         return {e: load(work / f"{split}-{e}.json") for e in ENGINES}
 
-    command("node", "delivery.mjs", work, "prepare")
-    for name in teacher.PINS:
-        teacher.asset(work / "kokoro", name)
-    parallel([("reference.py", work), ("experiment.py", work, "0"), ("experiment.py", work, "1")])
+    if confirm:
+        command(sys.executable, "reference.py", work, *flags)
+        stats = None
+        variants = CLARITY
+    else:
+        command("node", "delivery.mjs", work, "prepare")
+        for name in teacher.PINS:
+            teacher.asset(work / "kokoro", name)
+        parallel([("reference.py", work), ("experiment.py", work, "0"), ("experiment.py", work, "1")])
+        weights, stats = fit(work)
+        modes = load(work / "mixes.json")
+        variants = {key: modes[key] for key in MIXES}
     if [r["text"] for r in load(work / "reference.json")] != [r["text"] for r in rows]:
         raise ValueError("Missing or reordered Kokoro reference")
-    weights, stats = fit(work)
-    validation = compare("validation", {"baseline": {}, **MIXES})
-    choice = select(validation)
+    validation = compare("validation", {"baseline": {}, **variants})
+    choice = select(validation, variants)
     print("Selected", choice, flush=True)
-    save(work, "delivery", {**weights, **MIXES[choice]})
-    variants = {"baseline": {}, "delivery": MIXES[choice]}
+    if not confirm:
+        save(work, "delivery", {**weights, **variants[choice]})
+    variants = {"baseline": {}, "delivery": variants[choice]}
     test = compare("test", variants)
     result = dict(fit=stats, validation=validation, selected=choice, test=test,
-                  acoustic=acoustic(work, rows, list(variants)))
-    save(work, "delivery-metrics", result)
+                  acoustic=prosody_score.acoustic(work, rows, list(variants)))
+    if confirm:
+        result["settings"] = CLARITY
+        result["errors"] = {e: {name: load(work / f"errors-{e}-{name}.json")
+                                for name in test[e]} for e in ENGINES}
+    save(work, "clarity-metrics" if confirm else "delivery-metrics", result)
     pack_comparison.pack(work, rows, "delivery")
 
 
@@ -156,8 +176,12 @@ if __name__ == "__main__":
                       TOKENIZERS_PARALLELISM="false")
     work = Path(sys.argv[1]).resolve()
     rows = load(HERE / "challenge.json")
+    confirm = sys.argv[-1] == "--confirm"
+    if confirm:
+        sys.argv.pop()
+        rows = rows[:12] + load(HERE / "confirm.json")
     if len(sys.argv) == 2:
-        run(work, rows)
+        run(work, rows, confirm)
     elif len(sys.argv) == 4 and sys.argv[2] in ("validation", "test") and sys.argv[3] in ENGINES:
         transcribe(work, rows, sys.argv[2], load(work / "variants.json"), sys.argv[3])
     else:

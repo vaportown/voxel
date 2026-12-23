@@ -27,6 +27,20 @@ class BritishReference(unittest.TestCase):
             for i in range(len(rows)):
                 self.assertEqual((work / f"reference-{i}.f32").read_bytes(), struct.pack("<f", i + 1))
 
+    def test_confirm_keeps_validation_and_replaces_only_test_rows(self):
+        rows = json.loads(Path(__file__).with_name("challenge.json").read_text())
+        tests = json.loads(Path(__file__).with_name("confirm.json").read_text())
+        expected = rows[:12] + tests
+        with TemporaryDirectory() as tmp, patch.object(reference, "british") as build:
+            build.return_value.return_value = ("ɜː", struct.pack("<f", 1))
+            with patch("builtins.print"):
+                reference.run(Path(tmp), confirm=True)
+            build.assert_called_once_with(Path(tmp))
+            self.assertEqual([call.args for call in build.return_value.call_args_list],
+                             [(row["text"],) for row in expected])
+            self.assertEqual(len(expected), 44)
+            self.assertTrue({r["text"] for r in rows}.isdisjoint(r["text"] for r in tests))
+
     def test_exact_utterance_and_no_silent_skips(self):
         token = SimpleNamespace(text="Where", phonemes="wˈɛː")
         chunk = SimpleNamespace(phonemes="wˈɛː?", tokens=[token])

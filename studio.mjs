@@ -42,6 +42,7 @@ const delivery = {
   pitch: 175,
   expression: 1,
   intonation: el("intonation").value,
+  delivery: el("delivery").value,
   rhythm: 1,
   dictionary: null,
 };
@@ -127,6 +128,10 @@ function useContour() {
 el("contour").onchange = el("sungContour").onchange = refresh;
 el("accent").onchange = (event) => {
   mode.accent = event.target.value;
+  refresh();
+};
+el("delivery").onchange = (event) => {
+  delivery.delivery = event.target.value;
   refresh();
 };
 el("intonation").onchange = (event) => {
