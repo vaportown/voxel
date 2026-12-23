@@ -1,6 +1,6 @@
 """Join cached acoustic data to a new batch without mixing held-out examples into training."""
 import json
-from hashlib import file_digest, sha256
+from hashlib import sha256
 
 if __package__:
     from . import contacts
@@ -39,7 +39,18 @@ PILOT = {
 PLAN = "f022f4a460014771e896393bcd002de26b181188453ee46e1a00e7b7b5ad0b43"
 
 
+def reference(shape, previous):
+    if ("freshDrillProbes" in shape) != (previous is not None):
+        raise ValueError("Supply --previous only for the continuation, using the saved pilot")
+    if previous is not None:
+        data = (previous / "adapted.json").read_bytes()
+        if sha256(data).hexdigest() != PILOT["adapted.json"]:
+            raise ValueError("Expected the 75-pronunciation pilot as reference")
+        return json.loads(data)
+
+
 def check_pilot(work, cache):
+    from hashlib import file_digest
     for root, files in ((work, {"plan.json": PLAN, "initial.json": PILOT["initial.json"]}),
                         (cache, PILOT)):
         for name, expected in files.items():

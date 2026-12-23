@@ -1,13 +1,13 @@
 """Fit a single residual projection on the frozen Contacts hidden features."""
+import argparse
 import json
 from pathlib import Path
-import sys
 from time import perf_counter
 
 if __package__:
-    from . import contacts, student
+    from . import contacts, replay, student
 else:
-    import contacts, student
+    import contacts, replay, student
 
 
 def projection(base, x, y, penalty):
@@ -30,10 +30,11 @@ def projection(base, x, y, penalty):
 
 
 def fit(work, previous=None):
+    shape = json.loads((work / "dimensions.json").read_text())
+    pilot = replay.reference(shape, previous)
     import numpy as np
     import torch
     torch.set_num_threads(1)
-    shape = json.loads((work / "dimensions.json").read_text())
     initial = json.loads((work / "initial.json").read_text())
     drills = shape["drillProbes"]
     if (initial["version"] != 4 or shape["outputs"] != 40 or drills <= 0
@@ -56,7 +57,7 @@ def fit(work, previous=None):
     candidate = load(adapted)
     # The previous fit is only a reference. Center the solve on the same
     # initial model so the replayed examples enter exactly once.
-    reference = load(previous) if previous is not None else base
+    reference = load(pilot) if pilot is not None else base
 
     # Use the same per-frame 40-band MAE as contacts.acoustic. A probe
     # subset can lack an entire consonant group, so report only the mean.
@@ -95,4 +96,8 @@ def fit(work, previous=None):
 
 
 if __name__ == "__main__":
-    print(json.dumps(fit(Path(sys.argv[1])), allow_nan=False))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("work", type=Path)
+    parser.add_argument("--previous", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(fit(args.work, args.previous), allow_nan=False))

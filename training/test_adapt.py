@@ -69,6 +69,56 @@ class AdaptTest(unittest.TestCase):
             self.assertEqual(probe[:, 0].tolist(), [11, 12])
             self.assertEqual(probe[:, -2].tolist(), [4, 5])
 
+    def test_continuation_requires_the_pilot_for_both_fit_and_scoring(self):
+        from unittest.mock import patch
+        from hashlib import sha256
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            previous = work / "previous"
+            previous.mkdir()
+            shape = {"freshDrillProbes": 22, "drillProbes": 34}
+            adapt.bench.save(work / "dimensions.json", shape)
+            for operation in (adapt.ridge.fit, adapt.score):
+                with self.assertRaisesRegex(ValueError, "--previous"):
+                    operation(work)
+                (previous / "adapted.json").write_text("{}")
+                with self.assertRaisesRegex(ValueError, "75-pronunciation"):
+                    operation(work, previous)
+            with self.assertRaisesRegex(ValueError, "only for the continuation"):
+                adapt.replay.reference({"drillProbes": 12}, previous)
+            with patch.dict(adapt.replay.PILOT, {"adapted.json": sha256(b"{}").hexdigest()}):
+                self.assertEqual(adapt.replay.reference(shape, previous), {})
+
+    def test_heldout_sentences_are_fresh_and_need_no_teacher(self):
+        from unittest.mock import patch
+        prompts = adapt.load(Path(__file__).parent, "heldout")
+        self.assertEqual(len(prompts), 50)
+        normalize = lambda s: s[:-1].replace("-", " ").lower()
+        lines = {normalize(s) for s in prompts}
+        self.assertEqual(len(lines), 50)
+        for row in adapt.bench.corpus() + adapt.coda.examples():
+            self.assertNotIn(normalize(row["text"]), lines)
+        for group in ("unseen", "novel", "conversation", "extended"):
+            for row in adapt.load(Path(__file__).parent, group):
+                self.assertNotIn(normalize(row["text"]), lines)
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            adapt.bench.save(work / "ridge.json", {"shape": {"drillProbes": 12}})
+            with patch.object(adapt.teacher, "asset") as asset:
+                with self.assertRaisesRegex(ValueError, "continuation"):
+                    adapt.score(work, heldout=True)
+                asset.assert_not_called()
+
+    def test_wrong_plan_stops_before_teacher_downloads(self):
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            (work / "plan.json").write_text("[]")
+            with patch.object(adapt, "command"), patch.object(adapt.teacher, "asset") as asset:
+                with self.assertRaisesRegex(ValueError, "plan.json"):
+                    adapt.run(work, None, work / "previous")
+                asset.assert_not_called()
+
     def test_cache_digest_tracks_inputs_and_order_but_not_acoustic_targets(self):
         with TemporaryDirectory() as directory:
             cache = Path(directory)

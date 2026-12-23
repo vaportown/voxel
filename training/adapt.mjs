@@ -49,7 +49,7 @@ if (stage === "prepare") {
       train: plan.slice(start, start + count),
       probe: plan.slice(start + count, end),
     });
-} else if (stage === "render") {
+} else if (stage === "render" || stage === "heldout") {
   const profile = load("adapted");
   const reference = previous
     ? JSON.parse(readFileSync(join(previous, "adapted.json")))
@@ -60,10 +60,28 @@ if (stage === "prepare") {
     ...confirm(),
     ...generalization(),
   ];
-  for (const [split, rows] of Object.entries({ probe, benchmark })) {
+  let sets = { probe, benchmark };
+  if (stage === "heldout") {
+    const keys = load("plan").slice(400, 450);
+    const prompts = source("heldout");
+    if (!reference || keys.length !== 50 || prompts.length !== 50 || new Set(prompts).size !== 50)
+      throw Error("Expected the saved pilot and 50 fresh sentences.");
+    sets = {
+      heldout: prompts.map((text, i) => {
+        const word = keys[i].replace(/\(\d+\)$/, "");
+        const words = text.slice(0, -1).toLowerCase().split(" ");
+        if (!dictionary.has(keys[i]) || words.filter((w) => w === word).length !== 1)
+          throw Error("The prompt must contain the reserved word once.");
+        // Preserve the numbered variant in the audio, never in the reference text.
+        words[words.indexOf(word)] = keys[i];
+        return { text: text.replaceAll("-", " "), input: words.join(" ") + text.at(-1) };
+      }),
+    };
+  }
+  for (const [split, rows] of Object.entries(sets)) {
     const output = [];
-    for (const [i, { text, target }] of rows.entries()) {
-      const { line, guesses } = speech(text, target ? { dictionary } : {});
+    for (const [i, { text, target, input }] of rows.entries()) {
+      const { line, guesses } = speech(input ?? text, target || input ? { dictionary } : {});
       if (guesses.length) throw Error("Missing pronunciation.");
       const source = reference
         ? renderWithProfile(line, {}, reference, "projection")
@@ -81,4 +99,4 @@ if (stage === "prepare") {
     }
     save(split, output);
   }
-} else throw Error("Choose prepare or render.");
+} else throw Error("Choose prepare, render, or heldout.");

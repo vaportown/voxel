@@ -1,5 +1,6 @@
 """Gate pilot decoding on acoustic errors. Measure the follow-up against the saved pilot."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -28,11 +29,15 @@ def advance(report):
     return all(report[k]["after"] < report[k]["before"] for k in ("drills", "ordinary"))
 
 
-def worker(work, part):
+def splits(heldout):
+    return ("heldout",) if heldout else ("probe", "benchmark")
+
+
+def worker(work, part, heldout=False):
     # Each worker loads each decoder once and transcribes both evaluation sets.
     for name, module in bench.ENGINES.items():
         decoder = module.recognizer(work)
-        for split in ("probe", "benchmark"):
+        for split in splits(heldout):
             rows = load(work, split)[part::bench.PARTS]
             coda.evaluate(work, rows, name, decoder)
             bench.save(work / f"{split}-{part}-{name}.json", rows)
@@ -40,8 +45,13 @@ def worker(work, part):
 
 
 def combine(work, split):
-    expected = (bench.corpus() if split == "benchmark" else
-                [r for r in coda.examples() if r["split"] == split])
+    if split == "heldout":
+        prompts = load(Path(__file__).parent, "heldout")
+        expected = [{"text": text.replace("-", " ")} for text in prompts]
+    elif split == "benchmark":
+        expected = bench.corpus()
+    else:
+        expected = [r for r in coda.examples() if r["split"] == split]
     rows = [{k: v for k, v in r.items() if k in ("text", "target")} for r in expected]
     report = {"rows": rows}
     for name in bench.ENGINES:
@@ -85,7 +95,7 @@ def run(work, cache, previous=None):
             replay.combine(work, cache, shape)
     bench.save(work / "dimensions.json", shape)
     seconds = monotonic() - start
-    ridge.fit(work, load(previous, "adapted") if previous else None)
+    ridge.fit(work, previous)
     result = load(work, "ridge")
     result.update(featureSeconds=round(seconds, 3), commit=os.getenv("GITHUB_SHA"),
                   advance=advance(result))
@@ -95,21 +105,29 @@ def run(work, cache, previous=None):
         score(work)
 
 
-def score(work, previous=None):
+def score(work, previous=None, heldout=False):
+    shape = load(work, "ridge")["shape"] if heldout else load(work, "dimensions")
+    replay.reference(shape, previous)
+    if heldout:
+        if (not previous or shape["freshDrillProbes"] != 22 or shape["train"]["rows"] != 607
+                or sha256((work / "plan.json").read_bytes()).hexdigest() != replay.PLAN):
+            raise ValueError("Expected the 300-pronunciation continuation and matching plan")
+    stage, decoder = ("heldout", "transcribe") if heldout else ("render", "decode")
+    command("node", "adapt.mjs", work, stage, *([previous] if previous else []))
     coda.quality96.prefetch(work)
-    command("node", "adapt.mjs", work, "render", *([previous] if previous else []))
-    parallel(*[(command, sys.executable, "adapt.py", work, "decode", str(i))
+    parallel(*[(command, sys.executable, "adapt.py", work, decoder, str(i))
                for i in range(bench.PARTS)])
-    report = {s: combine(work, s) for s in ("probe", "benchmark")}
+    report = {s: combine(work, s) for s in splits(heldout)}
     if previous:
         report["source"] = "75-pronunciation pilot"
-    bench.save(work / "adapt-report.json", report)
+        report["candidateSha256"] = sha256((work / "adapted.json").read_bytes()).hexdigest()
+    bench.save(work / ("heldout-report.json" if heldout else "adapt-report.json"), report)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
-    parser.add_argument("stage", choices=("labels", "decode", "run", "score"))
+    parser.add_argument("stage", choices=("labels", "decode", "run", "score", "heldout", "transcribe"))
     parser.add_argument("part", type=int, nargs="?", choices=range(bench.PARTS))
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--replay", type=Path)
@@ -119,9 +137,9 @@ if __name__ == "__main__":
     previous = args.previous.resolve() if args.previous else None
     if args.stage == "run":
         run(work, args.replay.resolve() if args.replay else None, previous)
-    elif args.stage == "score":
-        score(work, previous)
+    elif args.stage in ("score", "heldout"):
+        score(work, previous, args.stage == "heldout")
     elif args.stage == "labels":
         experiment.labels(work, args.part, bench.PARTS, tokens=True)
     else:
-        worker(work, args.part)
+        worker(work, args.part, args.stage == "transcribe")
