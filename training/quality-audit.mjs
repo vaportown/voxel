@@ -2,11 +2,9 @@
 // Timing and phase are fixed. These measurements do not rank naturalness.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { rate } from "../singer.mjs";
 import { createVoice, sourceVoice, selected } from "../voice.mjs";
-import { analyze } from "../trajectory.mjs";
+import { features, hz } from "./auto-listen.mjs";
 
-const hz = 200;
 const pitch = 69 + 12 * Math.log2(hz / 440);
 const settings = {
   neutral: {},
@@ -16,51 +14,9 @@ const settings = {
   roughness: { roughness: 0.9 },
 };
 
-function correlation(pcm, lag) {
-  let xy = 0,
-    xx = 0,
-    yy = 0;
-  for (let i = lag; i < pcm.length; i++) {
-    const x = pcm[i - lag],
-      y = pcm[i];
-    xy += x * y;
-    xx += x * x;
-    yy += y * y;
-  }
-  return xy / Math.sqrt(xx * yy);
-}
-
 function measure(pcm) {
-  const t = rate / hz;
-  const one = correlation(pcm, t),
-    two = correlation(pcm, 2 * t);
-  const frames = analyze(pcm).slice(2, -2);
-  let low = 0,
-    high = 0,
-    center = 0,
-    energy = 0;
-  for (const frame of frames) {
-    for (let i = 0; i < frame.length; i++) {
-      const f = 700 * Math.expm1((i * Math.log1p(10000 / 700)) / 39);
-      const power = 10 ** (frame[i] / 10) * (700 + f);
-      if (f < 1000) low += power;
-      if (f > 2000) high += power;
-      if (f >= 350 && f <= 3500) {
-        center += power * f;
-        energy += power;
-      }
-    }
-  }
-  const stats = {
-    correlation2T: two,
-    alternateCycles: two - one,
-    trebleToBassDb: 10 * Math.log10(high / low),
-    centroidHz: center / energy,
-  };
-  for (const k of Object.keys(stats)) {
-    if (!Number.isFinite(stats[k])) throw Error("Missing vowel energy");
-    stats[k] = Number(stats[k].toFixed(5));
-  }
+  const stats = features(pcm);
+  for (const k of Object.keys(stats)) stats[k] = Number(stats[k].toFixed(5));
   return stats;
 }
 

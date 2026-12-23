@@ -72,11 +72,13 @@ function prepareRows() {
 // The final columns identify frame groups for the acoustic report. They
 // are never model inputs. Keep training and probe files separate.
 function features() {
-  if (!["0", "1"].includes(part)) throw Error("Expected acoustic shard 0 or 1");
+  const batch = part === "drills";
+  if (!batch && !["0", "1"].includes(part)) throw Error("Expected acoustic shard 0 or 1");
+  const suffix = batch ? "" : "-" + part;
   const n = transitionDimensions;
   const files = {
-    train: openSync(file("train-" + part + ".f32"), "w"),
-    probe: openSync(file("probe-" + part + ".f32"), "w"),
+    train: openSync(file("train" + suffix + ".f32"), "w"),
+    probe: openSync(file("probe" + suffix + ".f32"), "w"),
   };
   const stats = {
     train: { rows: 0, syllables: 0, frames: 0 },
@@ -84,13 +86,14 @@ function features() {
   };
   try {
     for (const [i, row] of load("manifest").entries()) {
-      if ((i < 240 ? "0" : "1") !== part) continue;
+      if (!batch && (i < 240 ? "0" : "1") !== part) continue;
       const set = stats[row.split];
       const bytes = readFileSync(file(i + "-teacher.f32"));
       const spectrum = analyze(
         new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4),
       );
-      const { line } = speech(row.text, { delivery: "classic" });
+      const dictionary = row.lexicon ? new Map(row.lexicon) : null;
+      const { line } = speech(row.text, { delivery: "classic", dictionary });
       const score = plan(line);
       const knots = alignment(
         score,
@@ -139,7 +142,7 @@ function features() {
   } finally {
     for (const fd of Object.values(files)) closeSync(fd);
   }
-  save("dimensions-" + part, {
+  save("dimensions" + suffix, {
     inputs: n,
     prefix: contextDimensions,
     outputs: 40,

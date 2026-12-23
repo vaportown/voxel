@@ -6,12 +6,16 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt]
+      replay:
+        description: Optional Contacts feature run ID for adapt
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt'
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -319,3 +323,108 @@ jobs:
             ${{ runner.temp }}/pilot/quality-audit.json
           retention-days: 1
           if-no-files-found: error
+
+  judge:
+    permissions:
+      contents: read
+      actions: read
+    if: github.event.repository.private == false && (inputs.model == 'judge' || inputs.model == 'audit' || inputs.model == 'adapt')
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.model == 'audit' && 3 || 10 }}
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check control separation and English context coverage
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir pilot
+          cd pilot
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o cmudict.dict
+          echo '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22  cmudict.dict' | sha256sum -c -
+          node "$GITHUB_WORKSPACE/training/english-coverage.mjs" cmudict.dict --plan plan.json > coverage.json
+          node "$GITHUB_WORKSPACE/training/drills.mjs" cmudict.dict plan.json 75 > drills.json
+          node "$GITHUB_WORKSPACE/training/auto-listen.mjs" > controls.json
+          node "$GITHUB_WORKSPACE/training/quality-audit.mjs" > quality-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            ${{ runner.temp }}/pilot/coverage.json
+            ${{ runner.temp }}/pilot/controls.json
+            ${{ runner.temp }}/pilot/plan.json
+            ${{ runner.temp }}/pilot/drills.json
+            ${{ runner.temp }}/pilot/quality-audit.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Install CPU decoders
+        if: inputs.model == 'judge'
+        run: |
+          python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
+      - name: Fit on 24 phrases and test on 24 new phrases and the matched 96
+        if: inputs.model == 'judge'
+        run: python training/coda.py "$RUNNER_TEMP/pilot"
+      - uses: actions/upload-artifact@v4
+        if: inputs.model == 'judge'
+        with:
+          name: coda
+          path: ${{ runner.temp }}/pilot/coda-report.json
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Reuse earlier training features and ordinary probes
+        if: inputs.model == 'adapt' && inputs.replay != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.replay }}
+          pattern: contacts-features-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/replay
+      - name: Fit one output layer on the first 75 pronunciations
+        if: inputs.model == 'adapt'
+        env:
+          REPLAY: ${{ inputs.replay }}
+        run: |
+          python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --quiet -r training/requirements.txt
+          python -m unittest training.test_ridge training.test_adapt
+          args=()
+          if [ -n "$REPLAY" ]; then
+            args+=(--replay "$RUNNER_TEMP/replay")
+          fi
+          python training/adapt.py "$RUNNER_TEMP/pilot" run "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: inputs.model == 'adapt' && !cancelled()
+        with:
+          name: adaptation
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pilot/adapted.json
+            ${{ runner.temp }}/pilot/ridge.json
+            ${{ runner.temp }}/pilot/adapt-report.json
+      - uses: actions/upload-artifact@v4
+        if: inputs.model == 'adapt'
+        with:
+          name: ridge-features
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pilot/initial.json
+            ${{ runner.temp }}/pilot/dimensions.json
+            ${{ runner.temp }}/pilot/train.f32
+            ${{ runner.temp }}/pilot/probe.f32

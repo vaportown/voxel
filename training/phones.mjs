@@ -20,8 +20,8 @@ const vowels = {
 };
 const consonants = (phones) =>
   phones.join("").replaceAll("tʃ", "ʧ").replaceAll("dʒ", "ʤ");
-export function prepare({ text, split }) {
-  const tokens = tokenize(text);
+export function prepare({ text, split, lexicon }) {
+  const tokens = tokenize(text, lexicon ? new Map(lexicon) : null);
   const mark = tokens.pop()?.pause;
   if (!mark || !tokens.length || tokens.some((t) => t.guessed || t.pause))
     throw Error("Expected one dictionary-covered sentence per row");
@@ -43,5 +43,7 @@ export function prepare({ text, split }) {
     }
     return { edges, features: rhythmFeatures(tokens, i) };
   });
-  return { text, split, input: input + mark, segments, tokens, mark };
+  const row = { text, split, input: input + mark, segments, tokens, mark };
+  if (lexicon) row.lexicon = lexicon;
+  return row;
 }

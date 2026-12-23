@@ -126,6 +126,10 @@ export function renderVoice(line, voice = {}, contour) {
 
 // The training comparison uses the streaming implementation with frozen
 // candidate weights before installing a profile.
-export function renderWithProfile(line, voice, profile) {
-  return collect(filtered(new Singer(line, voice), line, profile));
+export function renderWithProfile(line, voice, profile, method) {
+  if (method !== undefined && method !== "projection")
+    throw Error("Use projection or omit the rendering method.");
+  return collect(
+    filtered(new Singer(line, voice), line, profile, undefined, method),
+  );
 }

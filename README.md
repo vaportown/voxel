@@ -57,6 +57,8 @@ The sung take adds roughness halfway through “home,” shifts its resonances d
 
 With **Learned spectrum** on, Breath adds turbulent air, Effort changes the spectral slope, and Formants shifts the vowel resonances. The controls are set separately. Moving one can change several audible qualities.
 
+[Check all four controls automatically](training/README.md#choose-a-training-batch-without-listening-to-clips) with `node training/auto-listen.mjs`. It scores 64 acoustic changes across speech and singing.
+
 Make an offline blind listening test with `node training/quality-listen.mjs voice-test.html`. Open the file to compare four speech pairs and four singing pairs. Only one control changes per pair. The page reveals the changes after all eight answers and keeps your answers in memory until restart or close.
 
 ### Set pronunciation and delivery
