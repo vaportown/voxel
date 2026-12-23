@@ -23,6 +23,7 @@ SWEEPS = {
     "phase-vot-context": dict(votcontext=1),
     "phase-vot-later": dict(votlate=1, votback=2, safety=1),
     "phase-vot": dict(vottext=2, votchoices=1, votcheck=2, safety=1),
+    "phase-nuclei": dict(fieldnuclei=2, fieldjoins=2, fieldrepeat=3, safety=1),
     "phase-protect": dict(fieldprotect=2, fieldretain=2, fieldregress=2, safety=1),
     "phase-field-repeat": dict(fieldback=2, fieldrebuild=2, fieldrestore=2),
     "phase-field": dict(fieldvocoder=2, fieldtext=1, fieldcheck=1, fieldconfirm=1, safety=1),
@@ -70,8 +71,8 @@ def plan(model, runners=6):
     # The three independent objectives run once each, even if a smaller
     # runner limit queues one behind another.
     # Queue the fast singing comparison behind a split worker when
-    # needed so the 194 regression cases also run in two pieces.
-    if model in ("phase-field-fit", "phase-protect"):
+    # needed so the 194 regression cases can also run in parallel.
+    if model in ("phase-field-fit", "phase-protect", "phase-nuclei"):
         counts.update(caps)
     for _ in range(limit - len(counts)):
         eligible = [name for name in caps if counts[name] < caps[name]]

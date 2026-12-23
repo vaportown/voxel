@@ -1,6 +1,7 @@
 // Split vowel power between two independent three-pass projections.
 // The main carrier keeps the tract, consonant releases and oscillator phase.
 // The second carrier supplies aspiration through a separate noise filter.
+import { vowelEdge } from "./nuclei.mjs";
 import { applyDispersion } from "./dispersion.mjs";
 import { applyJet } from "./jet.mjs";
 import { applyBar } from "./bar.mjs";
@@ -111,7 +112,7 @@ export function synthesize(source, inputs, adjusted, config) {
       formants = p.formants;
     }
     if (voiced) {
-      const edge = Math.min(i / rate - p.start, p.end - i / rate);
+      const edge = vowelEdge(p, i / rate, config.continuous);
       const u = Math.min(1, Math.max(0, (edge - 0.015) / 0.015));
       gate[i] = u * u * (3 - 2 * u);
     }

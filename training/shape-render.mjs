@@ -22,6 +22,7 @@ import { smooth, correctBroad } from "./phone-broad.mjs";
 import { boundary, applyBoundary } from "./word-boundary.mjs";
 import { vowels, restoreVowels } from "./word-vowels.mjs";
 import { dispersion, selective } from "./dispersion.mjs";
+import { nuclei, wordEdges } from "./nuclei.mjs";
 import { applyField, field, validateField } from "./field.mjs";
 import { applyFeedback, feedback, validate as validateFeedback } from "./feedback.mjs";
 import { applyVot, events, later, validate as validateVot, vot } from "./vot.mjs";
@@ -91,7 +92,7 @@ for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) set
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
 // The joint condition changes the two excitation paths on the same clock.
 settings.fx0 = settings.st0;
-for (const id of Object.keys({ ...place, ...labial, ...wave, ...vot, ...later, ...feedback, ...field })) settings[id] = settings.sm2;
+for (const id of Object.keys({ ...place, ...labial, ...wave, ...vot, ...later, ...feedback, ...field, ...nuclei })) settings[id] = settings.sm2;
 for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...jets, ...families.dispersion })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
@@ -131,7 +132,7 @@ export function renderer(work) {
     const carrier = name === "fx0" ? flow.ft2 : flow[name];
     const bar = bars[name], jet = jets[name], phaseShift = dispersion[name];
     const excitation = carrier && (state => excite(state, carrier));
-    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] || labial[name] || wave[name] || vot[name] || later[name] || feedback[name] || field[name] ? smooth.sm2 : smooth[name];
+    const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift || place[name] || labial[name] || wave[name] || vot[name] || later[name] || feedback[name] || field[name] || nuclei[name] ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
@@ -141,10 +142,9 @@ export function renderer(work) {
         labialModel ??= validateLabial(JSON.parse(readFileSync(new URL("labial-model.json", import.meta.url))));
         rows = applyLabial(transitions(source.score), rows, labialModel, labial[name]);
       }
-      if (place[name]) {
-        // Recompute both sm2 spectra on the foil. Keep the original
-        // oscillator, accent track, and all synthesis state untouched.
-        rows = distinguish(line, source.score, rows, place[name], features => {
+      if (place[name] || nuclei[name]?.lexical) {
+        // Recompute both spectra without touching the oscillator or pitch.
+        const alternate = features => {
           const base = features.map(prior);
           const spectrum = net => {
             const output = net(features, base, 1);
@@ -152,7 +152,9 @@ export function renderer(work) {
             return contrast(features, output, details.m4);
           };
           return correctBroad(spectrum(predict), spectrum(predictBroad), features, broad);
-        });
+        };
+        rows = place[name] ? distinguish(line, source.score, rows, place[name], alternate)
+          : wordEdges(source.score, inputs, rows, alternate);
       }
     }
     if (changeWord?.gain || changeWord?.extra) {
@@ -171,10 +173,10 @@ export function renderer(work) {
     if (region) localize(source.score.phones, inputs, prediction, rows, region);
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
     if (Object.hasOwn(sources, split)) {
-      const pcm = synthesize(source, inputs, rows, { ...sources[split], scaleMode, unvoiced, excitation, periodicity, bar, jet, phaseShift });
-      if (field[name]) {
+      const pcm = synthesize(source, inputs, rows, { ...sources[split], continuous: nuclei[name]?.continuous, scaleMode, unvoiced, excitation, periodicity, bar, jet, phaseShift });
+      if (field[name] || nuclei[name]) {
         fieldModel ??= validateField(JSON.parse(readFileSync(new URL("field-model.json", import.meta.url))));
-        return applyField(pcm, source.score, fieldModel, field[name]);
+        return applyField(pcm, source.score, fieldModel, field[name] ?? field.fd1);
       }
       if (feedback[name]) {
         feedbackModel ??= validateFeedback(JSON.parse(readFileSync(new URL("feedback-model.json", import.meta.url))));
