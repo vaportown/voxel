@@ -105,3 +105,34 @@ export function color(source) {
     return bands;
   };
 }
+
+// For vowel + /p/ codas the physical model has separate lip closure and
+// burst phases. The coefficients choose a dry fraction for each phase.
+// Crossfade entirely inside the gesture to keep adjacent phones unchanged.
+export function codaMix(phones, weights) {
+  const spans = [];
+  for (let i = 2; i < phones.length; i++) {
+    const p = phones[i], closure = phones[i - 1], before = phones[i - 2];
+    if (p.symbol !== "p" || !p.burst || before.group !== p.group ||
+        !(before.symbol in vowel) || closure.start < p.group.start) continue;
+    const [shut, burst] = weights[p.linked ? "linked" : "final"];
+    if (!shut && !burst) continue;
+    const start = closure.start * rate, edge = p.start * rate, end = p.end * rate;
+    const fade = Math.min(0.004 * rate, (edge - start) / 2, (end - edge) / 2);
+    spans.push({ start, edge, end, fade, shut, burst });
+  }
+  if (!spans.length) return;
+  let index = 0;
+  const ease = (u) => u * u * (3 - 2 * u);
+  return (i) => {
+    while (index < spans.length && i >= spans[index].end) index++;
+    const span = spans[index];
+    if (!span || i <= span.start) return 1;
+    const { start, edge, end, fade, shut, burst } = span;
+    if (i < start + fade) return 1 - shut * ease((i - start) / fade);
+    if (i < edge - fade) return 1 - shut;
+    if (i < edge) return 1 - (shut + (burst - shut) * ease((i - edge + fade) / fade));
+    if (i < end - fade) return 1 - burst;
+    return 1 - burst * ease((end - i) / fade);
+  };
+}

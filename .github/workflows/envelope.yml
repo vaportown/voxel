@@ -6,12 +6,12 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge]
 permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge'
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -317,5 +317,57 @@ jobs:
           path: |
             ${{ runner.temp }}/pilot/quality96.json
             ${{ runner.temp }}/pilot/quality-audit.json
+          retention-days: 1
+          if-no-files-found: error
+
+  judge:
+    if: github.event.repository.private == false && inputs.model == 'judge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check control separation and English context coverage
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir pilot
+          cd pilot
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o cmudict.dict
+          echo '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22  cmudict.dict' | sha256sum -c -
+          node "$GITHUB_WORKSPACE/training/english-coverage.mjs" cmudict.dict > coverage.json
+          node "$GITHUB_WORKSPACE/training/auto-listen.mjs" > controls.json
+          node "$GITHUB_WORKSPACE/training/quality-audit.mjs" > quality-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            ${{ runner.temp }}/pilot/coverage.json
+            ${{ runner.temp }}/pilot/controls.json
+            ${{ runner.temp }}/pilot/quality-audit.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Install CPU decoders
+        run: |
+          python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
+      - name: Fit on 24 phrases and test on 24 new phrases and the matched 96
+        run: python training/coda.py "$RUNNER_TEMP/pilot"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coda
+          path: ${{ runner.temp }}/pilot/coda-report.json
           retention-days: 1
           if-no-files-found: error
