@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -101,7 +101,7 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register"]'), inputs.lane)
+        if: contains(fromJSON('["phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -125,7 +125,7 @@ jobs:
       - name: Install CPU decoders and the teacher for validation
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
-          if [ "$LANE" = phase-held ] || [ "$LANE" = phase-cross ] || [ "$LANE" = validate ] || [ "$LANE" = lab-final ] || [ "$LANE" = phase-oracle ] || [ "$LANE" = phase-confirm ]; then
+          if [ "$LANE" = phase-envelope ] || [ "$LANE" = phase-held ] || [ "$LANE" = phase-cross ] || [ "$LANE" = validate ] || [ "$LANE" = lab-final ] || [ "$LANE" = phase-oracle ] || [ "$LANE" = phase-confirm ]; then
             python -m pip install --quiet -r training/requirements.txt
           else
             python -m pip install --quiet numpy==1.26.4 transformers==4.48.3
@@ -219,10 +219,19 @@ jobs:
             python -m unittest training.test_shape_train
           fi
           case "$LANE" in
+            phase-envelope)
+              python -m pip install --quiet praat-parselmouth==0.4.5
+              python -m unittest training.test_shape_oracle
+              python training/shape_oracle.py "$work" envelope ;;
+            phase-broad)
+              python -m unittest training.test_shape_broad
+              python training/shape.py "$work" broad ;;
             phase-anchor)
               python -m pip install --quiet praat-parselmouth==0.4.5
               python -m unittest training.test_shape_anchor
               python training/shape_anchor.py "$work" ;;
+            phase-winner)
+              node training/shape-probe.mjs "$work" winner ;;
             phase-register)
               node training/shape-probe.mjs "$work" register ;;
             phase-held|phase-again)

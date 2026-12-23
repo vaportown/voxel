@@ -1,9 +1,20 @@
 import unittest
 
-from .shape_oracle import NAMES, differences
+from .shape_oracle import ENVELOPE, NAMES, SWAPS, differences
 
 
 class ShapeOracle(unittest.TestCase):
+    def test_both_shape_paths_recover_the_same_full_change(self):
+        rows = [dict(text="A dog.", heard={n: dict(ctc="a dog", whisper="a") for n in ENVELOPE},
+                     quality={n: dict(utmos=1 + i / 2) for i, n in enumerate(ENVELOPE)})]
+        rows[0]["heard"]["full"]["ctc"] = "dog"
+        results = differences(rows, SWAPS)
+        for path in [("levelOnPrediction", "broadOnTeacher", "fineOnTeacher"),
+                     ("broadOnPrediction", "fineOnPrediction", "levelOnFull")]:
+            self.assertEqual(sum(results[k]["utmosDelta"] for k in path),
+                             results["fullAndLevel"]["utmosDelta"])
+            self.assertEqual(sum(results[k]["ctc"]["wer_delta"] for k in path), .5)
+
     def test_paired_changes_follow_factor_direction_and_count_actual_words(self):
         rows = []
         for text in ["Our dog.", "The sky is blue."]:

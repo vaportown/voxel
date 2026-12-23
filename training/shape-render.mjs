@@ -52,8 +52,17 @@ const localized = {
   l4: { ...refine.u2, pitch: "x4", region: "vowel", detail: "y6" },
   l5: { ...refine.u2, pitch: "x4", region: "edge", detail: "y6" },
 };
-export const families = { accents, clarity, sequence, strength, refine, split: sources, combine, localized };
+// After locking the finalists, compare the next loss on retired data only.
+const broad = {
+  o0: { net: "broad-net" },
+  o1: { ...combine.k0, net: "broad-net" },
+  o2: { ...combine.k4, net: "broad-net" },
+  o3: { ...combine.k4, net: "broad-net", raw: true },
+};
+export const families = { accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
+settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
+settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
 const shortlist = JSON.parse(readFileSync(new URL("shape-shortlist.json", import.meta.url)));
 families.duel = Object.fromEntries(Object.entries(shortlist.best).map(([lane, id]) => {
   if (!Object.hasOwn(families[lane], id)) throw Error("Unknown finalist in " + lane);
@@ -65,10 +74,10 @@ export function renderer(work) {
   const prior = predictor(load("prior/w12"));
   const model = load("out/source"), d2 = load("out/sources").d2;
   const nets = { wide: predictWide(load("out/context-net")) };
-  const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide };
+  const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide, "broad-net": predictWide };
   const original = phase(work);
   const candidate = lab(work, (name, source, inputs) => {
-    const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region } = settings[name] ?? {};
+    const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode } = settings[name] ?? {};
     const predict = nets[net] ??= build[net](load("out/" + net));
     const prediction = predict(inputs, inputs.map(prior), gain);
     shapeSource(source, prediction, inputs, model, { ...d2, amount });
@@ -78,7 +87,7 @@ export function renderer(work) {
       : contrast(inputs, prediction, details.m4);
     if (region) localize(source.score.phones, inputs, prediction, rows, region);
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
-    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, sources[split]);
+    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode });
     return filtered(source, inputs, rows, filters.f2);
   });
   return (name, line, voice) => {

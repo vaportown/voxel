@@ -4,7 +4,8 @@
 import { gestureMix } from "../contour.mjs";
 import { vowel } from "../plan.mjs";
 import { color } from "../quality.mjs";
-import { rate } from "../singer.mjs";
+import { presets, rate } from "../singer.mjs";
+import { warp } from "./shape-scale.mjs";
 import { distribute } from "./phase-filter.mjs";
 import { project } from "./phase-oracle.mjs";
 
@@ -59,12 +60,20 @@ export function synthesize(source, inputs, adjusted, config) {
   if (source.position || adjusted.length !== inputs.length || adjusted.length !== Math.ceil(frames / 240))
     throw Error("Expected a fresh Singer and matching 10 ms frames");
   const shape = color(source), mix = gestureMix(score.phones);
+  const mode = config.scaleMode;
+  const neutral = presets.lyric.scale;
+  // Keep effort and apply the alternate tract shift exactly once, before
+  // pitch projection and the split into periodic and aspiration targets.
+  const unscaled = mode && color({
+    score,
+    controlsAt: center => ({ ...source.controlsAt(center), scale: neutral }),
+  });
   const physical = new Float32Array(frames), dry = mix && new Float32Array(frames);
   const noise = new Float32Array(frames), gate = new Float32Array(frames);
   const cycles = new Float64Array(frames);
   const toneTargets = [], noiseTargets = [];
   const original = source.excite;
-  let wraps = 0, prior = 0, hz = 0;
+  let wraps = 0, prior = 0, hz = 0, formants;
   source.excite = function (output, pulse, white, flow) {
     const i = this.position;
     if (this.phase < prior) wraps++;
@@ -73,7 +82,10 @@ export function synthesize(source, inputs, adjusted, config) {
     noise[i] = white * (0.06 + 0.06 * flow);
     const p = score.phones[this.pi];
     const voiced = p.symbol in vowel;
-    if (i % 240 === 0) hz = voiced ? this.inc * rate : 0;
+    if (i % 240 === 0) {
+      hz = voiced ? this.inc * rate : 0;
+      formants = p.formants;
+    }
     if (voiced) {
       const edge = Math.min(i / rate - p.start, p.end - i / rate);
       const u = Math.min(1, Math.max(0, (edge - 0.015) / 0.015));
@@ -90,8 +102,21 @@ export function synthesize(source, inputs, adjusted, config) {
         noiseTargets.push(new Float32Array(40).fill(-120));
         continue;
       }
-      const target = distribute(shape(row.slice(), start), hz, hz ? 1 : 0);
-      const { breath, roughness } = source.controlsAt(start);
+      const { breath, roughness, scale } = source.controlsAt(start);
+      let bands = shape(row.slice(), start);
+      if (mode && hz && scale !== neutral) {
+        const u = mode.revert ? Math.min(1, Math.max(0, (hz - 220) / 60)) : 0;
+        if (u < 1) {
+          const shifted = warp(unscaled(row.slice(), start), hz, formants, scale, mode);
+          const blend = u * u * (3 - 2 * u);
+          if (blend) {
+            for (let j = 0; j < shifted.length; j++)
+              shifted[j] += blend * (bands[j] - shifted[j]);
+          }
+          bands = shifted;
+        }
+      }
+      const target = distribute(bands, hz, hz ? 1 : 0);
       // Preserve intentional alternate-cycle roughness.
       for (let k = start; k < Math.min(start + 240, frames); k++) gate[k] *= 1 - roughness;
       const [tone, air] = splitPower(target, gate[start], breath, config.crossover);

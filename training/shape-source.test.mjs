@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { frames } from "../contour.mjs";
 import { excitation } from "../quality.mjs";
-import { Singer } from "../singer.mjs";
+import { presets, Singer } from "../singer.mjs";
 import { filtered, filters } from "./phase-filter.mjs";
+import { controls } from "./shape-scale.mjs";
 import { sources, splitPower, synthesize } from "./shape-source.mjs";
 
 test("the two projections receive complementary powers in every band", () => {
@@ -41,4 +42,27 @@ test("the voiced split retains initial frication, timing, and the seed", () => {
   assert.equal(outputs.size, 6);
   assert.deepEqual(render(sources.z4), render(sources.z4));
   assert.notDeepEqual(render(sources.z4), render(sources.z4, 23));
+});
+
+test("the scale fixes retain the neutral two-carrier signal and high register fallback", () => {
+  const row = Float32Array.from({ length: 40 }, (_, j) => Math.max(-76, -32 - 6*Math.abs(j - 16)));
+  const render = (scaleMode, pitch, voice = {}) => {
+    const line = [[pitch, .12, "ɛ", { pitch: [pitch, pitch, pitch], onset: 0, coda: 0, gain: 1 }]];
+    const source = new Singer(line, { lead: 0, breath: .52, effort: .63, ...voice });
+    source.excite = excitation(0);
+    return synthesize(source, Array(12).fill(true), Array(12).fill(row), { ...sources.z5, scaleMode });
+  };
+  const { t0, t4 } = controls;
+  const scale = .91;
+  const baseline = render(null, 55);
+  for (const mode of [t0, t4]) {
+    assert.deepEqual(render(mode, 55), baseline);
+    assert.deepEqual(render(mode, 55, { curves: { scale: [[0, presets.lyric.scale]] } }), baseline);
+  }
+  assert.deepEqual(render(t0, 55, { scale }), render(t4, 55, { scale }));
+  for (const pitch of [55, 63])
+    assert.notDeepEqual(render(t0, pitch, { scale }), render(null, pitch, { scale }));
+  assert.deepEqual(render(t4, 63, { scale }), render(null, 63, { scale }));
+  const curve = { curves: { scale: [[0, presets.lyric.scale], [1, scale]] } };
+  assert.notDeepEqual(render(t0, 55, curve), render(null, 55, curve));
 });

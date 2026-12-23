@@ -11,13 +11,15 @@ import { nuclei, songMetrics } from "./lab-song.mjs";
 import { renderer } from "./shape-render.mjs";
 
 const work = process.argv[2];
-const register = process.argv[3] === "register";
+const winner = process.argv[3] === "winner";
+const register = winner || process.argv[3] === "register";
 if (!work || (!register && process.argv[3]) || process.argv.length > 4)
-  throw Error("Use node training/shape-probe.mjs WORK [register]");
+  throw Error("Use node training/shape-probe.mjs WORK [register|winner]");
 const render = renderer(work);
 const seed = 1729, probes = design(seed);
 const held = Object.keys(vowel).filter(ipa => probes.every(p => ipa !== p.ipa));
-const names = register ? ["m4", "t0", "t4", "t5"] : ["m4", "t0", "t1", "t2", "t3"];
+const names = winner ? ["k4", "kt0", "kt4"]
+  : register ? ["m4", "t0", "t4", "t5"] : ["m4", "t0", "t1", "t2", "t3"];
 const same = new Map();
 const neutral = presets.lyric.scale;
 const step = Math.log1p(10000 / 700) / 39;
@@ -158,7 +160,7 @@ const report = { seed, hz, probes, neutral, held, results, limits: [
   "Near octave counts errors within 100 cents of 1200. New errors above a semitone exclude neutral takes with missing pitch or error above 100 cents.",
   "Neutral pitch counts use one take per vowel and pitch. Changed counts include both scale settings.",
   ...(register ? ["Independent pitches reuse the transfer vowels and seeds at 180 and 315 Hz."] : []),
-  "RMS uses the middle 200 ms. Neutral matches count byte-identical waveforms against m4, including one sentence.",
+  `RMS uses the middle 200 ms. Neutral matches count byte-identical waveforms against ${names[0]}, including one sentence.`,
   "These tests cannot establish perceived quality, intelligibility, or preference.",
 ] };
-writeFileSync(join(work, register ? "out/register.json" : "out/scale.json"), JSON.stringify(report, null, 2) + "\n");
+writeFileSync(join(work, winner ? "out/winner.json" : register ? "out/register.json" : "out/scale.json"), JSON.stringify(report, null, 2) + "\n");

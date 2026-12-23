@@ -12,6 +12,7 @@ import { speech } from "../speech.mjs";
 import { analyze } from "../trajectory.mjs";
 import { alignment, targets } from "./align-contacts.mjs";
 import { shapeSource } from "./lab-source.mjs";
+import { power } from "./phase-blend.mjs";
 import { contrast, details } from "./phase-detail.mjs";
 import { distribute } from "./phase-filter.mjs";
 import { carriers, compare, project } from "./phase-oracle.mjs";
@@ -70,7 +71,7 @@ function predict(work) {
     const adjusted = contrast(inputs, raw, details.m4);
     const shape = color(source), excite = source.excite;
     const physical = new Float32Array(source.frames);
-    const programmed = [], voiced = [];
+    const programmed = [], voiced = [], before = [], fundamental = [];
     let hz = 0;
     source.excite = function (...args) {
       if (this.position % 120 === 0) {
@@ -85,13 +86,15 @@ function predict(work) {
       source.read(physical.subarray(i * 240, (i + 1) * 240));
       if (!inputs[i]) return row;
       const target = shape(row, i * 240);
+      before[i] = target;
+      fundamental[i] = hz;
       return hz ? distribute(target, hz, 1) : target;
     });
     const m4 = control("m4", line);
     const replay = project(physical, predicted);
     if (m4.length !== replay.length || !replay.every((s, i) => Math.abs(s - m4[i]) < 1e-6))
       throw Error("The reconstructed m4 target differs from its control");
-    return { m4, score, inputs, predicted, programmed, voiced };
+    return { m4, score, inputs, predicted, programmed, voiced, physical, before, fundamental };
   };
 }
 
@@ -107,8 +110,53 @@ export function cross(length, seed, tracks, predicted, observed) {
   };
 }
 
+const step = Math.log1p(10000 / 700) / 39;
+const centers = Float64Array.from({ length: 40 }, (_, j) => 700 * Math.expm1(j * step));
+
+function match(row, reference) {
+  const db = 10 * Math.log10(power(reference) / power(row));
+  return row.map(v => v + db);
+}
+
+// At half height the Gaussian spans about one harmonic spacing.
+// Widen it at high frequencies to span adjacent mel bands.
+export function swap(before, predicted, observed, pitch, vowelHz) {
+  if (!before) return Object.fromEntries(
+    ["broad", "broadLevel", "fullShape", "level", "full"].map(name => [name, predicted]));
+  const energies = row => centers.map((f, i) =>
+    (700 + f) * (i === 0 || i === 39 ? .5 : 1) * 10 ** (row[i] / 10));
+  const a = energies(before), b = energies(observed);
+  const adjusted = before.map((db, j) => {
+    const sigma = Math.max(.5 * pitch, .8 * step * (700 + centers[j]));
+    let x = 0, y = 0;
+    for (let k = 0; k < centers.length; k++) {
+      const w = Math.exp(-.5 * ((centers[k] - centers[j]) / sigma) ** 2);
+      x += w * a[k];
+      y += w * b[k];
+    }
+    return db + 10 * Math.log10(y / x);
+  });
+  // Apply the same pitch projection before changing frame level. This
+  // keeps the within-frame shape identical across the two level conditions.
+  const target = match(adjusted, before);
+  const broad = vowelHz ? distribute(target, vowelHz, 1) : target;
+  return {
+    level: match(predicted, observed),
+    broad: match(broad, predicted), broadLevel: match(broad, observed),
+    fullShape: match(observed, predicted), full: observed,
+  };
+}
+
+function envelope({ physical, before, predicted, programmed, fundamental }, observed) {
+  const rows = predicted.map((row, i) =>
+    swap(before[i], row, observed[i], programmed[i * 2], fundamental[i]));
+  return Object.fromEntries(Object.keys(rows[0]).map(name =>
+    [name, project(physical, rows.map(r => r[name]))]));
+}
+
 function render(work, stage, part) {
-  if (stage !== "cross" || !["0", "1", "2", "3"].includes(part)) throw Error("Expected a cross shard");
+  if (!["cross", "envelope"].includes(stage) || !["0", "1", "2", "3"].includes(part))
+    throw Error("Expected a diagnostic shard");
   const rows = load(work, "manifest"), tracks = load(work, "cross-f0"), output = {};
   const model = predict(work);
   for (let i = +part; i < rows.length; i += 4) {
@@ -116,7 +164,8 @@ function render(work, stage, part) {
     const { line, guesses } = speech(row.text, { dictionary: new Map(row.lexicon) });
     if (guesses.length || line.some((note, j) => note[2] !== row.tokens[j].ipa))
       throw Error("Mismatched teacher phonemes");
-    const { m4, score, inputs, predicted, programmed, voiced } = model(line);
+    const source = model(line);
+    const { m4, score, inputs, predicted, programmed, voiced } = source;
     const bytes = readFileSync(join(work, `${i}-teacher.f32`));
     const teacher = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
     const spectrum = analyze(teacher);
@@ -124,14 +173,15 @@ function render(work, stage, part) {
     const at = targets(knots, spectrum);
     const observed = inputs.map((x, j) => x ? at(j * .01) : predicted[j]);
     const pitch = clocks(knots, tracks[i], programmed, voiced);
-    const takes = cross(m4.length, 421 + i, pitch, predicted, observed);
+    const takes = stage === "envelope" ? envelope(source, observed)
+      : cross(m4.length, 421 + i, pitch, predicted, observed);
     const metrics = { teacher: { samples: teacher.length } };
     for (const [name, pcm] of Object.entries({ m4, ...takes })) {
       metrics[name] = { samples: pcm.length, againstTeacher: compare(pcm, observed),
         againstPrediction: compare(pcm, predicted) };
-      writeFileSync(join(work, `cross-${i}-${name}.f32`), pcm);
+      writeFileSync(join(work, `${stage}-${i}-${name}.f32`), pcm);
     }
-    writeFileSync(join(work, `cross-${i}-teacher.f32`), teacher);
+    writeFileSync(join(work, `${stage}-${i}-teacher.f32`), teacher);
     const cents = pitch.measured.flatMap((f, j) =>
       f ? [Math.abs(1200 * Math.log2(f / programmed[j]))] : []);
     output[i] = { samples: m4.length, metrics, alignment: {
@@ -140,7 +190,7 @@ function render(work, stage, part) {
       pitchMaeCents: cents.reduce((a, b) => a + b, 0) / cents.length,
     }};
   }
-  writeFileSync(join(work, `cross-${part}-audio.json`), JSON.stringify(output));
+  writeFileSync(join(work, `${stage}-${part}-audio.json`), JSON.stringify(output));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
