@@ -8,7 +8,7 @@ import { design, evaluate, features, hz } from "./auto-listen.mjs";
 import { physicalNames, speakCase } from "./intervene.mjs";
 
 const [work, mode, ...extra] = process.argv.slice(2);
-if (!work || !isAbsolute(work) || (mode && mode !== "lab") || extra.length)
+if (!work || !isAbsolute(work) || (mode && !["lab", "phase"].includes(mode)) || extra.length)
   throw Error("Provide an absolute search work directory.");
 const load = (path) => JSON.parse(readFileSync(join(work, path + ".json"), "utf8"));
 const { winner } = load("out/locked");
@@ -16,7 +16,8 @@ const fitted = typeof winner === "string" && /^w(?:0\d|1[0-5])$/.test(winner);
 if (!mode && !fitted && !physicalNames.includes(winner))
   throw Error("Expected a locked weight or physical candidate.");
 const base = load("cache/adapted");
-const lab = mode && (await import("./lab-render.mjs")).renderer(work);
+const lab = mode === "phase" ? (await import("./phase-render.mjs")).renderer(work)
+  : mode && (await import("./lab-render.mjs")).renderer(work);
 const profile = !mode && fitted ? load("out/" + winner) : base;
 const names = ["base", winner];
 

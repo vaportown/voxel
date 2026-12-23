@@ -15,7 +15,7 @@ import { singVariants, songCases, songNames } from "./lab-song.mjs";
 import { prepare } from "./phones.mjs";
 import { pathToFileURL } from "node:url";
 
-export function renderer(work) {
+export function renderer(work, transform) {
   const load = (key) => JSON.parse(readFileSync(join(work, key + ".json")));
   const base = load("cache/adapted");
   const predict = predictor(base);
@@ -29,13 +29,17 @@ export function renderer(work) {
     source.excite = excitation(0);
     const score = source.score;
     const inputs = [...frames(line, Math.ceil(source.frames / 240), score.lead, score, 4)];
-    const rows = inputs.map((x) => predict(x));
+    let rows = inputs.map((x) => predict(x));
     if (/^[rcw]\d\d$/.test(name)) {
       variants ??= load("out/variants");
       correct(rows, inputs, residual ??= load("out/residual"), variants[name]);
     } else if (/^[eds]\d$/.test(name)) {
       sources ??= load("out/sources");
       shapeSource(source, rows, inputs, sourceModel ??= load("out/source"), sources[name]);
+    } else if (name !== "base" && transform) {
+      const result = transform(name, source, inputs, rows);
+      if (result instanceof Float32Array) return result;
+      rows = result;
     } else if (name !== "base") throw Error("Unknown candidate");
     function* targets() {
       const shape = color(source);
@@ -49,13 +53,13 @@ export function renderer(work) {
   };
 }
 
-function main(work, phase, part) {
+export function main(work, phase, part, factory = renderer) {
   if (!isAbsolute(work) || !["develop", "regression", "lyrics", "fresh"].includes(phase) ||
       !["0", "1", "2", "3"].includes(part)) throw Error("Expected a lab shard");
   const rows = JSON.parse(readFileSync(join(work, phase + ".json")));
   const dictionary = parseDictionary(readFileSync(join(work, "cmudict.dict"), "utf8"));
   const songs = phase === "lyrics" ? songCases() : null;
-  const render = songs ? null : renderer(work);
+  const render = songs ? null : factory(work);
   const output = {};
   for (let i = +part; i < rows.length; i += 4) {
     const row = rows[i];
