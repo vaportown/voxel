@@ -31,6 +31,41 @@ Run `phase-flow` to compare excitation settings and check the singing renderer, 
 
 For each recording in [the common-word test](listening.json), compare the CTC losses of two candidate sentences that differ by one consonant. Count individual choices and pairs with both choices correct. Joint assignment reached 32 of 32 for every voice, so use individual choices and open transcription to track progress. The rare-word test remains a regression check. These scores measure model behavior and cannot establish human listening preference.
 
+## Predict periodicity for speech
+
+Choose `phase-periodicity` to fit the [four-band predictor](cycle_fit.py) on a public CPU runner. Run `phase-cycle` to evaluate the committed weights. Recompute the selection with `python3 training/flow_select.py path/to/research-phase-cycle cycle`. Run `phase-hearing` to compare the frozen setting on separate speech, repeated word contrasts, and regression cases.
+
+[The fit](https://github.com/vaportown/voxel/actions/runs/51371199016) used 8,465 frames from 56 training sentences and validated on 1,243 frames from eight others. The network maps 178 phone features through 24 hidden units to four autocorrelation estimates. Only the training labels require aligned Kokoro audio and pitch estimates. Playback uses 4,396 parameters and the planned phones. The [split](cycle-power.mjs) moves power from the tone to the aspiration target in voiced frames.
+
+| Band | Validation mean absolute error | Training mean as prediction |
+| --- | ---: | ---: |
+| 0 to 1 kHz | 0.143 | 0.422 |
+| 1 to 3 kHz | 0.150 | 0.344 |
+| 3 to 6 kHz | 0.144 | 0.258 |
+| 6 to 10 kHz | 0.064 | 0.061 |
+
+[Development](https://github.com/vaportown/voxel/actions/runs/51372258562) compared 11 learned settings with a fixed training mean. At 20% blend, learning raised mean UTMOS from 2.207 to 2.669 and reduced Wav2Vec2 edits from 44 to 35 at 15 Whisper edits. The reference scored 2.785 with 31 and 18 edits. No setting qualified. The diagnostic `cy0` used a 7% blend. All 240 singing outputs matched the reference samples.
+
+[Independent evaluation](https://github.com/vaportown/voxel/actions/runs/51373266995) found fewer errors with the weak mix. On 96 sentences, Wav2Vec2 and Whisper edits fell from 62 and 20 to 58 and 15. Across 194 repeated sentences, total edits fell from 381 to 356. Individual common-word choices rose from 50 to 51 of 64.
+
+| Voice | New edits on Wav2Vec2 | New edits on Whisper | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| sm2 | 77 | 16 | 2.872 |
+| cy0 | 73 | 15 | 2.840 |
+| Kokoro bf_emma | 31 | 10 | 4.327 |
+
+The [48 new sentences](cycle-lines.json) contain 307 words. The paired 95% intervals for both word error differences include zero. Predicted quality fell by 0.032 points, with a paired interval from −0.046 to −0.017. Keep `sm2` as the reference. These results motivate testing which voiced frames benefit from the extra aspiration.
+
+## Test low harmonics in voiced fricatives
+
+Use `phase-fricatives` to compare the [four settings](bar.mjs) with `sm2` and Kokoro. For eligible /v/, /z/, and /ð/ onsets, measure the following vowel or approximant's first two harmonics against the oscillator phase. Extend them back up to 50 ms after the spectral filters. Preserve higher frequencies, protect silent intervals, and skip a segment when its low-frequency energy already exceeds the target. Compare two strengths and restrict each to a preceding obstruent in a second condition.
+
+The [48 sentences](bar-lines.json) cross two voicing directions with vowel and stop contexts. Each four-clip block shares a worker. Report the results descriptively because the 24 contrasts use nine lexical pairs, including only *thigh* and *thy* for the dental fricatives. The carrier words also change across contexts. The regression run uses the stronger unrestricted setting `vb1` regardless of the contrast scores.
+
+[The comparison](https://github.com/vaportown/voxel/actions/runs/51374195020) found 22 of 24 correct CTC choices after vowels and 15 of 24 after stops for all five Voxel settings, including the reference. Kokoro scored 20 of 24 in each context. The stronger unrestricted setting changed the RMS level in 19 of 24 voiced cases, including all 12 after stops. The unvoiced control recordings kept their levels.
+
+On 96 sentences, Wav2Vec2 and Whisper edits increased from 62 and 20 to 65 and 21. Across 194 prompts, total edits increased from 381 to 385. The five singing settings reproduced all 240 reference renders. Keep the low-frequency edit experimental.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.
