@@ -144,7 +144,8 @@
     .compare p {
       margin: 0;
     }
-    .compare input[type="checkbox"] {
+    .compare input[type="checkbox"],
+    #nasal {
       accent-color: var(--accent);
       width: 18px;
       height: 18px;
@@ -246,6 +247,11 @@
       margin-top: 14px;
       flex-wrap: wrap;
       gap: 6px;
+    }
+    #ipa label:has(#nasal) {
+      justify-content: flex-start;
+      cursor: pointer;
+      gap: 8px;
     }
     .sounds {
       display: flex;

@@ -27,7 +27,17 @@ class PairScores(unittest.TestCase):
         self.assertEqual(len(results), 8)
         for group in results.values():
             self.assertEqual((group["correct"], group["both"], group["exact"]), (12, 0, 12))
+            self.assertEqual(group["matched"], 0)
             self.assertEqual([r["margin"] for r in group["rows"]], [1, -1]*12)
+
+    def test_match_cancels_a_constant_label_preference(self):
+        def biased(path, pair):
+            second = int(path.stem.split("-")[1]) % 2
+            return "", (0, 9 if second else 12)
+        for group in evaluate(self.root, biased).values():
+            self.assertEqual(group["correct"], 12)
+            self.assertEqual(group["both"], 0)
+            self.assertEqual(group["matched"], 12)
 
     def test_ties_and_incomplete_data(self):
         tie = lambda path, pair: ("", (1, 1))

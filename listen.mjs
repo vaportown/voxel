@@ -6,6 +6,7 @@ const el = (id) => document.getElementById(id);
 const buttons = [el("left"), el("right")];
 const rounds = [];
 let context, source, settings, items, responses, buffer, replays;
+let review;
 
 function showPair() {
   const i = responses.length;
@@ -52,21 +53,73 @@ function prepare() {
   }
 }
 
-function restart() {
+function stopAudio() {
+  if (review) {
+    review.button.removeAttribute("data-playing");
+    review = null;
+  }
   if (source) {
     source.onended = null;
     source.stop();
     source.disconnect();
     source = null;
   }
+}
+
+function restart() {
+  stopAudio();
   el("settings").disabled = false;
   el("results").hidden = true;
   el("review").open = false;
+  el("comparison").textContent = "";
+  el("comparison").hidden = true;
   el("breakdown").replaceChildren();
   el("round").hidden = false;
   el("play").textContent = "▶ Play";
   prepare();
 }
+
+function clip(ipa, voice) {
+  const pcm = renderVoice(...stimulus(ipa, voice));
+  const audio = context.createBuffer(1, pcm.length, rate);
+  audio.copyToChannel(pcm, 0);
+  return audio;
+}
+
+function start(audio, done) {
+  const node = context.createBufferSource();
+  node.buffer = audio;
+  node.connect(context.destination);
+  node.onended = () => {
+    node.disconnect();
+    if (source !== node) return;
+    source = null;
+    done();
+  };
+  node.start();
+  source = node;
+}
+
+async function replay(button, report) {
+  stopAudio();
+  const request = { button };
+  review = request;
+  el("status").textContent = "";
+  try {
+    await context.resume();
+    if (request !== review) return;
+    button.dataset.playing = "";
+    start(clip(button.dataset.ipa, report), stopAudio);
+  } catch {
+    if (request !== review) return;
+    stopAudio();
+    el("status").textContent = "Audio unavailable. Try again.";
+  }
+}
+
+el("review").ontoggle = () => {
+  if (!el("review").open && review) stopAudio();
+};
 
 async function play() {
   const trial = items[responses.length];
@@ -80,28 +133,14 @@ async function play() {
     await context.resume();
     // Restart may have replaced this round while the audio device opened.
     if (items[responses.length] !== trial) return;
-    const replay = !!buffer;
-    if (!buffer) {
-      const ipa = trial.choices[trial.target][1];
-      const pcm = renderVoice(...stimulus(ipa, settings));
-      const clip = context.createBuffer(1, pcm.length, rate);
-      clip.copyToChannel(pcm, 0);
-      buffer = clip;
-    }
-    const node = context.createBufferSource();
-    node.buffer = buffer;
-    node.connect(context.destination);
-    node.onended = () => {
-      node.disconnect();
-      if (source !== node) return;
-      source = null;
-      if (replay) replays++;
+    const isReplay = !!buffer;
+    buffer ??= clip(trial.choices[trial.target][1], settings);
+    start(buffer, () => {
+      if (isReplay) replays++;
       for (const button of buttons) button.disabled = false;
       el("play").disabled = false;
       el("play").textContent = "▶ Replay";
-    };
-    node.start();
-    source = node;
+    });
   } catch {
     if (items[responses.length] !== trial) return;
     el("status").textContent = "Audio unavailable. Try again or restart.";
@@ -134,6 +173,7 @@ function finish() {
     "Seed " + report.seed,
   ].join(" · ");
   el("comparison").hidden = !prior;
+  el("comparison").textContent = "";
   if (prior) {
     const gained = report.answers.filter(
       (a, i) => a.correct && !prior.answers[i].correct,
@@ -145,7 +185,17 @@ function finish() {
   }
   for (const [i, answer] of report.answers.entries()) {
     const row = el("breakdown").insertRow();
-    row.insertCell().textContent = answer.contrast;
+    const pair = document.createElement("div");
+    pair.className = "pair";
+    for (const [label, ipa] of answer.choices) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.dataset.ipa = ipa;
+      button.setAttribute("aria-label", "Play " + label);
+      button.onclick = () => replay(button, report);
+      pair.append(button);
+    }
+    row.insertCell().append(pair);
     for (const index of [answer.target, answer.choice]) {
       const [label, ipa] = answer.choices[index];
       const cell = row.insertCell();

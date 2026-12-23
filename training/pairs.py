@@ -12,6 +12,17 @@ else:
     from recognize import recognizer
 
 
+def summarize(rows):
+    # Swap the two labels as a unit. A constant preference for one spelling
+    # cancels because each assignment uses both spellings exactly once.
+    both = matched = 0
+    for a, b in zip(rows[::2], rows[1::2], strict=True):
+        both += a["correct"] and b["correct"]
+        matched += a["margin"] + b["margin"] > 0
+    return dict(correct=sum(r["correct"] for r in rows), both=both, matched=matched,
+                exact=sum(r["word"] == r["transcript"] for r in rows), rows=rows)
+
+
 def evaluate(work, compare):
     manifest = json.loads((work / "pairs.json").read_text())
     settings, pairs = manifest["settings"], manifest["pairs"]
@@ -40,10 +51,8 @@ def evaluate(work, compare):
                     raise ValueError("Expected two finite sequence losses")
                 margin = losses[1-target] - losses[target]
                 rows.append(dict(word=pair[target], alternative=pair[1-target], transcript=transcript,
-                                 correct=margin > 0, margin=round(margin, 4)))
-        both = sum(a["correct"] and b["correct"] for a, b in zip(rows[::2], rows[1::2]))
-        results[name] = dict(correct=sum(r["correct"] for r in rows), both=both,
-                             exact=sum(r["word"] == r["transcript"] for r in rows), rows=rows)
+                                 correct=margin > 0, margin=margin))
+        results[name] = summarize(rows)
     return results
 
 
@@ -52,5 +61,6 @@ if __name__ == "__main__":
     report = evaluate(root, recognizer(root).compare)
     for setting, group in report.items():
         print(setting, group["correct"], "of 24 choices,", group["both"],
-              "of 12 pairs both ways,", group["exact"], "exact transcripts")
+              "of 12 pairs both ways,", group["matched"], "of 12 matched,",
+              group["exact"], "exact transcripts")
     (root / "pairs-metrics.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

@@ -35,6 +35,10 @@
     th { color: var(--gray); font-weight: normal }
     td span { display: block }
     td:first-child { width: 34% }
+    .pair { display: flex; flex-wrap: wrap; gap: 6px }
+    .pair button { padding: 5px 7px; min-height: 36px; min-width: 44px }
+    .pair button::before { content: "▶ "; font-size: 10px }
+    .pair button[data-playing] { background: var(--lime); color: #151617 }
     td:last-child { color: var(--lime) }
     footer { font-size: 13px; border-top: 1px solid var(--edge); margin-top: 24px; padding-top: 12px }
     @media (max-width: 520px) {
@@ -42,6 +46,7 @@
       #pitchLabel[hidden] + label { grid-column: 1 / -1 }
       button, select, input { padding: 8px 6px }
       td, th { padding-inline: 2px }
+      .pair button { width: 100% }
     }
   </style>
   <main>
@@ -107,6 +112,7 @@
       <p>To compare another voice, restart with the same seed before you review the answers.</p>
       <details id="review">
         <summary>Review answers by contrast</summary>
+        <p>Play either sound in a pair with this round’s voice. Review plays leave your score and replay counts unchanged.</p>
         <table>
           <thead><tr><th>Pair</th><th>Played</th><th>Chose</th><th>Result</th></tr></thead>
           <tbody id="breakdown"></tbody>
