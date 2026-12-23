@@ -38,6 +38,10 @@ function prior() {
         for (const word of pair) collect(frames[i].replace("_", word));
     }
   }
+  const jet = read("jet-lines");
+  for (const [i, pair] of jet.pairs.entries())
+    for (const carrier of ["try", "type", "write"])
+      for (const word of pair) collect(jet.frames[i].replace("@", carrier).replace("_", word));
   if (process.env.PLAN) {
     const drills = JSON.parse(readFileSync(process.env.PLAN)).slice(0, 450);
     assert.equal(drills.length, 450);

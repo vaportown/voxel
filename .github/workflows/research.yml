@@ -129,7 +129,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: '51241943559'
-          pattern: ${{ (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck' && inputs.lane != 'phase-backtest' && inputs.lane != 'phase-wordcheck' && inputs.lane != 'phase-flowcheck' && inputs.lane != 'phase-cyclecheck' && inputs.lane != 'phase-barcheck' && inputs.lane != 'phase-jetcheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
+          pattern: ${{ inputs.lane == 'phase-shared' && inputs.part == 0 && inputs.parts > 1 && '{adaptation,coverage}' || (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck' && inputs.lane != 'phase-backtest' && inputs.lane != 'phase-wordcheck' && inputs.lane != 'phase-flowcheck' && inputs.lane != 'phase-cyclecheck' && inputs.lane != 'phase-barcheck' && inputs.lane != 'phase-jetcheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
           merge-multiple: true
           path: ${{ runner.temp }}/work/cache
       - name: Restore the selected candidates from this run
@@ -330,7 +330,10 @@ jobs:
             python -m pip install --quiet onnxruntime==1.20.1
           fi
           if [ "$PART" = 0 ]; then
-            if [ "$LANE" = phase-flowcheck ] || [ "$LANE" = phase-cyclecheck ] || [ "$LANE" = phase-barcheck ] || [ "$LANE" = phase-jetcheck ] || [ "$LANE" = phase-wordcheck ] || [ "$LANE" = phase-rare ]; then
+            if [ "$LANE" = phase-shared ]; then
+              export PLAN="$work/cache/plan.json"
+              echo "f022f4a460014771e896393bcd002de26b181188453ee46e1a00e7b7b5ad0b43  $PLAN" | sha256sum -c -
+            elif [ "$LANE" = phase-flowcheck ] || [ "$LANE" = phase-cyclecheck ] || [ "$LANE" = phase-barcheck ] || [ "$LANE" = phase-jetcheck ] || [ "$LANE" = phase-wordcheck ] || [ "$LANE" = phase-rare ]; then
               export PLAN="$work/cache/plan.json"
             fi
             CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs training/phone-*.test.mjs training/word-*.test.mjs training/flow-*.test.mjs training/cycle-*.test.mjs training/bar*.test.mjs training/jet*.test.mjs training/dispersion*.test.mjs training/listening.test.mjs training/transfer-words.test.mjs training/clarity-panel.test.mjs
