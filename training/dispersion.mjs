@@ -30,6 +30,12 @@ const tau = 2 * Math.PI;
 
 // Each frame spans two periods with a Hann window. The advancing phase
 // gives both the window weight and all harmonic phasors by recurrence.
+// Only half a cosine sweeps across each hop. The two-period Hann
+// window reaches the next frame exactly once per oscillator cycle.
+function leftWeight(fraction) {
+  return .5 + .5 * Math.cos(Math.PI * fraction);
+}
+
 function analyze(x, clock, count, last) {
   const frames = Array.from({ length: count + 1 }, () => new Float64Array(2 * last));
   const cos = new Float64Array(x.length), sin = new Float64Array(x.length);
@@ -40,7 +46,8 @@ function analyze(x, clock, count, last) {
     if (j >= count) break;
     const c = cos[i] = Math.cos(tau * phase), s = sin[i] = Math.sin(tau * phase);
     // Integrate in cycles, so a pitch glide doesn't bias one side of a frame.
-    const a = (1 + c) * x[i] * step, b = (1 - c) * x[i] * step;
+    const leftShare = leftWeight(phase - j);
+    const a = 2 * leftShare * x[i] * step, b = 2 * (1 - leftShare) * x[i] * step;
     const left = frames[j], right = frames[j + 1];
     let re = c, im = -s;
     for (let k = 0; k < left.length; k += 2) {
@@ -117,9 +124,9 @@ function disperse(x, clock, config, state) {
   const original = new Float64Array(x.length), changed = new Float64Array(x.length);
   const fade = new Float64Array(x.length);
   for (let i = 0; i < x.length; i++) {
-    const j = Math.floor(clock[i] - clock[0]);
+    const phase = clock[i] - clock[0], j = Math.floor(phase);
     if (j >= count) break;
-    const c = cos[i], s = sin[i], a = .5 + .5 * c, b = 1 - a;
+    const c = cos[i], s = sin[i], a = leftWeight(phase - j), b = 1 - a;
     fade[i] = j === 0 ? b : j === count - 1 ? a : 1;
     const l = frames[j], r = frames[j + 1], p = rotated[j], q = rotated[j + 1];
     let re = c, im = -s;

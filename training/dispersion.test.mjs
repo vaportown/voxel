@@ -79,3 +79,21 @@ test("skip unsupported gestures, singing, short vowels, silence, H1 alone, and i
   assert.throws(() => applyDispersion(x, cycles, [phone], { ...config, first: 1 }));
   assert.throws(() => applyDispersion(x, cycles, [phone], { ...config, radians: NaN }));
 });
+
+test("phase edits stay continuous across pitch-synchronous window boundaries", () => {
+  const cycles = clock(0);
+  const x = Float32Array.from(cycles, t =>
+    .2 * Math.cos(tau * t) + .15 * Math.sin(2 * tau * t));
+  const y = applyDispersion(x.slice(), cycles, [phone], dispersion.pd1);
+  const start = Math.ceil((phone.start + .015) * rate);
+  const period = rate / 200;
+  let edge = 0, interior = 0;
+  for (let i = start + 1; i < y.length; i++) {
+    const step = Math.abs((y[i] - x[i]) - (y[i - 1] - x[i - 1]));
+    const position = (i - start) % period;
+    if (position <= 1 || position === period - 1) edge = Math.max(edge, step);
+    else interior = Math.max(interior, step);
+  }
+  assert.ok(interior > 1e-4);
+  assert.ok(edge <= 1.2 * interior, `edge ${edge}, interior ${interior}`);
+});
