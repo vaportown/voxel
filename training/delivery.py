@@ -1,5 +1,6 @@
 """Fit the speech planner and compare it with Voxel and native Kokoro."""
 from concurrent.futures import ThreadPoolExecutor
+import argparse
 import json
 import os
 from pathlib import Path
@@ -121,8 +122,8 @@ def select(scores, names=MIXES):
     return min(names, key=rank)
 
 
-def run(work, rows, confirm=False):
-    flags = ["--confirm"] if confirm else []
+def run(work, rows, confirm=False, student=False):
+    flags = ["--student"] if student else ["--confirm"] if confirm else []
     work.mkdir(parents=True, exist_ok=True)
 
     def command(*args):
@@ -140,7 +141,11 @@ def run(work, rows, confirm=False):
         parallel([("delivery.py", work, split, e, *flags) for e in ENGINES])
         return {e: load(work / f"{split}-{e}.json") for e in ENGINES}
 
-    if confirm:
+    if student:
+        parallel([("reference.py", work, *flags), ("student.py", work)])
+        stats = load(work / "tuning.json")
+        variants = {name: dict(checkpoint=name) for name in ("first", "second")}
+    elif confirm:
         command(sys.executable, "reference.py", work, *flags)
         stats = None
         variants = CLARITY
@@ -157,32 +162,43 @@ def run(work, rows, confirm=False):
     validation = compare("validation", {"baseline": {}, **variants})
     choice = select(validation, variants)
     print("Selected", choice, flush=True)
-    if not confirm:
+    if student:
+        save(work, "tuned", load(work / f"{choice}.json"))
+    elif not confirm:
         save(work, "delivery", {**weights, **variants[choice]})
     variants = {"baseline": {}, "delivery": variants[choice]}
     test = compare("test", variants)
     result = dict(fit=stats, validation=validation, selected=choice, test=test,
                   acoustic=prosody_score.acoustic(work, rows, list(variants)))
-    if confirm:
-        result["settings"] = CLARITY
+    if confirm or student:
+        if confirm:
+            result["settings"] = CLARITY
         result["errors"] = {e: {name: load(work / f"errors-{e}-{name}.json")
                                 for name in test[e]} for e in ENGINES}
-    save(work, "clarity-metrics" if confirm else "delivery-metrics", result)
+    name = "student" if student else "clarity" if confirm else "delivery"
+    save(work, name + "-metrics", result)
     pack_comparison.pack(work, rows, "delivery")
 
 
 if __name__ == "__main__":
     os.environ.update(OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", OMP_NUM_THREADS="1",
                       TOKENIZERS_PARALLELISM="false")
-    work = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("split", choices=("validation", "test"), nargs="?")
+    parser.add_argument("engine", choices=ENGINES, nargs="?")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--confirm", action="store_true")
+    group.add_argument("--student", action="store_true")
+    args = parser.parse_args()
+    work = args.work.resolve()
     rows = load(HERE / "challenge.json")
-    confirm = sys.argv[-1] == "--confirm"
-    if confirm:
-        sys.argv.pop()
-        rows = rows[:12] + load(HERE / "confirm.json")
-    if len(sys.argv) == 2:
-        run(work, rows, confirm)
-    elif len(sys.argv) == 4 and sys.argv[2] in ("validation", "test") and sys.argv[3] in ENGINES:
-        transcribe(work, rows, sys.argv[2], load(work / "variants.json"), sys.argv[3])
+    if args.confirm or args.student:
+        file = "generalization.json" if args.student else "confirm.json"
+        rows = rows[:12] + load(HERE / file)
+    if args.split is None:
+        run(work, rows, args.confirm, args.student)
+    elif args.engine:
+        transcribe(work, rows, args.split, load(work / "variants.json"), args.engine)
     else:
-        sys.exit("Expected a work directory")
+        parser.error("Supply the recognition engine for the split")

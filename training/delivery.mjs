@@ -1,19 +1,21 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { prepare } from "./phones.mjs";
-import { challenge, confirm } from "./challenge.mjs";
+import { challenge, confirm, generalization } from "./challenge.mjs";
 import { deliveryFeatures, deliveryModes, phrase } from "../prosody.mjs";
 import { speech } from "../speech.mjs";
 import timing from "../timing.mjs";
 import rhythm from "../rhythm.mjs";
-import { renderVoice } from "../voice.mjs";
+import { renderVoice, renderWithProfile } from "../voice.mjs";
 import { rate } from "../singer.mjs";
 
 const [work, phase, option] = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const source = (name) => read(new URL(name + ".json", import.meta.url));
 const clarity = option === "--confirm";
-const rows = clarity ? [...challenge().slice(0,12),...confirm()] : challenge();
+const student = option === "--student";
+const rows = student ? [...challenge().slice(0,12), ...generalization()]
+  : clarity ? [...challenge().slice(0,12), ...confirm()] : challenge();
 
 if (phase === "prepare") {
   writeFileSync(join(work, "mixes.json"), JSON.stringify(deliveryModes));
@@ -29,7 +31,15 @@ if (phase === "prepare") {
   writeFileSync(join(work, "manifest.json"), JSON.stringify(manifest));
 } else if (phase === "validation" || phase === "test") {
   const variants = read(join(work, "variants.json"));
-  const weights = clarity ? null : read(join(work, "fit.json"));
+  const candidates = new Map();
+  if (student) {
+    for (const {checkpoint} of Object.values(variants)) {
+      if (!checkpoint) continue;
+      if (!["first","second"].includes(checkpoint)) throw Error("Unexpected checkpoint");
+      candidates.set(checkpoint,read(join(work,checkpoint+".json")));
+    }
+  }
+  const weights = clarity || student ? null : read(join(work, "fit.json"));
   for (const [i, row] of rows.entries()) {
     if (row.split !== phase) continue;
     const { tokens, mark } = prepare(row);
@@ -37,7 +47,7 @@ if (phase === "prepare") {
       if (!/^[a-z]+$/.test(name)) throw Error("Invalid take");
       const profile = { ...weights, ...mix };
       const line =
-        clarity || name === "baseline"
+        clarity || student || name === "baseline"
           ? speech(row.text, { delivery: "classic", pitch: mix.hz ?? 175 }).line
           : phrase(
               tokens,
@@ -47,7 +57,9 @@ if (phase === "prepare") {
               rhythm,
               profile,
             );
-      const pcm = renderVoice(line, {}, clarity ? mix.filter : true);
+      const pcm = student && mix.checkpoint
+        ? renderWithProfile(line,{},candidates.get(mix.checkpoint))
+        : renderVoice(line, {}, clarity ? mix.filter : true);
       if (
         rate !== 24000 ||
         !pcm.some(Boolean) ||

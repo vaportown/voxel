@@ -17,15 +17,21 @@ function triples(text) {
 export function challenge(rows = read("challenge")) {
   if (!Array.isArray(rows) || rows.length !== 44)
     throw Error("Expected 12 validation and 32 test sentences.");
-  return validate(rows,12);
+  return validate(rows, 12);
 }
 
 export function confirm(rows = read("confirm")) {
-  if (!Array.isArray(rows) || rows.length !== 32) throw Error("Expected 32 test sentences.");
-  return validate(rows,0);
+  if (!Array.isArray(rows) || rows.length !== 32)
+    throw Error("Expected 32 test sentences.");
+  return validate(rows, 0);
 }
 
-function validate(rows,validation) {
+export function generalization(rows = read("generalization")) {
+  if (!Array.isArray(rows) || rows.length !== 32) throw Error("Expected 32 test sentences.");
+  return validate(rows, 0, true);
+}
+
+function validate(rows, validation, final = false) {
   const seen = new Set();
   const prior = [
     "corpus",
@@ -36,6 +42,7 @@ function validate(rows,validation) {
     "practice",
   ];
   if (!validation) prior.push("challenge");
+  if (final) prior.push("confirm");
   for (const name of prior) {
     for (const row of read(name)) {
       const text = row.text ?? row.words.map((w) => w.word).join(" ");

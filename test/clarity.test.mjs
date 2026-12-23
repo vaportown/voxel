@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { enhancer } from "../clarity.mjs";
+import { createVoice, renderVoice } from "../voice.mjs";
+import { speech } from "../speech.mjs";
 
 const flat = (db) => new Float32Array(40).fill(db);
 
@@ -49,4 +51,25 @@ test("combined corrections respect the dB bounds, loud bands, and quiet bands", 
   }
   assert.throws(() => boost(flat(NaN)));
   assert.throws(() => boost(new Float32Array(39)));
+});
+
+test("all three contrast filters are continuous across block sizes and isolated by stream", () => {
+  const { line } = speech("A test.");
+  const raw = renderVoice(line);
+  const outputs = [];
+  for (const name of ["formants", "attacks", "combined"]) {
+    const expected = renderVoice(line, {}, name);
+    assert.ok(expected.some((x, i) => x !== raw[i]));
+    assert.ok(expected.every((x) => Number.isFinite(x) && Math.abs(x) <= 1));
+    const stream = createVoice(line, {}, name);
+    assert.equal(stream.frames, raw.length);
+    const got = new Float32Array(stream.frames);
+    for (let start = 0; start < got.length; start += 137)
+      stream.read(got.subarray(start, start + 137));
+    assert.deepEqual(got, expected);
+    for (const other of outputs) assert.ok(got.some((x, i) => x !== other[i]));
+    outputs.push(got);
+  }
+
+  assert.throws(() => createVoice([[60, 0.4, "ɑ"]], {}, "combined"), /spoken/);
 });

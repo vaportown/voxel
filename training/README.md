@@ -1,6 +1,50 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `song` and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. The public Linux job limits numerical libraries to one CPU thread per process. The timeout is ten minutes for `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+
+## Compare speech with Kokoro
+
+Run the [delivery experiment](../.github/workflows/envelope.yml) on a public Linux runner. The job caps numerical libraries at one thread per process and times out after ten minutes.
+
+```sh
+gh workflow run envelope.yml -f model=delivery
+```
+
+Download the completed run's `vowel-filter` artifact within one day. Open `comparison.html` offline. It contains synthetic audio for evaluation. The Voxel runtime ships coefficients alone. The runner keeps the teacher checkpoints, training audio, and intermediate files out of the artifact.
+
+### Listen blind
+
+Listen to A, enter any words you heard, and play B. You can replay A before B locks the transcript. Vote for the voice you prefer or choose a tie. The page hides the sentence and identities until all eight pairs are complete. It chooses every fourth test sentence starting with the first, shuffles the pairs, and gives each system four turns as A. The two takes in a pair have equal whole-clip RMS with a peak ceiling of 0.97. Differences in silence and perceived loudness can remain.
+
+Review the takes or save a JSON file with assignments, preferences, replay counts, and edit counts. The answers and audio stay out of the export. The page sends nothing over the network. Closing or restarting it clears your session.
+
+### Fit and evaluate
+
+[Fit the model](delivery.py) on the same 240 training sentences used by the speech spectrum model. Use Voxel's [phone mapping](phones.mjs) for Kokoro to align onset, vowel, and coda durations. Fit a ridge regression for each interval. Track fundamental frequency in [40 ms windows](pitch.py) at 10 ms intervals. Center each training phrase on its median voiced pitch and fit semitone offsets to the same smooth curves and shared boundary points that the sound source plays. A second fit downweights pitch residuals above 2.5 semitones.
+
+The [challenge](challenge.json) has 12 validation sentences and 32 test sentences. All words have dictionary readings. No sequence of three words repeats within the challenge or across the earlier corpora. This tests new combinations of familiar words. It leaves spelling guesses, names, long sentences, and singing unmeasured.
+
+[Generate the reference](reference.py) from text with Kokoro's British English pipeline, bf_emma, and speed 1. Use each system's own pronunciation. On validation, rank four Voxel settings by summed Wav2Vec2 and Whisper tiny.en word edits, breaking ties by character edits and then pitch, half, full, and timing in that order. Keep Classic as a separate control. Freeze the winner before scoring the test set.
+
+[The timing run](https://github.com/vaportown/voxel/actions/runs/51216795630) fit 600 coefficients on 1,421 syllables and 23,348 voiced frames. Learned timing won among the four variants. Classic had one fewer total word edit on validation. Each test column below reports edits over 235 words. A lower count means a closer transcription.
+
+| Speech | Wav2Vec2 edits | Whisper tiny.en edits | Exact sentences with Whisper |
+| --- | ---: | ---: | ---: |
+| Kokoro bf_emma | 11 | 4 | 28/32 |
+| Voxel Classic | 30 | 11 | 25/32 |
+| Voxel learned timing | 32 | 9 | 28/32 |
+
+[Mean absolute phrase duration error](prosody_score.py) against Kokoro rose from 91 to 111 ms. Mean pitch shape error rose from 1.48 to 1.52 semitones. The latter comparison centers each pitch curve, samples 101 points between the first and last voiced frames, and interpolates unvoiced gaps. Timing changes can move a pitch target along that grid. These metrics leave perceived quality open. Classic remains the default.
+
+The run exports `delivery-metrics.json`, `comparison.html`, and `delivery.json`. To replace the bundled pitch and timing coefficients with a reviewed run, unpack it into `../fit` and run `node training/install.mjs ../fit delivery`. The installer preserves the default setting.
+
+### Check spectral contrast
+
+```sh
+gh workflow run envelope.yml -f model=clarity
+```
+
+Reuse the 12 validation sentences and hold out [32 other test sentences](confirm.json). Check three [filters](../clarity.mjs) at 175 Hz, then test 150 Hz with and without the combined filter. Keep Classic phrasing throughout. Rank the candidates on validation by word edits and then character edits, as above. Each run exports `clarity-metrics.json` with mismatched transcripts and a separate `comparison.html`. Use a different download folder for each experiment.
 
 ## Check English sound coverage
 
@@ -276,7 +320,7 @@ Listen with **Held-out lyrics** and change **Learned vowel filter** from 0 to 1.
 
 ## Reproduce the experiment
 
-Run the [manual workflow](../.github/workflows/envelope.yml) on a public repository or use a CPU environment with Python 3.11, Node 22, curl, and a fresh virtual environment. Only training needs Python and the teacher assets. The workflow exports coefficients, metrics, and a synthetic Voxel comparison. It discards the teacher audio and weights.
+Run the [manual workflow](../.github/workflows/envelope.yml) on a public repository or use a CPU environment with Python 3.11, Node 22, curl, and a fresh virtual environment. Only training needs Python and the teacher assets. The envelope run exports coefficients, metrics, and a synthetic Voxel comparison. Only the delivery and clarity runs package paired teacher and Voxel clips for listening. All runs discard the teacher weights.
 
 ```sh
 python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0

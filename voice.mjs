@@ -73,7 +73,9 @@ export function createVoice(line, voice = {}, contour) {
     return filtered(source, line, model, enhancer(...filters[contour]));
   }
   if (contour !== undefined && typeof contour !== "boolean")
-    throw Error("Choose true, false, sung, formants, attacks, or combined for the filter");
+    throw Error(
+      "Choose true, false, sung, formants, attacks, or combined for the filter",
+    );
   return (contour ?? source.spoken) ? filtered(source, line, model) : source;
 }
 

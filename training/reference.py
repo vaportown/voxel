@@ -12,10 +12,11 @@ else:
     import teacher
 
 
-def challenge(confirm=False):
+def challenge(confirm=False, student=False):
     rows = json.loads(Path(__file__).with_name("challenge.json").read_text(encoding="utf8"))
-    if confirm:
-        rows = rows[:12] + json.loads(Path(__file__).with_name("confirm.json").read_text(encoding="utf8"))
+    if confirm or student:
+        file = "generalization.json" if student else "confirm.json"
+        rows = rows[:12] + json.loads(Path(__file__).with_name(file).read_text(encoding="utf8"))
     if [r["split"] for r in rows] != ["validation"] * 12 + ["test"] * 32:
         raise ValueError("Expected 12 validation sentences followed by 32 test sentences")
     texts = [row["text"] for row in rows]
@@ -69,8 +70,8 @@ def british(work):
     return synthesize
 
 
-def run(work, confirm=False):
-    texts = challenge(confirm)
+def run(work, confirm=False, student=False):
+    texts = challenge(confirm, student)
     work.mkdir(parents=True, exist_ok=True)
     synthesize = british(work)
     manifest = []
@@ -87,6 +88,8 @@ def run(work, confirm=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("work", type=Path)
-    parser.add_argument("--confirm", action="store_true", help="Use the test sentences in confirm.json.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--student", action="store_true", help="Use the generalization test sentences.")
+    group.add_argument("--confirm", action="store_true", help="Use the test sentences in confirm.json.")
     args = parser.parse_args()
-    run(args.work.resolve(), args.confirm)
+    run(args.work.resolve(), args.confirm, args.student)

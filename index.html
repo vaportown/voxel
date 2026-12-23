@@ -477,6 +477,15 @@
             <p id="contourHelp">Turn off to bypass the speech filter.</p>
           </div>
           <div class="row compare">
+            <label for="clarity">Spectral contrast</label>
+            <select id="clarity" aria-describedby="contourHelp">
+              <option value="off">Off</option>
+              <option value="formants">Resonances</option>
+              <option value="attacks">Attacks</option>
+              <option value="combined">Both</option>
+            </select>
+          </div>
+          <div class="row compare">
             <label for="delivery">Phrasing</label>
             <select id="delivery" aria-describedby="deliveryHelp">
               <option value="classic">Classic</option>

@@ -15,6 +15,7 @@ try {
           "dictionary",
           "speed",
           "delivery",
+          "clarity",
           "pitch",
           "expression",
           "intonation",
@@ -35,12 +36,17 @@ try {
     expression = 1,
     intonation,
     rhythm = 1,
+    clarity = "off",
     voice = "lyric",
     set = "{}",
     out = "speech.wav",
   } = values;
   if (!positionals.length)
     throw Error('Usage: node speak.mjs "Hello, world!" --out hello.wav');
+  if (!["off", "formants", "attacks", "combined"].includes(clarity))
+    throw Error("Clarity must be off, formants, attacks, or combined.");
+  if (values["no-contour"] && clarity !== "off")
+    throw Error("Clarity needs the speech filter. Remove --no-contour.");
   if (!Object.hasOwn(presets, voice))
     throw Error("Choose lyric, hush, bright, or low");
   const options = JSON.parse(set);
@@ -63,7 +69,7 @@ try {
   const pcm = renderVoice(
     line,
     { ...presets[voice], ...options },
-    !values["no-contour"],
+    clarity === "off" ? !values["no-contour"] : clarity,
   );
   writeFileSync(out, wav(pcm), { flag: "wx" });
   console.log(out, (pcm.length / rate).toFixed(3) + " s");

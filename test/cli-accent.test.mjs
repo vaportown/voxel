@@ -82,3 +82,16 @@ test("album IPA plays as supplied and cannot be overridden with --accent", (t) =
   );
   take(dir, "sing", "conflict", [...args, "--accent", "gb"], /Omit --accent/);
 });
+
+test("speak can combine phrasing and contrast and rejects incompatible filters", (t) => {
+  const dir = workspace(t);
+  const args = ["Hi.", "--delivery", "timing", "--clarity", "combined"];
+  const pcm = renderVoice(
+    speech("Hi.", { delivery: "timing" }).line,
+    {},
+    "combined",
+  );
+  assert.deepEqual(take(dir, "speak", "learned", args), Buffer.from(wav(pcm)));
+  take(dir, "speak", "bypass", [...args, "--no-contour"], /speech filter/);
+  take(dir, "speak", "bad", ["Hi.", "--clarity", "sung"], /Clarity/);
+});
