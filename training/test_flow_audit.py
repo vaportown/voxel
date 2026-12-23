@@ -72,3 +72,23 @@ class FlowAudit(unittest.TestCase):
         self.assertEqual(stats["voices"]["fs0"], dict(both=14, one=1, missed=[]))
         with self.assertRaises(ValueError):
             audit.consensus(report, "cycle")
+
+    def test_shared_sentences_keep_the_same_reference_for_each_trial(self):
+        rows = []
+        for i, (group, text) in enumerate(audit.manifest("dispersion")):
+            rows.append(dict(set=group, text=text, index=i,
+                             heard={n: dict(ctc=text[:-1], whisper=text[:-1]) for n in audit.SHARED},
+                             quality={n: dict(utmos=3.) for n in audit.SHARED}))
+        report = dict(winner="cy0", rows=rows)
+        rows[0]["heard"]["sm2"]["ctc"] += " extra"
+        rows[2]["heard"]["fx0"]["ctc"] += " typo"
+        stats = audit.shared_summary(report)["combined"]
+        self.assertEqual(stats["words"], 291)
+        self.assertEqual(stats["paired"]["sm2"]["ctc"]["delta"], -1/291)
+        self.assertEqual(stats["secondary"]["ft2"]["ctc"]["delta"], -1/291)
+        self.assertEqual(stats["secondary"]["fx0"]["ctc"]["delta"], 0)
+        with self.assertRaises(ValueError):
+            audit.shared_summary(dict(report, winner="ft2"))
+        rows[1]["heard"].pop("fx0")
+        with self.assertRaises(ValueError):
+            audit.shared_summary(report)

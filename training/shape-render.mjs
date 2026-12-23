@@ -83,6 +83,8 @@ for (const grid of [weights, edges, cues])
 for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
 for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) settings[id] = { ...combine.k4, ...patch };
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
+// The joint condition changes the two excitation paths on the same clock.
+settings.fx0 = settings.st0;
 for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars, ...jets, ...families.dispersion })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
@@ -118,9 +120,10 @@ export function renderer(work) {
       rows = guide(inputs, rows, phoneMap, guidance[name]);
     }
     const changeWord = diction[name];
-    const periodicity = cycle[name] ?? selective[name]?.mix;
+    const periodicity = name === "fx0" ? cycle.cy0 : cycle[name] ?? selective[name]?.mix;
+    const carrier = name === "fx0" ? flow.ft2 : flow[name];
     const bar = bars[name], jet = jets[name], phaseShift = dispersion[name];
-    const excitation = flow[name] && (state => excite(state, flow[name]));
+    const excitation = carrier && (state => excite(state, carrier));
     const broad = name === "st0" || changeWord || excitation || periodicity || bar || jet || phaseShift ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
