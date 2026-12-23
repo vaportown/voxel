@@ -15,11 +15,11 @@ else:
 FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
             "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
 FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
-FIXED = {"barpairs": "bar", "barcheck": "bar", "jetpairs": "jet", "jetcheck": "jet"}
+FIXED = {"shared": "shared", "barpairs": "bar", "barcheck": "bar", "jetpairs": "jet", "jetcheck": "jet"}
 JET_NAMES = ["jt6", *(f"jt{i}" for i in range(6)), "sm2", "teacher"]
 BAR_NAMES = ["vb1", "vb0", "vb2", "vb3", "sm2", "teacher"]
 PAIRS = tuple(lanes[1] for lanes in FAMILIES.values()) + ("barpairs", "jetpairs")
-FRESH = (*PAIRS, "passage", "cycletext", "held", "holdback", "newtext", "words")
+FRESH = (*PAIRS, "shared", "passage", "cycletext", "held", "holdback", "newtext", "words")
 REGRESSION = ("jetcheck", "barcheck", "flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
@@ -37,12 +37,16 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
     pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
     if flow in FIXED:
         # Set the regression candidate before measuring the contextual contrasts.
-        first = JET_NAMES[0] if FIXED[flow] == "jet" else BAR_NAMES[0]
+        first = {"jet": JET_NAMES, "bar": BAR_NAMES, "shared": flow_audit.SHARED}[FIXED[flow]][0]
         if (pins != t.load(t.HERE, "shape-shortlist")["sha256"] or
                 sha256((work / "out/broad-net.json").read_bytes()).hexdigest() != phone_select.BROAD):
             raise ValueError("Unexpected speech models for fricative comparison")
         lock = dict(winner=first, comparison="sm2", run="fixed-" + FIXED[flow],
                     sha256={**pins, "broad-net": phone_select.BROAD})
+        if flow == "shared":
+            if sha256((t.HERE / "cycle-net.json").read_bytes()).hexdigest() != flow_select.NET:
+                raise ValueError("Wrong periodicity model")
+            lock["periodicity"] = flow_select.NET
         t.bench.save(work / "out/locked.json", lock)
         return lock["winner"], lock["comparison"]
     if flow:
@@ -84,6 +88,9 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
+    if flow == "shared":
+        return [dict(index=i, set=g, text=text, names=list(flow_audit.SHARED))
+                for i, (g, text) in enumerate(flow_audit.manifest("dispersion"))]
     if flow == "jetpairs":
         return jet_audit.cases(JET_NAMES)
     if flow == "barpairs":
@@ -128,6 +135,8 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
+    elif flow == "shared":
+        report["audit"] = flow_audit.shared_summary(report)
     elif flow:
         report["audit"] = flow_audit.summarize(report, FLOW[flow])
     elif clarity or words:

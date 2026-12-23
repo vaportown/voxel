@@ -22,6 +22,23 @@ def summarize(report, family="flow"):
     return clarity.summarize_panel(report, prompts, targets, SETS, CONTROLS)
 
 
+SHARED = ("cy0", "ft2", "fx0", *CONTROLS)
+
+
+def shared_summary(report):
+    """Compare three fixed trials to the same control with the same paired draws."""
+    if report["winner"] != SHARED[0]:
+        raise ValueError("Expected the primary periodicity trial")
+    prompts, labels = _panel("dispersion")
+    primary = clarity.summarize_panel(report, prompts, labels, SETS, SHARED[1:])
+    for trial in SHARED[1:3]:
+        other = tuple(n for n in SHARED if n != trial)
+        result = clarity.summarize_panel(dict(report, winner=trial), prompts, labels, SETS, other)
+        for group in (*SETS, "combined"):
+            primary[group].setdefault("secondary", {})[trial] = result[group]["paired"][CONTROLS[0]]
+    return primary
+
+
 def consensus(report, family):
     """Find exact-word misses shared by both decoders on teacher-readable targets."""
     if family not in ("flow", "cycle"):
