@@ -1,6 +1,7 @@
 // Split vowel power between two independent three-pass projections.
 // The main carrier keeps the tract, consonant releases and oscillator phase.
 // The second carrier supplies aspiration through a separate noise filter.
+import { applyDispersion } from "./dispersion.mjs";
 import { applyBar } from "./bar.mjs";
 import { applyCycle } from "./cycle-power.mjs";
 import { gestureMix } from "../contour.mjs";
@@ -160,6 +161,7 @@ export function synthesize(source, inputs, adjusted, config) {
     carrier = excitation({ carrier, physical, noise, cycles, pulseGain, phones: score.phones });
   const pcm = project(carrier, toneTargets), aspiration = project(noise, noiseTargets);
   if (config.aligned) align(pcm, cycles, gate);
+  if (config.phaseShift) applyDispersion(pcm, cycles, score.phones, config.phaseShift);
   for (let i = 0; i < frames; i++) {
     let wet = pcm[i] + aspiration[i];
     if (Math.abs(wet) > 0.9)

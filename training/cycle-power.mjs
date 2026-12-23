@@ -61,7 +61,7 @@ const valid = row => row?.length === 40 && row.every(db => db >= -120 && db <= 0
 // Only the remaining tone can move to air. This retains the breath control
 // and never transfers noise into an unvoiced carrier. Floor is the smallest
 // learned fraction to retain before interpolation with the original split.
-export function cyclePower(tone, air, x, { blend, floor = 0, net, bands = 4, constant = false }) {
+export function cyclePower(tone, air, x, { blend, floor = 0, net, bands = 4, lowerBand = 0, constant = false }) {
   if (!(Number.isFinite(blend) && blend >= 0 && blend <= 1 &&
         Number.isFinite(floor) && floor >= 0 && floor <= .8))
     throw Error("Invalid periodicity blend or floor");
@@ -70,7 +70,7 @@ export function cyclePower(tone, air, x, { blend, floor = 0, net, bands = 4, con
   if (constant) mean ??= JSON.parse(readFileSync(new URL("cycle-fit.json", import.meta.url))).trainMean;
   const periodic = constant ? mean : predictPeriodicity(x, net);
   for (let j = 0; j < 40; j++) {
-    if (band[j] >= bands) continue;
+    if (band[j] < lowerBand || band[j] >= bands) continue;
     const fraction = blend * (1 - Math.max(floor, periodic[band[j]]));
     const t = 10 ** (tone[j] / 10), a = 10 ** (air[j] / 10);
     // Respect both output limits, including already silent bands.

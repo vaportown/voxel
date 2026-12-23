@@ -15,10 +15,13 @@ CHALLENGERS = [f"{kind}{i}" for kind, count in (("fs", 4), ("tr", 4), ("lp", 3),
                for i in range(count)]
 
 
-RUNS = {"flow": RUN, "cycle": "51372258562"}
+RUNS = {"flow": RUN, "cycle": "51372258562", "dispersion": "51375892841"}
 NET = "dd2ef6facd737a54c98a74e19751f4c962fd914bf697445500b8458428b9ae06"
 MEAN = "7adb463cc0d1731f0cc70e4ccc3606cf605468a9d5c9d39898415560532dbedd"
-GRIDS = {"flow": CHALLENGERS, "cycle": [f"cy{i}" for i in range(12)]}
+GRIDS = {"flow": CHALLENGERS, "cycle": [f"cy{i}" for i in range(12)],
+         "dispersion": [f"pa{i}" for i in range(8)] + [f"pd{i}" for i in range(6)]}
+REVISIONS = {"cycle": "83bf67f2ced34ca3068cc207fc7f26207426bb56",
+             "dispersion": "25f80e4cafd46f9867f2a04eae9b4906bc3e8b1d"}
 
 
 def decision(entries, family="flow"):
@@ -46,7 +49,7 @@ def decision(entries, family="flow"):
 def _choice(entries, configs, pins, folder, family):
     winner, qualified = decision(entries, family)
     extra = {}
-    if family == "cycle":
+    if family in REVISIONS:
         for name, digest in (("cycle-net", NET), ("cycle-fit", MEAN)):
             if sha256((t.HERE / (name + ".json")).read_bytes()).hexdigest() != digest:
                 raise ValueError("Wrong periodicity weights")
@@ -65,7 +68,7 @@ def select(folder, family="flow"):
     if (data["run"] != RUNS[family] or data["parents"] != phase.PARENTS or data["models"] != pins
             or data["configs"] != configs):
         raise ValueError("Unexpected excitation experiment")
-    if family == "cycle" and data["commit"] != "83bf67f2ced34ca3068cc207fc7f26207426bb56":
+    if family in REVISIONS and data["commit"] != REVISIONS[family]:
         raise ValueError("Wrong periodicity development commit")
     rows = data["rows"]
     names = cases[0]["names"]

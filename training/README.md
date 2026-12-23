@@ -66,6 +66,16 @@ The [48 sentences](bar-lines.json) cross two voicing directions with vowel and s
 
 On 96 sentences, Wav2Vec2 and Whisper edits increased from 62 and 20 to 65 and 21. Across 194 prompts, total edits increased from 381 to 385. The five singing settings reproduced all 240 reference renders. Keep the low-frequency edit experimental.
 
+## Change upper harmonic phase or restrict aspiration
+
+Run `phase-dispersion` on the retired speech panel. [The harmonic phase experiment](dispersion.mjs) projects vowel tone onto a bank of harmonics synchronized to the oscillator. Four settings rotate selected upper partials, and two smooth the relative phase between adjacent cycles. Remove leakage into the fundamental and match total vowel tone power before mixing the separate aspiration signal. [Degottex and Erro](https://link.springer.com/article/10.1186/s13636-014-0038-1) describe the role of phase variation in modeling source noise. These six settings are a separate engineering test of that idea.
+
+Eight additional settings test smaller doses of the learned periodicity adjustment. Two apply a 2% or 4% blend to all voiced frames. Six apply 7% to a subset defined by consonants, distance to phone boundaries, or frequency. Each comparison changes one path at a time.
+
+The [corrected sweep](https://github.com/vaportown/voxel/actions/runs/51375892841) used half-cosine crossfades across successive pitch periods. Recompute its [decision](dispersion-choice.json) with `python3 training/flow_select.py path/to/research-phase-dispersion dispersion`. The comparison excludes a cancelled run with discontinuous crossfades.
+
+Four of six phase settings tied the reference at 31 Wav2Vec2 and 18 Whisper edits. The diagnostic `pd2` changed mean UTMOS from 2.785 to 2.787. All eight aspiration settings added at least three Wav2Vec2 edits. None of the 14 settings qualified for a fresh test. All 240 singing comparisons matched.
+
 ## Render the experimental singing voice
 
 Use `lowNotch` to reduce energy between harmonics in sustained high vowels. The renderer follows the oscillator through slides and vibrato, subtracts the fractional components below the third harmonic, and matches sustained vowel energy. The command runs offline from a source checkout with Node.js.

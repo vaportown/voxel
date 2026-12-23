@@ -24,6 +24,7 @@ SWEEPS = {
     "phase-hearing": dict(cycletext=2, cyclepairs=2, cyclecheck=2),
     "phase-listen": dict(passage=2, listening=2, flowcheck=2),
     "phase-periodicity": dict(periodicity=1),
+    "phase-dispersion": dict(dispersion=5, safety=1),
     "phase-cycle": dict(cycle=5, safety=1),
     "phase-flow": dict(flow=5, safety=1),
     "phase-diction": dict(diction=4),

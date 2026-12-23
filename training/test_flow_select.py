@@ -46,6 +46,18 @@ class ExcitationSelection(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "controls"):
             select.decision(entries[:-1], "cycle")
 
+    def test_spectral_and_phase_candidates_share_the_same_baseline(self):
+        names = ["m4", "sm2", *select.GRIDS["dispersion"]]
+        configs, cases = shape.development_cases("dispersion")
+        self.assertEqual(cases[0]["names"], names)
+        self.assertEqual(names[2:], list(configs))
+        entries = [entry(n) for n in names]
+        self.assertFalse(select.decision(entries, "dispersion")[1])
+        for candidate in ("pa1", "pd0"):
+            trial = entries.copy()
+            trial[names.index(candidate)] = entry(candidate, 19, 10)
+            self.assertEqual(select.decision(trial, "dispersion"), (candidate, True))
+
     def test_recompute_and_verify_without_teacher_inputs(self):
         configs, cases = shape.development_cases("flow")
         self.assertEqual(cases[0]["names"], NAMES)
