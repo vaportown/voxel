@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { plan } from "../plan.mjs";
+import { rate } from "../singer.mjs";
+import { nuclei } from "./lab-song.mjs";
+import { grid as phase } from "./phase-song.mjs";
+import { grid as melody } from "./shape-song.mjs";
+import { grid, filters, subtract } from "./lyric.mjs";
+
+test("each lyric has measurable notes and independent word triples", () => {
+  function triples(text) {
+    const words = text.toLowerCase().match(/[a-z']+/g) ?? [];
+    return words.slice(2).map((_, i) => words.slice(i, i + 3).join(" "));
+  }
+  const used = new Set();
+  function collect(value) {
+    if (typeof value === "string") triples(value).forEach(t => used.add(t));
+    else if (Array.isArray(value?.words)) collect(value.words.map(w => w.word).join(" "));
+    else if (value && typeof value === "object") Object.values(value).forEach(collect);
+  }
+  for (const file of ["challenge", "confirm", "generalization", "conversation", "extended",
+    "unseen", "novel", "coda-lines", "contact-lines", "heldout", "phrases", "search-lines",
+    "lab-lines", "lab-lyrics", "phase-lines", "shape-lines", "practice", "corpus"])
+    collect(JSON.parse(readFileSync(new URL(file + ".json", import.meta.url))));
+  for (const { text } of [...phase("test"), ...phase("thirds"), ...melody()]) collect(text);
+  const cases = grid();
+  for (const { text } of cases.slice(0, 12)) {
+    for (const t of triples(text)) {
+      assert.ok(!used.has(t), t);
+      used.add(t);
+    }
+  }
+  for (const { line } of cases)
+    assert.ok([...nuclei(plan(line)).values()].some(g => g.notes.length));
+});
+
+test("the three filters isolate their partials and preserve edges, low notes, and vowel power", () => {
+  const tone = (i, hz) => Math.sin(2 * Math.PI * i * hz / rate);
+  const input = Float32Array.from({ length: 9600 }, (_, i) =>
+    .3 * tone(i, 450) + .1 * tone(i, 150) + .1 * tone(i, 225) + .1 * tone(i, 1575));
+  const groups = new Map([[0, { start: 0, end: .4, notes: [{ windows: [2400] }] }]]);
+  const clock = hz => Float64Array.from({ length: input.length + 1 }, (_, i) => i * hz / rate);
+  const energy = pcm => pcm.slice(2400, 3360).reduce((sum, x) => sum + x*x, 0);
+  function amplitude(pcm, hz) {
+    let level = 0;
+    for (let i = 2400; i < 3360; i++) level += pcm[i] * tone(i, hz);
+    return Math.abs(level) / 480;
+  }
+  for (const [name, filter] of Object.entries(filters)) {
+    assert.deepEqual(subtract(input, clock(200), groups, filter), input);
+    const out = subtract(input, clock(450), groups, filter);
+    assert.deepEqual(out.slice(0, 720), input.slice(0, 720));
+    assert.deepEqual(out.slice(-720), input.slice(-720));
+    assert.ok(Math.abs(energy(out) / energy(input) - 1) < 1e-6);
+    assert.ok(amplitude(out, 450) > .3);
+    assert.ok(amplitude(out, 150) < .001);
+    assert.ok(name === "thirdNotch" ? amplitude(out, 225) > .09 : amplitude(out, 225) < .001);
+    assert.ok(name === "wideNotch" ? amplitude(out, 1575) < .001 : amplitude(out, 1575) > .09);
+  }
+  assert.throws(() => subtract(input, clock(450).slice(1), groups, filters.lowNotch));
+});

@@ -1,0 +1,52 @@
+from importlib.util import find_spec
+import unittest
+from unittest.mock import patch
+
+from . import lyric
+
+
+class Lyric(unittest.TestCase):
+    def test_panel(self):
+        rows, filters = lyric.prompts()
+        self.assertEqual(len(rows), 48)
+        self.assertEqual(sum(len(r["text"].split()) for r in rows), 240)
+        self.assertEqual(tuple(filters), ("thirdNotch", "lowNotch", "wideNotch"))
+        self.assertEqual(rows[0]["names"], ("speechCore", "upper", *filters))
+        self.assertEqual({(r["pitch"], r["ms"]) for r in rows},
+                         {(53, 300), (53, 500), (65, 300), (65, 500)})
+
+    def test_missing_and_gross_pitch_count_for_both_trackers(self):
+        row = dict(targets=[450]*4, tracks={"upper": [225, 150, 450, 0]},
+                   thirdDb={"upper": [-22, -23, -20, -18]},
+                   audio={"upper": dict(peak=.6, rail=0, samples=9600)})
+        stats = {"upper": dict(gross=2, frames=4, voiced=3)}
+        local = dict(local=dict(gross=0, frames=4, voiced=2))
+        with patch.object(lyric.shape_anchor, "diagnostics", return_value=local):
+            result = lyric.diagnostics(stats, [row])["upper"]
+        self.assertEqual((result["half"], result["third"], result["failed"]), (1, 1, 3))
+        self.assertEqual(result["diagnostics"]["local"]["failed"], 2)
+        self.assertEqual(result["medianThirdDb"], -21)
+
+    @unittest.skipUnless(find_spec("numpy"), "Requires NumPy")
+    def test_per_condition_counts_and_grouped_transcript_pairs(self):
+        rows, _ = lyric.prompts()
+        for r in rows:
+            changed = r["pitch"] == 65 and r["ms"] == 500
+            r.update(targets=[450, 450], tracks={}, thirdDb={}, oddHalfDb={}, audio={}, heard={}, local={})
+            for n in lyric.NAMES:
+                altered = changed and n == "wideNotch"
+                hz = [450, 150 if altered else 450]
+                r["tracks"][n] = hz
+                r["thirdDb"][n] = r["oddHalfDb"][n] = [-30, -35]
+                r["audio"][n] = dict(peak=.6, rail=0, samples=9600, sustainDb=-20)
+                r["local"][n] = dict(hz=hz, similarity=[[.9, .8, .7]]*2)
+                text = r["text"][:-1].lower()
+                r["heard"][n] = dict(ctc=text, whisper=text + (" word" if altered else ""))
+        result = lyric.summary(rows)
+        self.assertEqual(result["vsUpper"]["wideNotch"]["whisper"]["groups"], 12)
+        self.assertEqual(result["stats"]["wideNotch"]["failed"], 12)
+        for condition, block in result["byScore"].items():
+            expected = 12 if condition == "65-500" else 0
+            self.assertEqual(block["stats"]["wideNotch"]["third"], expected)
+            self.assertEqual(block["scores"]["wideNotch"]["whisper"]["word_edits"], expected)
+            self.assertEqual(block["scores"]["wideNotch"]["ctc"]["word_edits"], 0)

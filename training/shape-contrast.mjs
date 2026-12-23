@@ -15,7 +15,7 @@ export const clarity = {
 // A single dB shift matches the frame power unless a band hits a limit.
 // The bounded sum is monotonic in that shift. At ±cap the input power
 // lies between the two sums, even when several bands saturate together.
-function match(row, shaped, cap) {
+export function match(row, shaped, cap) {
   const target = power(row);
   const adjusted = new Float64Array(40);
   let low = -cap, high = cap;

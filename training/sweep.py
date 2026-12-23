@@ -81,6 +81,8 @@ def measure(work, lane, part, parts):
                  "out/recurrent.json", "out/dilated.json"]
         if stage == "regression":
             files.extend(["cache/plan.json", "cache/adapt-report.json"])
+        if lane == "guide":
+            files.append("out/broad-net.json")
         for name in files:
             (bundle / name).parent.mkdir(exist_ok=True)
             copyfile(work / name, bundle / name)

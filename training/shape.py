@@ -39,7 +39,7 @@ def ranking(rows, names):
     return result
 
 
-EXTRA = ("voicing", "ranges", "broad", "edges", "cues", "weights")
+EXTRA = ("guide", "voicing", "ranges", "broad", "edges", "cues", "weights")
 SECOND = ("duel", "combine", "localized")
 
 
@@ -47,6 +47,8 @@ def development_cases(lane):
     configs = json.loads(subprocess.check_output(["node", "shape-render.mjs", "grid"], cwd=t.HERE))[lane]
     if lane in EXTRA:
         names = ["m4", "k4", "rp2", *configs] if lane == "voicing" else ["m4", "k4", *configs]
+        if lane == "guide":
+            names = ["m4", "k4", "rp2", "uv2", *configs]
         cases = sorted(prompts(names) + prompts(names, 1), key=lambda r: r["index"])
     else:
         names = ["m4", "n5", *configs]

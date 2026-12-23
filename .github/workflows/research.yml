@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-phonetics","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-guide","phase-lyric","phase-phonetics","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
       PARTS: ${{ inputs.parts }}
@@ -124,13 +124,21 @@ jobs:
           name: research-phase-confirm
           path: ${{ runner.temp }}/work/models
       - name: Restore the retained detail fine-tune
-        if: contains(fromJSON('["phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
+        if: contains(fromJSON('["phase-guide","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane)
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: '51341838794'
           name: research-phase-refine
           path: ${{ runner.temp }}/work/tuned
+      - name: Restore the second envelope predictor
+        if: inputs.lane == 'phase-guide'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '51344512448'
+          name: research-phase-broad
+          path: ${{ runner.temp }}/work/broad
       - name: Restore the spectral correction and its settings
         if: env.SHAPE != 'true' && startsWith(inputs.lane, 'phase-') && !contains(fromJSON('["phase-singing","phase-oracle","phase-thirds"]'), inputs.lane)
         uses: actions/download-artifact@v4
@@ -246,11 +254,15 @@ jobs:
             cp "$work/tuned/dynamic.json" "$work/out/"
           fi
           cp "$work/models/"{source,sources,context-net,recurrent,dilated}.json "$work/out/"
+          if [ -f "$work/broad/broad-net.json" ]; then
+            echo "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691  $work/broad/broad-net.json" | sha256sum -c -
+            cp "$work/broad/broad-net.json" "$work/out/"
+          fi
           if [ "$CONTROL" != true ] && [ "$PARTS" = 1 ]; then
             python -m pip install --quiet onnxruntime==1.20.1
           fi
           if [ "$PART" = 0 ]; then
-            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs
+            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs training/phone-*.test.mjs training/clarity-panel.test.mjs
             python -m unittest training.test_shape training.test_shape_select training.test_shape_audit training.test_shape_compare training.test_sweep_plan training.test_sweep
           fi
           if [ "$PARTS" -gt 1 ]; then
@@ -273,6 +285,11 @@ jobs:
               python -m pip install --quiet praat-parselmouth==0.4.5
               python -m unittest training.test_shape_oracle
               python training/shape_oracle.py "$work" "${LANE#phase-}" ;;
+            phase-lyric)
+              python -m pip install --quiet praat-parselmouth==0.4.5
+              python -m unittest training.test_lyric
+              node --test training/lyric.test.mjs
+              python training/lyric.py "$work" ;;
             phase-phonetics)
               python training/phone_map.py "$work" ;;
             phase-broad)

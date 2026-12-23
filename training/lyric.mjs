@@ -1,0 +1,145 @@
+// Test whether removing fractional partials preserves more of the vowel than
+// rebuilding its spectrum. The baseline and clock come from the singing lab.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { speech } from "../speech.mjs";
+import { rate } from "../singer.mjs";
+import { singVariants, songMetrics } from "./lab-song.mjs";
+import { correct, measure } from "./phase-song.mjs";
+
+const lyrics = [
+  "Sing to the morning sun.",
+  "The sky will shine tonight.",
+  "Can you sing my name?",
+  "They hear the last train.",
+  "Two lights over the water.",
+  "Take us home before morning.",
+  "When did you stop singing?",
+  "A new voice in the room.",
+  "We love the evening music.",
+  "Hear my guitar tonight.",
+  "Dream of another world.",
+  "Come watch the moon with me.",
+];
+
+export function grid() {
+  const rows = [];
+  const tune = [0, 3, 7, 9, 5, 2, 3, 0];
+  for (const pitch of [53, 65]) {
+    for (const ms of [300, 500]) {
+      for (const text of lyrics) {
+        const score = speech(text);
+        if (score.guesses.length) throw Error("Missing pronunciation for " + score.guesses);
+        const line = score.line.map(([, , ipa], j) => [pitch + tune[j % tune.length], ms / 1000, ipa]);
+        line.push([line.at(-1)[0] - 3, .7 * ms / 1000, "-"]);
+        rows.push({ text, pitch, ms, line });
+      }
+    }
+  }
+  return rows;
+}
+
+function fade(x) {
+  const u = Math.min(1, Math.max(0, x));
+  return u * u * (3 - 2 * u);
+}
+
+export const filters = {
+  thirdNotch: { harmonics: 3, halves: false },
+  lowNotch: { harmonics: 3, halves: true },
+  wideNotch: { harmonics: 6, halves: true },
+};
+
+// Six oscillator cycles put integer harmonics, half offsets, and both
+// third offsets in separate Fourier bins. Integrate in cycles so a glide
+// keeps the same bins. Hann synthesis at a three-cycle hop sums to unity.
+export function subtract(pcm, cycles, groups, { harmonics, halves }) {
+  if (cycles.length !== pcm.length + 1) throw Error("Missing oscillator samples");
+  const out = pcm.slice(), correction = new Float64Array(pcm.length);
+  const bins = [];
+  for (let k = 0; k < harmonics; k++) {
+    bins.push(6*k + 2, 6*k + 4);
+    if (halves) bins.push(6*k + 3);
+  }
+  for (const { start, end, notes } of groups.values()) {
+    if (!notes.length) continue;
+    const first = Math.ceil((start + .03) * rate), last = Math.floor((end - .03) * rate);
+    let left = first, right = first;
+    for (let origin = cycles[first]; origin + 6 <= cycles[last]; origin += 3) {
+      while (cycles[left + 1] <= origin) left++;
+      while (cycles[right] < origin + 6) right++;
+      if (6 * rate / (right - left) < 250) continue;
+      const x = new Float64Array(bins.length), y = new Float64Array(bins.length);
+      for (let i = left; i < right; i++) {
+        const width = Math.min(cycles[i+1], origin + 6) - Math.max(cycles[i], origin);
+        const value = pcm[i] * width / 3;
+        const angle = Math.PI / 3 * (cycles[i+1] - origin);
+        for (let j = 0; j < bins.length; j++) {
+          x[j] += value * Math.cos(bins[j] * angle);
+          y[j] += value * Math.sin(bins[j] * angle);
+        }
+      }
+      for (let i = left; i < right; i++) {
+        const angle = Math.PI / 3 * Math.min(6, cycles[i+1] - origin);
+        let residue = 0;
+        for (let j = 0; j < bins.length; j++)
+          residue += x[j] * Math.cos(bins[j] * angle) + y[j] * Math.sin(bins[j] * angle);
+        correction[i] += .5 * (1 - Math.cos(angle)) * residue;
+      }
+    }
+    let peak = 0, before = 0, after = 0;
+    for (let i = first; i < last; i++) {
+      const hz = (cycles[i+120] - cycles[i-120]) * rate / 240;
+      out[i] -= fade((hz - 260) / 60) * correction[i];
+      peak = Math.max(peak, Math.abs(out[i]));
+    }
+    // Match sustained power across each nucleus, including its tied notes.
+    for (const { windows } of notes) {
+      for (const at of windows) {
+        for (let i = at; i < at + 960; i++) {
+          before += pcm[i] ** 2;
+          after += out[i] ** 2;
+        }
+      }
+    }
+    if (!(before > 0 && after > 0)) throw Error("Missing vowel energy");
+    const gain = Math.min(1 / peak, Math.sqrt(before / after));
+    for (let i = first; i < last; i++) {
+      const distance = Math.min(i / rate - start, end - i / rate);
+      out[i] = pcm[i] + fade((distance - .03) / .03) * (gain * out[i] - pcm[i]);
+    }
+  }
+  return out;
+}
+
+function render(work, split, part) {
+  const rows = JSON.parse(readFileSync(join(work, split + ".json")));
+  const cases = grid(), output = {};
+  for (let i = Number(part); i < rows.length; i += 4) {
+    const { line, text, pitch, ms } = cases[i];
+    if (text !== rows[i].text || pitch !== rows[i].pitch || ms !== rows[i].ms)
+      throw Error("Unexpected lyric score");
+    const { groups, cycles, windows } = measure(line);
+    const base = singVariants(line).speechCore;
+    const upper = correct(base.pcm, cycles, groups, "upper");
+    const metrics = {};
+    for (const name of rows[i].names) {
+      const pcm = name === "speechCore" ? base.pcm : name === "upper" ? upper :
+        subtract(upper, cycles, groups, filters[name]);
+      if (pcm.length !== cycles.length - 1 || !pcm.every(v => Math.abs(v) <= 1))
+        throw Error("Invalid lyric render");
+      metrics[name] = name === "speechCore" ? base.metrics : songMetrics(line, pcm, groups);
+      writeFileSync(join(work, split + "-" + i + "-" + name + ".f32"), pcm);
+    }
+    output[i] = { samples: upper.length, metrics, windows };
+  }
+  writeFileSync(join(work, split + "-" + part + "-audio.json"), JSON.stringify(output));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === "grid") {
+    const rows = grid().map(({ text, pitch, ms }, index) => ({ text, pitch, ms, index }));
+    console.log(JSON.stringify({ filters, rows }));
+  } else render(...process.argv.slice(2));
+}
