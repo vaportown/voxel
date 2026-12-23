@@ -72,6 +72,7 @@ export function main(work, phase, part, factory = renderer) {
       variants = singVariants(c.line);
     } else {
       const options = row.set === "benchmark" ? {} : { dictionary };
+      if (row.set === "pace") options.speed = row.speed;
       const planned = speech(row.input ?? row.text, options);
       if (planned.guesses.length) throw Error("Unverified pronunciation");
       line = planned.line;

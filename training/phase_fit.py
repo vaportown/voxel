@@ -77,7 +77,7 @@ def fit(work):
     result.update(frames=len(groups)*16, validation=len(x), seed=581,
                   before=(20*before - 60 - db).abs().mean().item(),
                   after=(20*(before+delta).clamp(-2.5, 3) - 60 - db).abs().mean().item())
-    (work / "out/wide.json").write_text(json.dumps(result, allow_nan=False, separators=(",", ":")))
+    (work / "out/context-net.json").write_text(json.dumps(result, allow_nan=False, separators=(",", ":")))
     print("Development MAE in dB", result["before"], result["after"])
 
 

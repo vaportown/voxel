@@ -39,6 +39,9 @@ def rating(work, phase, rows, indices):
         for name in row["heard"]:
             pcm = np.fromfile(work / f"{phase}-{i}-{name}.f32", dtype="<f4")
             voices[name] = dict(utmos=score(lab_quality.wave16(pcm)), **lab_quality.dynamics(pcm))
+            power = np.mean(np.lib.stride_tricks.sliding_window_view(pcm, 480)[::240] ** 2, axis=1)
+            active = np.flatnonzero(power >= power.max() * 10 ** -4.2)
+            voices[name]["activeSeconds"] = (int(active[-1] - active[0]) + 2) * .01
     return means(rows)
 
 
@@ -88,10 +91,73 @@ def save(work, lane, data):
     t.bench.save(work / "out" / (lane + ".json"), data)
 
 
+def pace(work):
+    # Repeat each text at two rates. Group by rate so all interventions
+    # in one row keep the same sample count and can share the timing check.
+    rows = []
+    for speed in (1., .90):
+        for r in prompts(["v0", "v1", "v2", "v3"])[::2]:
+            rows.append(dict(r, index=len(rows), set="pace", speed=speed))
+    render(work, "develop", rows)
+    rating(work, "develop", rows, range(len(rows)))
+    cells = {}
+    for start in (0, 12):
+        group = rows[start:start+12]
+        cells[str(group[0]["speed"])] = dict(scores=t.summarize(group, baseline="v0"), quality=means(group))
+    return dict(rows=rows, cells=cells)
+
+
+def regression(work):
+    t.check(work / "cache")
+    saved = work / "first/wide.json"
+    if sha256(saved.read_bytes()).hexdigest() != "513fdd178804fbd2d463bcd35d1e2a2407cefc946a1612679ab7ea8ef6b3a20e":
+        raise ValueError("Mismatched development report")
+    data = json.loads(saved.read_bytes())
+    # The first hosted report and its model shared a filename. Recreate
+    # the seeded fit, and compare its output on each development prompt.
+    names = [data["order"][0], min(data["configs"], key=lambda k: data["ranks"][k][1])]
+    if names != ["n5", "n0"]:
+        raise ValueError("Unexpected development finalists")
+    t.command(sys.executable, "phase_fit.py", work)
+    dev = prompts(names)
+    t.bench.save(work / "develop.json", dev)
+    t.parallel(*[(t.command, "node", "phase-render.mjs", work, "develop", str(i)) for i in range(4)])
+    differences = []
+    for i in range(4):
+        for j, generated in t.load(work, f"develop-{i}-audio").items():
+            r = data["rows"][int(j)]
+            if dev[int(j)]["text"] != r["text"]:
+                raise ValueError("Different development sentence")
+            for n in names:
+                for k in ("peak", "rms"):
+                    differences.append(abs(r["audio"][n][k] - generated["metrics"][n][k]))
+    if len(differences) != 96:
+        raise ValueError("Missing development renders")
+    print("Maximum absolute difference on development peak or RMS", max(differences))
+    sets = t.previous(work / "cache")
+    cases = []
+    for rows in sets.values():
+        for i, row in enumerate(rows):
+            row["names"] = names + (["base"] if i in (0, len(rows)//2, len(rows)-1) else [])
+            cases.append(row)
+    render(work, "regression", cases)
+    net = work / "out/context-net.json"
+    return dict(scores={k: t.summarize(group) for k, group in sets.items()}, rows=cases,
+                costs={n: lab.cost(cases, n) for n in [*names, "base"]},
+                sourceRun=data["run"], finalists=names, maxLevelDifference=max(differences),
+                contextSha256=sha256(net.read_bytes()).hexdigest())
+
+
 def main(work, lane):
     verify(work)
     t.quality96.prefetch(work)
-    save(work, lane, develop(work, lane))
+    if lane == "pace":
+        data = pace(work)
+    elif lane == "regression":
+        data = regression(work)
+    else:
+        data = develop(work, lane)
+    save(work, lane, data)
 
 
 if __name__ == "__main__":
