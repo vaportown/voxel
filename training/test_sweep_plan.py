@@ -20,6 +20,12 @@ class SweepPlan(unittest.TestCase):
         self.assertEqual(result["workers"], workers)
         self.assertEqual(result["collect"], collect)
 
+    def test_stop_wave(self):
+        for limit in (1, 2, 4, 6):
+            self.assert_matrix("phase-wave-fit", limit, dict(wavefit=min(limit, 2)))
+            parts = 2 if limit == 6 else 1
+            self.assert_matrix("phase-wave", limit, dict(wavetext=parts, wavepairs=1, wavecheck=parts, safety=1))
+
     def test_sharded_sweeps(self):
         self.assert_matrix("phase-labial", 6, dict(labialtext=2, labialpairs=1, labialcheck=2, safety=1))
         self.assert_matrix("phase-labial", 4, dict(labialtext=1, labialpairs=1, labialcheck=1, safety=1))
