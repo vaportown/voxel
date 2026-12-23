@@ -110,7 +110,13 @@ def measure(report,names,prompts):
                 series.append(value)
             for engine in phase.ENGINES:
                 metrics[engine].append(distance(ref, row["heard"][name][engine].lower().split()))
-    strata = [range(24), range(24, 48)]
+    # Keep each set of 24 sentences in its own panel and group, even
+    # when combining two runs of the same comparison.
+    strata = [range(i, i+24) for i in range(0, len(rows), 24)]
+    groups = {k: strata[j::2] for j,k in enumerate(GROUPS)}
+    if (len(rows) % 48 or not rows or
+            any(rows[i]["set"] != k for k,parts in groups.items() for part in parts for i in part)):
+        raise ValueError("Expected complete ordinary and transition groups")
     return dict(winner=names[0], comparison="sm2", seed=phase.SEED, draws=phase.DRAWS,
                 combined=_block(data, levels, words, strata),
-                **{k: _block(data, levels, words, [s]) for k, s in zip(GROUPS, strata, strict=True)})
+                **{k: _block(data, levels, words, parts) for k,parts in groups.items()})

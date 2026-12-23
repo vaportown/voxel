@@ -81,3 +81,24 @@ def summarize(report, panel="resynthesis"):
                           totalMsPerSecond=total/seconds)
     audit["cost"] = cost
     return audit
+
+
+def confirmation(first, second):
+    # Keep the panel that motivated this follow-up outside the estimate.
+    if (not first.get("run") or not first.get("commit") or
+            any(first.get(k) != second.get(k) for k in ("run", "commit", "parents"))):
+        raise ValueError("Mixed confirmation runs")
+    rows, planned = [], []
+    for report, label in ((first, "rebuild"), (second, "restore")):
+        if report.get("winner") != NAMES[0] or report.get("selectionRun") != "fixed-resynthesis":
+            raise ValueError("Unexpected confirmation model")
+        rows.extend(report["rows"])
+        planned.extend(sentences(label))
+    return field_audit.measure(dict(winner=NAMES[0], rows=rows), NAMES, planned)
+
+
+if __name__ == "__main__":
+    import sys
+    _, first, second = sys.argv
+    print(json.dumps(confirmation(json.loads(Path(first).read_bytes()), json.loads(Path(second).read_bytes())),
+                     indent=2, allow_nan=False))

@@ -119,3 +119,26 @@ class Resynthesis(unittest.TestCase):
         rows[0]["audio"]["vc0"]["ms"] = 40.
         with self.assertRaises(ValueError):
             resynthesis.summarize(report)
+
+    @patch.object(phase_audit, "DRAWS", 80)
+    def test_confirmation_preserves_panel_and_group_counts(self):
+        def make(panel):
+            rows = resynthesis.sentences(panel)
+            for row in rows:
+                names = row.pop("names")
+                row["heard"] = {n: dict(whisper="", ctc="") for n in names}
+                row["quality"] = {n: dict(utmos=2., equalEdges=3.) for n in names}
+                # A fixed effect within each stratum makes every paired
+                # bootstrap draw equal if and only if strata are preserved.
+                if panel == "restore" and row["set"] == "ordinary":
+                    row["quality"]["vc1"]["utmos"] += 1.
+            return dict(run="17", commit="abc", winner="vc1", selectionRun="fixed-resynthesis", rows=rows)
+
+        first, second = make("rebuild"), make("restore")
+        scores = resynthesis.confirmation(first, second)
+        for key, delta in (("combined", .25), ("ordinary", .5), ("transitions", 0.)):
+            self.assertEqual(scores[key]["paired"]["sm2"]["utmos"]["ci95"], [delta, delta])
+        self.assertEqual(scores["combined"]["words"], 587)
+        for invalid in (dict(second, run="18"), dict(second, winner="vc0"), first, make("resynthesis")):
+            with self.assertRaises(ValueError):
+                resynthesis.confirmation(first, invalid)

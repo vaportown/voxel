@@ -77,3 +77,57 @@ def predictor(work):
         return result[0].numpy()
 
     return lambda pcm: _resynthesize(pcm, decode)
+
+
+def convert(cache, source, output):
+    """Process one 24 kHz mono PCM16 replay, retaining its exact sample count."""
+    import wave
+    import numpy as np
+
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Output already exists at {output}")
+    with source.open("rb") as file:
+        # Limit the container scan as well as the audio, allowing 64 KiB of metadata.
+        size = source.stat().st_size
+        if size > 30 * 24000 * 2 + 65536:
+            raise ValueError("WAV file exceeds the replay size limit")
+        header = file.read(12)
+        if len(header) != 12 or int.from_bytes(header[4:8], "little") + 8 != size:
+            raise ValueError("Incomplete WAV container")
+        file.seek(0)
+        try:
+            with wave.open(file, "rb") as clip:
+                frames = clip.getnframes()
+                if (clip.getnchannels(), clip.getsampwidth(), clip.getframerate()) != (1, 2, 24000):
+                    raise ValueError("Expected mono 24 kHz PCM16")
+                if not 480 <= frames <= 30 * 24000:
+                    raise ValueError("Expected 20 ms to 30 seconds of audio")
+                raw = clip.readframes(frames + 1)
+        except (EOFError, RuntimeError, wave.Error) as e:
+            raise ValueError("Invalid WAV container") from e
+    if len(raw) != 2 * frames:
+        raise ValueError("Incomplete PCM16 frames")
+    # Match the symmetric 32767 scale in wav.mjs and field_demo.py.
+    pcm = np.maximum(-1., np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32767)
+    if not pcm.any():
+        raise ValueError("Silent WAV input")
+    y = predictor(cache)(pcm)
+    if y.shape != pcm.shape or not np.isfinite(y).all() or not 0 < np.abs(y).max() <= 1:
+        raise ValueError("Invalid Vocos output")
+    with output.open("xb") as file, wave.open(file, "wb") as clip:
+        clip.setparams((1, 2, 24000, frames, "NONE", "not compressed"))
+        clip.writeframes(np.rint(y * 32767).astype("<i2").tobytes())
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=convert.__doc__)
+    parser.add_argument("cache", type=Path, metavar="CACHE")
+    parser.add_argument("source", type=Path, metavar="SOURCE.wav")
+    parser.add_argument("output", type=Path, metavar="OUTPUT.wav")
+    args = parser.parse_args()
+    try:
+        convert(args.cache, args.source, args.output)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
