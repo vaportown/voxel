@@ -57,7 +57,8 @@ test("control snapshots include the oldest partial hop and reject unseen samples
   const smoothed = singer.controlsAt(60);
   for (const k of Object.keys(start))
     close(smoothed[k], start[k] + 0.09 * (target[k] - start[k]));
-  for (const i of [-1, 0.5, NaN, 720, 721]) assert.equal(singer.controlsAt(i), null);
+  for (const i of [-1, 0.5, NaN, 720, 721])
+    assert.equal(singer.controlsAt(i), null);
   singer.read(new Float32Array(61));
   assert.equal(singer.controlsAt(60), null);
   assert.deepEqual(singer.controlsAt(61), smoothed);

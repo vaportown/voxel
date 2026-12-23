@@ -23,7 +23,7 @@ node speak.mjs 'Please bring two glasses of water.' --out spectrum.wav
 node speak.mjs 'Please bring two glasses of water.' --no-contour --out baseline.wav
 ```
 
-**Learned spectrum** is on by default for speech. Every 10 ms, the default 32,824-parameter Classic model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing uses it on request. The predicted levels can reduce the effect of changes to breath, formants, or effort. Turn the filter off to hear those controls in isolation.
+**Learned spectrum** is on by default for speech. Every 10 ms, the default 32,824-parameter Classic model predicts levels in 40 frequency bands from the planned sounds and their timing. A [streaming filter](trajectory.mjs) shapes Voxel’s signal with up to 30 ms of audio lookahead. Singing uses it on request. Turn the filter off to hear the physical source alone.
 
 The model learned from 240 synthetic Kokoro sentences. It uses neighboring sounds and the release of each stop consonant. On [16 fresh sentences](training/novel.json) totaling 85 words, Wav2Vec2 word edits fell from 30 to 13 and Whisper tiny.en edits fell from 10 to 2 compared with the 64-sentence model. The [comparison](training/README.md#compare-consonant-context-and-sung-lyrics) used dictionary pronunciations throughout.
 
@@ -40,6 +40,24 @@ Contacts learns from 410 synthetic utterances, including consonant clusters and 
 ```sh
 python3 training/pack_comparison.py contacts.html
 ```
+
+### Direct voice quality
+
+Select **Source** under **Speech model** to try [iterative band correction](training/README.md#compare-speech-rendering-methods). It uses the same weights and score as Contacts. In **Voice**, press **Play /ɑ/**. Move one slider at a time, then press **Reset first four** to restore Lyric’s values. Try the **Sustained vowels** example to hear how a change carries across /ɑ/, /i/, and /u/. The preview leaves your text or score untouched.
+
+```sh
+node speak.mjs 'Can you hear my voice?' --model source \
+  --set '{"breath":0.75,"effort":0.4,"roughness":0.35,"scale":0.94}' --out voice-example.wav
+node sing.mjs '@108 D4 sing E4 me F4:2 home' --sung \
+  --set '{"curves":{"breath":[[0,0.24],[2,0.24],[3,0.92]],"effort":[[0,0.56],[2,0.78],[3,0.24]],"scale":[[0,1.045],[2,1.045],[3,0.92]],"roughness":[[0,0],[2,0.12],[2.5,0.58],[3,0.12]]}}' \
+  --out vocal-curve.wav
+```
+
+The sung take adds roughness halfway through “home,” shifts its resonances down, and ends with more breath and less effort. Roughness alternates stronger and weaker glottal pulses. High values can change perceived pitch even when note targets stay fixed.
+
+With **Learned spectrum** on, Breath adds turbulent air, Effort changes the spectral slope, and Formants shifts the vowel resonances. The controls are set separately. Moving one can change several audible qualities.
+
+Make an offline blind listening test with `node training/quality-listen.mjs voice-test.html`. Open the file to compare four speech pairs and four singing pairs. Only one control changes per pair. The page reveals the changes after all eight answers and keeps your answers in memory until restart or close.
 
 ### Set pronunciation and delivery
 
@@ -67,7 +85,7 @@ Use `--plan` to get JSON with the sample rate, frame count, guesses, and syllabl
 
 `--seconds` includes the lead and pauses. [Retiming](retime.mjs) changes the vowel lengths before synthesis. It keeps consonant lengths, pauses, and pitch targets. Each vowel gets at least 40 ms or its original length if shorter. The planner rejects targets outside the feasible range. With `--weights` alone, the total duration stays fixed. Unlisted syllables have weight 1. Use 0 to lock a syllable.
 
-Breath and effort curves work in speech and singing. Each point is `[syllable position, value]` with a value from 0 to 1. Position 4.5 is halfway through syllable 4, even after timing edits. Rests hold the value and tied notes count as one syllable. The voice interpolates linearly between points and holds the endpoint values outside them. A live `set` takes over the named control. In the studio, changing Breath, Effort, or the voice preset while softening the ending stops playback so you can restart with the new curve.
+Breath, effort, formant scale, and roughness curves work in speech and singing. Each point is `[syllable position, value]`. Use values from 0 to 1 for breath, effort, and roughness and from 0.8 to 1.16 for scale. Position 4.5 is halfway through syllable 4, even after timing edits. Rests hold the value and tied notes count as one syllable. The voice interpolates linearly between points and holds the endpoint values outside them. A live `set` takes over the named control. In the studio, changing Breath, Effort, or the voice preset while softening the ending stops playback so you can restart with the new curve.
 
 ```js
 import { speech } from './speech.mjs'
@@ -80,7 +98,7 @@ const curves = { breath: [[4, 0.24], [5, 0.772]], effort: [[4, 0.56], [5, 0.14]]
 const audio = renderVoice(fitted, { curves })
 ```
 
-To measure local rendering, run `node training/speed.mjs`. It prints median warm time from text to the first 128-frame block with a nonzero sample and full rendering speed for Classic and Contacts. Both runs use the same text, omit the 0.2 s lead, and exclude imports, speaker buffering, and device playback. The first nonzero sample can precede the first audible word.
+To measure local rendering, run `node training/speed.mjs`. It prints median warm time from text to the first 128-frame block with a nonzero sample and full rendering speed for Classic, Contacts, and Source. All three use the same text, omit the 0.2 s lead, and exclude imports, speaker buffering, and device playback. The first nonzero sample can precede the first audible word.
 
 ### Try learned phrasing
 
@@ -104,7 +122,14 @@ Turn on **Learned spectrum** in Speech. Under **Speech model**, choose an option
 
 ### Compare with Kokoro
 
-Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#train-consonant-transitions) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic, 28 for Contacts, and 13 for Kokoro bf_emma. Wav2Vec2 counted 95, 93, and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
+Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Compare [Classic and Contacts](training/README.md#train-consonant-transitions) and [Source](training/README.md#compare-speech-rendering-methods) on the same 96 sentences and 658 words. Lower word edit counts mean closer transcriptions.
+
+| Recognizer | Classic | Contacts | Source | Kokoro bf_emma |
+| --- | ---: | ---: | ---: | ---: |
+| Wav2Vec2 | 95 | 93 | 84 | 37 |
+| Whisper tiny.en | 42 | 28 | 27 | 13 |
+
+Whisper’s one-edit difference between Contacts and Source is inconclusive. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
 
 ### Choose a pronunciation
 
@@ -172,7 +197,7 @@ const baseline = renderVoice(line, {}, false) // Bypass Learned spectrum
 
 The speech planner returns a score with onset and coda durations, three pitch targets, and a level for each syllable. Speech ignores musical vibrato and glide. Call `read(block)` until it returns zero, or use `renderVoice` to get the whole take as a `Float32Array`.
 
-Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. For speech, pass `"formants"`, `"attacks"`, or `"combined"` for spectral contrast. Pass `true` for the speech model in either mode or `"sung"` for the singing model on a score. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
+Both functions accept voice settings as the second argument. Omit the third argument to enable **Learned spectrum** for speech only. Pass `false` to bypass it. Pass `"contacts"` or `"source"` for the other speech models. For speech, pass `"formants"`, `"attacks"`, or `"combined"` for spectral contrast. Pass `true` for the speech model in either mode or `"sung"` for the singing model on a score. The lower-level `Singer` and `render` exports from [singer.mjs](singer.mjs) always bypass this filter.
 
 ## Compare conversational speech
 
@@ -245,6 +270,7 @@ node sing.mjs '@98 D4:1.5 sing F4:.5 me A4:2 home G4 - F4 -' \
 | articulation | 0 to 1 | Shape consonant releases and transitions into adjacent vowels |
 | breath | 0 to 1 | Mix aspiration into the source |
 | effort | 0 to 1 | Adjust closure speed, brightness, and level |
+| roughness | 0 to 1 | Alternate glottal pulse strength |
 | vibrato | 0 to 80 cents | Set maximum pitch excursion |
 | pace | 3 to 8 Hz | Set vibrato rate |
 | scale | 0.8 to 1.16 | Shift vocal tract resonances |

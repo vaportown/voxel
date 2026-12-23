@@ -583,18 +583,27 @@ export class Singer {
       output += this.level * jet * noiseSample(burst, air);
       if (this.position + 1 === end) this.burstIndex++;
     }
+    // The filter can use a different excitation, but any physical bypass
+    // must receive the signal before that substitution.
+    this.physical = output;
     if (this.excite) output = this.excite(output, pulse, air, flow);
     return Math.tanh(output);
   }
 
   // Fill one block. State spans calls, regardless of the host's block size.
   read(out) {
+    return this.readPair(out);
+  }
+
+  readPair(out, dry) {
     const n = Math.min(out.length, this.frames - this.position);
     for (let i = 0; i < n; i++, this.position++) {
       if (this.position % hop === 0) this.update(this.position / rate);
       out[i] = this.tick();
+      if (dry) dry[i] = Math.tanh(this.physical);
     }
     out.fill(0, n);
+    if (dry) dry.fill(0, n);
     return n;
   }
 }

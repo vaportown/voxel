@@ -241,7 +241,15 @@ export class SpectralStream {
     while (this.loaded < end) {
       const begin = this.loaded - this.start;
       const block = input.subarray(begin, end - this.start);
-      const count = this.ended ? 0 : this.source.read(block);
+      const paired = this.dry && this.source.readPair && !this.ended;
+      const count = this.ended
+        ? 0
+        : paired
+          ? this.source.readPair(
+              block,
+              this.dry.subarray(begin, begin + block.length),
+            )
+          : this.source.read(block);
       if (!Number.isInteger(count) || count < 0 || count > block.length)
         throw Error("Invalid PCM source read count");
       if (count === 0) this.ended = true;
@@ -249,7 +257,7 @@ export class SpectralStream {
       for (let i = 0; i < length; i++) {
         const x = this.ended ? 0 : block[i];
         if (!Number.isFinite(x)) throw Error("Expected finite PCM");
-        if (this.dry) this.dry[begin + i] = x;
+        if (this.dry && !paired) this.dry[begin + i] = x;
         block[i] = this.floor.add(x, 1);
       }
       this.loaded += length;

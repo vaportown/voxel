@@ -1,6 +1,61 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+
+## Measure filtered voice quality
+
+```sh
+node training/quality-audit.mjs
+node training/quality-listen.mjs voice-test.html
+gh workflow run envelope.yml -f model=quality
+```
+
+[Probe the four controls](quality-audit.mjs) one at a time on /ɑ/ at a nominal 200 Hz, using the interval from 150 to 500 ms of a 600 ms note. Compare the same seed, pitch targets, and durations. The voice tracks the control values at the center of each 30 ms window, even when playback requests smaller blocks. The [source](../singer.mjs) supplies the periodic and turbulent components. The [filter](../quality.mjs) moves the voiced envelope and adjusts its slope. Where the filter fades out, the stream retains the physical signal.
+
+- Breath adds irregular energy. Compare correlations at a lag of two pitch periods.
+- Roughness alternates pulse amplitude. Compare the correlation at two periods minus the correlation at one.
+- Effort changes the relative power above 2 kHz versus below 1 kHz.
+- Formant scale moves resonances. Compare the power-weighted center frequency from 350 Hz to 3.5 kHz.
+
+The [evaluation run](https://github.com/vaportown/voxel/actions/runs/51229016639) measured the following changes from neutral. Each row changes one setting and resets the others.
+
+| Setting | Measurement | Source speech | Learned singing |
+| --- | --- | ---: | ---: |
+| Breath 0.92 | Two-period correlation | 0.977 → 0.747 | 0.942 → 0.462 |
+| Effort 0.96 | High to low power ratio | −18.79 → −13.53 dB | −8.95 → −5.88 dB |
+| Formant scale 0.88 | Center frequency | 662 → 649 Hz | 1,017 → 929 Hz |
+| Roughness 0.9 | Difference in correlations | 0.007 → 0.380 | −0.009 → 0.710 |
+
+These are acoustic indicators. To check audibility, open `voice-test.html` and listen to both clips before answering. Each pair has equal whole-clip RMS before PCM rounding. Four pairs use Source speech and four use the learned singer. Matching RMS does not guarantee equal perceived volume.
+
+### Compare speech rendering methods
+
+The public workflow runs two CPU jobs with a ten-minute limit each. It uses the frozen speech models without training or changing the score. The [validation job](quality96.py) ranks four methods on the first 12 rows of [challenge](challenge.json) and all 16 rows from each of [unseen](unseen.json) and [novel](novel.json), totaling 44 sentences and 262 words. These are previously used evaluation sentences separate from the 96 test sentences. Rank by summed word edits across Wav2Vec2 and Whisper tiny.en, breaking ties by character edits and then row order below. Contacts serves as the control.
+
+| Method | Excitation and filter | Wav2Vec2 edits | Whisper edits |
+| --- | --- | ---: | ---: |
+| Pulse | Mix the glottal source into the voiced carrier before filtering | 36 | 7 |
+| Projection | Recheck and correct the band powers twice after the first transfer | 32 | 7 |
+| Hybrid | Combine pulse and projection | 35 | 7 |
+| Blend | Combine projection with a second estimate from Classic in voiced frames | 31 | 10 |
+| Contacts | Physical source with one transfer | 32 | 7 |
+
+Projection won among the candidates and tied Contacts on validation word edits. It made 61 character edits across both recognizers versus 65 for Contacts. The second job verifies the validation transcripts and recomputes the selection before rendering the 96 sentences. Only the winner, Contacts, and Kokoro bf_emma enter the comparison. The two Voxel conditions use neutral Lyric controls. The benchmark measures speech transcription with these settings. It does not measure intelligibility under strong voice edits.
+
+Choose **Source** in the studio or pass `--model source` to use Projection. The [96-sentence run](https://github.com/vaportown/voxel/actions/runs/51229016639) counted word edits in the order **Contacts / Source / Kokoro bf_emma**. Both recognizers reproduced every Contacts and Kokoro transcript from the [previous comparison](#train-consonant-transitions).
+
+| Speech test | Words | Wav2Vec2 | Whisper tiny.en |
+| --- | ---: | ---: | ---: |
+| Challenge | 235 | 26 / 22 / 11 | 10 / 10 / 4 |
+| Confirm | 214 | 35 / 34 / 16 | 6 / 6 / 7 |
+| Generalization | 209 | 32 / 28 / 10 | 12 / 11 / 2 |
+| All 96 sentences | 658 | 93 / 84 / 37 | 28 / 27 / 13 |
+
+Compared with Contacts, Wav2Vec2 made fewer errors on 8 sentences, tied on 86, and made more on 2. Exact transcriptions rose from 42 to 45. Whisper improved on 3 sentences, tied on 91, and regressed on 2. Exact transcriptions rose from 76 to 77. Whisper recovered “a” three times and spelled “neighbors” as “neighbours” twice. The scorer counts both spelling changes as errors.
+
+Resampling the 96 paired sentences 2,000 times gave 95% bootstrap intervals for the change in word error rate (Source minus Contacts). The Wav2Vec2 interval ran from −2.68 to −0.15 percentage points. The Whisper interval ran from −0.78 to +0.46 points and includes zero. These intervals describe variation within the reused sentences. They leave performance on new text, listener preference, and sung lyrics open.
+
+The `quality96` artifact contains `quality96.json` and `quality-audit.json`. Download it within one day. To check both unchanged systems against a saved [Contacts run](#train-consonant-transitions), run `python3 training/quality96.py ../quality96 verify ../fit/benchmark96.json` from the repository root after extracting the artifacts into the named directories.
 
 ## Train consonant transitions
 

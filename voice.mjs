@@ -83,8 +83,8 @@ function filtered(source, line, profile, adjust, method) {
 }
 
 // The evaluation driver and the installed voice share the exact stream.
-export const candidates = ["pulse", "projection", "hybrid", "blend"];
-export const selected = "hybrid";
+export const candidates = Object.freeze(["pulse", "projection", "hybrid", "blend"]);
+export const selected = "projection";
 export function sourceVoice(line, voice, method) {
   if (!candidates.includes(method)) throw Error("Unknown speech renderer");
   const source = new Singer(line, voice);

@@ -145,3 +145,14 @@ test("plan reports the same syllable grid as the directed WAV, skipping pauses",
   take(dir, "speak", "infeasible", ["Home.", "--seconds", "0.1"], /Target/);
   take(dir, "speak", "index", ["Home.", "--weights", '{"1":2}'], /index/);
 });
+
+test("Source CLI renders live voice settings and rejects incompatible filters", (t) => {
+  const dir = workspace(t);
+  const options = { roughness: 0.6, scale: 0.88, effort: 0.8, breath: 0.42 };
+  const args = ["Hi.", "--model", "source", "--set", JSON.stringify(options)];
+  const pcm = renderVoice(speech("Hi.").line, options, "source");
+  assert.deepEqual(take(dir, "speak", "source", args), Buffer.from(wav(pcm)));
+  take(dir, "speak", "contrast", [...args, "--clarity", "formants"], /omit/);
+  take(dir, "speak", "bypass", [...args, "--no-contour"], /omit/);
+  take(dir, "speak", "bad", ["Hi.", "--set", '{"roughness":1.1}'], /roughness/);
+});

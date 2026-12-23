@@ -9,6 +9,7 @@ const settings = { lead: 0 };
 const voices = [
   { name: "Classic", filter: undefined, runs: [] },
   { name: "Contacts", filter: "contacts", runs: [] },
+  { name: "Source", filter: "source", runs: [] },
 ];
 
 function measure(filter) {

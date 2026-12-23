@@ -44,8 +44,10 @@ export function excitation(pulseMix) {
       0,
       (this.current.breath - neutral.breath) / (1 - neutral.breath),
     );
-    const aspiration = (air - 0.65 * previous) * amount * amount * (0.6 + flow);
+    const last = previous;
     previous = air;
+    if (!pulseMix && !amount) return output;
+    const aspiration = (air - 0.65 * last) * amount * amount * (0.6 + flow);
     const p = this.score.phones[this.pi];
     if (this.gain === 0 || !voiced(p)) return output;
     const edge = Math.min(
