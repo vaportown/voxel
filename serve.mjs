@@ -11,6 +11,7 @@ const files = new Map(
     "score.mjs",
     "english.mjs",
     "speech.mjs",
+    "speech-runtime.mjs",
     "retime.mjs",
     "prosody.mjs",
     "timing.mjs",

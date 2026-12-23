@@ -1,5 +1,5 @@
 import type { Line, Phone, Timeline, Voice } from "./plan.mjs";
-import type { SpeechPreset } from "./speech.mjs";
+import type { SpeechPreset } from "./speech-runtime.mjs";
 import type { SingingPreset } from "./singing.mjs";
 export type { Line, Phone, Voice } from "./plan.mjs";
 

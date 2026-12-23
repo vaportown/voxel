@@ -41,7 +41,7 @@ async function speak(text, signal) {
 
 Call `take.phoneAt()?.ipa` on each animation frame. It follows the dry voice on the audio context clock and returns no symbol in a rest. `take.phones` includes start frames, exclusive end frames, and a burst flag. `take.sounds` gives `[startSeconds, endSeconds, ipa]` relative to `take.startTime`. Multiply the times by 1,000 for animation data in milliseconds. To plan before rendering, import `timeline` from `voxel/plan` and pass `timeline(line, { lead: 0, sampleRate: context.sampleRate })`.
 
-Abort the signal to cancel preparation. Once connected, interrupt with `take.stop()` or schedule an end with `take.stop(when)`. Each take plays once. Await `take.ended` for cleanup. Call `scene.close()` when leaving the scene. The app owns the context and panners.
+Abort the signal to cancel preparation. Once connected, interrupt with `take.stop()` or schedule an end with `take.stop(when)`. Each take plays once. Await `take.ended` for cleanup. Listen for `processorerror` on `take.node` to detect playback failures. Call `scene.close()` when leaving the scene. The app owns the context and panners.
 
 ### Start four singers together
 

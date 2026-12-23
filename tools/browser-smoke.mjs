@@ -9,7 +9,7 @@ const { chromium, webkit } = createRequire(import.meta.url)("playwright-core");
 
 async function exercise(rate) {
   const { fromAlbum } = await import("/album.mjs");
-  const { speech } = await import("/speech.mjs");
+  const { speech } = await import("/speech-runtime.mjs");
   const { createVoxel } = await import("/worklet.mjs");
   const context = new OfflineAudioContext(8, 2 * rate, rate);
   const voxel = createVoxel(context, { workers: 1 });

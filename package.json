@@ -8,7 +8,7 @@
   "repository": "github:vaportown/voxel",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {
-    "./speech": "./speech.mjs",
+    "./speech": "./speech-runtime.mjs",
     "./singing": "./singing.mjs",
     "./album": "./album.mjs",
     "./plan": "./plan.mjs",
@@ -25,7 +25,7 @@
     "delivery-profile.mjs", "english.mjs", "envelope.mjs", "native-rate.mjs",
     "plan.mjs", "processor.mjs", "profile.mjs", "prosody.mjs", "quality.mjs",
     "render-worker.mjs", "rhythm.mjs", "score.mjs", "singer.mjs", "singing.mjs",
-    "singing-core.mjs", "singing-profile.mjs", "song-profile.mjs", "speech.mjs",
+    "singing-core.mjs", "singing-profile.mjs", "song-profile.mjs", "speech.mjs", "speech-runtime.mjs",
     "timing.mjs", "tract.mjs", "trajectory.mjs", "worklet.mjs"
   ],
   "scripts": { "test": "node --test" }

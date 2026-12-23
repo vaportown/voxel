@@ -12,6 +12,19 @@ test("both singing presets reproduce the research PCM across registers, a rest, 
   assert.ok(full.some(Boolean) && full.every(x => Math.abs(x) <= 1));
   assert.deepEqual(full, renderLyric(line, "fullDepth"));
   assert.deepEqual(low, renderLyric(line, "lowNotch"));
+  // Independent pre-extraction probes from b56b22b. Replay and the
+  // package use the same DSP, so parity alone could miss common drift.
+  const indices = [7400, 8700, 19550, 20075, 22080, 27072, 30150, 31530, 32660, 33000, 37044, 39007];
+  const shared = [.03209335, -.05931246, .05682810, .11463486, .08462949,
+    -.00401320, .02199764, -.06929585, -.04278337, -.01588191];
+  for (const [pcm, samples, power] of [
+    [full, [-.05817202, -.09152976, ...shared], .00293653423],
+    [low, [-.06011605, -.09415802, ...shared], .00293819020],
+  ]) {
+    for (const [i, frame] of indices.entries())
+      assert.ok(Math.abs(pcm[frame] - samples[i]) < 1e-5);
+    assert.ok(Math.abs(pcm.reduce((s, x) => s + x * x, 0) / pcm.length - power) < 1e-7);
+  }
   assert.notDeepEqual(full, low);
 });
 
