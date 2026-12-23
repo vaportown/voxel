@@ -62,7 +62,7 @@ def replay_files(work, lane, stage):
              "out/recurrent.json", "out/dilated.json"]
     if stage == "regression":
         files.extend(["cache/plan.json", "cache/adapt-report.json"])
-    if (lane in shape_check.FLOW or lane in ("cycle", "flow", "guide", "diction", "words", "wordcheck")
+    if (lane in shape_check.FLOW or lane in shape_check.BAR or lane in ("cycle", "flow", "guide", "diction", "words", "wordcheck")
             or lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
         files.append("out/broad-net.json")
     return files
@@ -71,6 +71,12 @@ def replay_files(work, lane, stage):
 def positions(lane, length, part, parts):
     if lane not in shape_check.PAIRS:
         return range(part, length, parts)
+    if lane == "barpairs":
+        # Compare both voicing directions after both preceding sounds
+        # within one worker and one recognizer environment.
+        if length % 4:
+            raise ValueError("Incomplete fricative contrast")
+        return [4 * block + j for block in range(part, length // 4, parts) for j in range(4)]
     # Keep the two directions on the same runner and never split a pair.
     if length % 2:
         raise ValueError("Missing listening partner")

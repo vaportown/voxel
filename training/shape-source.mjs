@@ -1,6 +1,7 @@
 // Split vowel power between two independent three-pass projections.
 // The main carrier keeps the tract, consonant releases and oscillator phase.
 // The second carrier supplies aspiration through a separate noise filter.
+import { applyBar } from "./bar.mjs";
 import { applyCycle } from "./cycle-power.mjs";
 import { gestureMix } from "../contour.mjs";
 import { vowel } from "../plan.mjs";
@@ -165,5 +166,6 @@ export function synthesize(source, inputs, adjusted, config) {
       wet = Math.sign(wet) * (0.9 + 0.1 * Math.tanh((Math.abs(wet) - 0.9) * 10));
     pcm[i] = mix ? dry[i] + mix(i) * (wet - dry[i]) : wet;
   }
+  if (config.bar) applyBar(pcm, cycles, score.phones, config.bar);
   return pcm;
 }

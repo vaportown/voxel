@@ -1,0 +1,32 @@
+{
+  "frames": [
+    "Now say _ clearly.",
+    "Now state _ clearly.",
+    "Could you try _ instead?",
+    "Could you type _ instead?",
+    "Please show _.",
+    "Please quote _.",
+    "Did you see _?",
+    "Did you keep _?"
+  ],
+  "pairs": {
+    "sz": [
+      ["sue", "zoo"], ["sue", "zoo"],
+      ["zone", "sewn"], ["zone", "sewn"],
+      ["sag", "zag"], ["sag", "zag"],
+      ["zing", "sing"], ["zing", "sing"]
+    ],
+    "fv": [
+      ["vault", "fault"], ["vault", "fault"],
+      ["fast", "vast"], ["fast", "vast"],
+      ["veil", "fail"], ["veil", "fail"],
+      ["fat", "vat"], ["fat", "vat"]
+    ],
+    "th": [
+      ["thigh", "thy"], ["thigh", "thy"],
+      ["thy", "thigh"], ["thy", "thigh"],
+      ["thy", "thigh"], ["thy", "thigh"],
+      ["thigh", "thy"], ["thigh", "thy"]
+    ]
+  }
+}

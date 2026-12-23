@@ -21,6 +21,7 @@ import { synthesize, sources, voicing } from "./shape-source.mjs";
 import { smooth, correctBroad } from "./phone-broad.mjs";
 import { boundary, applyBoundary } from "./word-boundary.mjs";
 import { vowels, restoreVowels } from "./word-vowels.mjs";
+import { bars } from "./bar.mjs";
 import { cycle } from "./cycle-power.mjs";
 import { flow, excite } from "./flow.mjs";
 import { guidance, guide } from "./phone-guide.mjs";
@@ -73,14 +74,14 @@ const diction = {
   wv0: { ...boundary.wb2, ...vowels.vv0 },
   wv1: { ...boundary.wb2, ...vowels.vv2 },
 };
-export const families = { cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { bars, cycle, flow, diction, guide: { ...guidance, ...smooth }, voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
 for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
 for (const [id, patch] of Object.entries({ ...voicing, ...families.guide })) settings[id] = { ...combine.k4, ...patch };
 settings.st0 = { ...settings.sm2, scaleMode: controls.t0 };
-for (const id of Object.keys({ ...diction, ...flow, ...cycle })) settings[id] = settings.st0;
+for (const id of Object.keys({ ...diction, ...flow, ...cycle, ...bars })) settings[id] = settings.st0;
 settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
@@ -115,9 +116,9 @@ export function renderer(work) {
       rows = guide(inputs, rows, phoneMap, guidance[name]);
     }
     const changeWord = diction[name];
-    const periodicity = cycle[name];
+    const periodicity = cycle[name], bar = bars[name];
     const excitation = flow[name] && (state => excite(state, flow[name]));
-    const broad = name === "st0" || changeWord || excitation || periodicity ? smooth.sm2 : smooth[name];
+    const broad = name === "st0" || changeWord || excitation || periodicity || bar ? smooth.sm2 : smooth[name];
     if (broad) {
       const predictBroad = nets.broad ??= predictWide(load("out/broad-net"));
       const secondary = predictBroad(inputs, inputs.map(prior), 1);
@@ -139,7 +140,7 @@ export function renderer(work) {
     if (Object.hasOwn(cues, name)) emphasize(source.score.phones, inputs, rows, cues[name]);
     if (region) localize(source.score.phones, inputs, prediction, rows, region);
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
-    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode, unvoiced, excitation, periodicity });
+    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode, unvoiced, excitation, periodicity, bar });
     return filtered(source, inputs, rows, filters.f2);
   });
   return (name, line, voice) => {

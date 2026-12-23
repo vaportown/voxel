@@ -13,10 +13,14 @@ SEED, DRAWS = 421, 2000
 
 
 def cases(names):
+    return paired_cases(names, Path(__file__).with_suffix(".json"), GROUPS)
+
+
+def paired_cases(names, path, groups, *, repeat_targets=False):
     """Consecutive rows swap a single target while keeping its context fixed."""
-    panel = json.loads(Path(__file__).with_suffix(".json").read_bytes())
+    panel = json.loads(path.read_bytes())
     frames, pairs = panel["frames"], panel["pairs"]
-    if (tuple(pairs) != GROUPS or len(frames) != 8 or len(set(frames)) != 8
+    if (tuple(pairs) != groups or len(frames) != 8 or len(set(frames)) != 8
             or any(not re.fullmatch(r"[A-Z][a-z]*(?: (?:[a-z]+|_))+[.?]", f)
                    or f.count("_") != 1 for f in frames)):
         raise ValueError("Expected eight contexts with one target slot")
@@ -30,7 +34,7 @@ def cases(names):
             if len(words) != 2 or words[0] == words[1]:
                 raise ValueError("Expected two different words")
             for target in words:
-                if not re.fullmatch("[a-z]+", target) or target in targets:
+                if not re.fullmatch("[a-z]+", target) or (not repeat_targets and target in targets):
                     raise ValueError("Expected distinct target words")
                 targets.add(target)
             a, b = words
@@ -41,7 +45,8 @@ def cases(names):
     return rows
 
 
-def _measure(row, name):
+def measure(row, name):
+    """Return the target's CTC advantage over its foil and exact open transcript hits."""
     # Losses refer to the same audio under each full sentence spelling.
     losses = row["losses"][name]
     heard = row["heard"][name]
@@ -56,8 +61,8 @@ def _measure(row, name):
 
 
 def _pair(first, second, name):
-    a, left = _measure(first, name)
-    b, right = _measure(second, name)
+    a, left = measure(first, name)
+    b, right = measure(second, name)
     # A fixed spelling preference adds opposite offsets to a and b.
     # If swapping both labels costs more, the assignment is correct.
     return dict(matched=int(a + b > 0), ties=int(a + b == 0),
@@ -100,11 +105,9 @@ def _block(observations, names, strata):
     return dict(pairs=count, sentences=2 * count, values=values, paired=paired)
 
 
-def summarize(rows, names):
-    """Positive paired deltas favor the first voice. Units are accuracy fractions."""
-    planned = cases(names)
+def validate_rows(rows, names, planned):
     if len(rows) != len(planned):
-        raise ValueError("Expected both directions of all 32 word pairs")
+        raise ValueError(f"Expected both directions of all {len(planned) // 2} word pairs")
     for row, case in zip(rows, planned, strict=True):
         if (type(row.get("index")) is not int or type(row.get("pair")) is not int
                 or any(row.get(k) != v for k, v in case.items() if k != "names")):
@@ -112,6 +115,11 @@ def summarize(rows, names):
         for field in ("heard", "losses"):
             if not isinstance(row.get(field), dict) or set(row[field]) != set(names):
                 raise ValueError("Incomplete voices for " + field)
+
+
+def summarize(rows, names):
+    """Positive paired deltas favor the first voice. Units are accuracy fractions."""
+    validate_rows(rows, names, cases(names))
     observations = {n: [_pair(a, b, n) for a, b in zip(rows[::2], rows[1::2], strict=True)] for n in names}
     strata = [[r["pair"] for r in rows[::2] if r["group"] == group] for group in GROUPS]
     return dict(challenger=names[0], seed=SEED, draws=DRAWS, combined=_block(observations, names, strata),
