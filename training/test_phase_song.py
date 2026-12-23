@@ -28,3 +28,19 @@ class PhaseSong(unittest.TestCase):
         self.assertEqual((baseline["voiced"], baseline["gross"]), (2, 1))
         self.assertEqual((baseline["matched"]["frames"], baseline["matched"]["gross"]), (1, 0))
         self.assertEqual(baseline["medianOddHalfDb"], -30)
+
+    @unittest.skipUnless(find_spec("numpy"), "Requires NumPy")
+    def test_third_offsets_and_directional_pitch_counts(self):
+        import numpy as np
+        f = np.array([450.])
+        t = np.arange(960) / 24000
+        wave = np.sin(2*np.pi*450*t)
+        measure = lambda x: song.third_energy(x, np.array([.02]), f)[0]
+        self.assertLess(measure(wave), -40)
+        self.assertAlmostEqual(measure(wave + np.sin(2*np.pi*150*t)), -3.01, delta=.1)
+        names = [song.BASE, "thirds"]
+        row = dict(targets=[450]*5, tracks={n: [225, 150, 900, 450, 0] for n in names},
+                   oddHalfDb={n: [-24]*5 for n in names}, thirdDb={n: [-18]*5 for n in names},
+                   audio={n: dict(sustainDb=-20, peak=0.7, rail=0, samples=2400) for n in names})
+        info = song.statistics([row], names)["thirds"]
+        self.assertEqual((info["half"], info["third"], info["gross"]), (1, 1, 3))

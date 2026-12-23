@@ -14,7 +14,7 @@ test("the new lyrics have independent word triples and measurable notes", () => 
   const used = new Set();
   for (const file of ["challenge", "confirm", "generalization", "conversation", "extended",
     "unseen", "novel", "coda-lines", "contact-lines", "heldout", "phrases", "search-lines",
-    "lab-lines", "lab-lyrics", "corpus"]) {
+    "lab-lines", "lab-lyrics", "phase-lines", "corpus"]) {
     const data = JSON.parse(readFileSync(new URL(file + ".json", import.meta.url)));
     const collect = (obj) => {
       if (typeof obj === "string") {
@@ -24,9 +24,9 @@ test("the new lyrics have independent word triples and measurable notes", () => 
     };
     collect(data);
   }
-  const cases = grid("test");
-  assert.equal(cases.length, 48);
-  for (const { text } of cases.slice(0, 12)) {
+  const cases = [...grid("test"), ...grid("thirds")];
+  assert.equal(cases.length, 96);
+  for (const { text } of [...cases.slice(0, 12), ...cases.slice(48, 60)]) {
     for (const phrase of triples(text)) {
       assert.ok(!used.has(phrase), phrase);
       used.add(phrase);
@@ -56,4 +56,22 @@ test("the upper register filter preserves edges and the narrow filter spares tre
     assert.ok(power(out, 200) < 0.005 && power(out, 400) > 0.28);
     assert.ok(name === "upper" ? power(out, 4200) < 0.005 : power(out, 4200) > 0.095);
   }
+});
+
+test("five cycle taps suppress half and third frequencies at matched power", () => {
+  const size = 9600;
+  const groups = new Map([[0, { start: 0, end: size / rate, notes: [{ windows: [2400] }] }]]);
+  const tone = (i, f) => Math.sin(2 * Math.PI * i * f / rate);
+  const input = Float32Array.from({ length: size }, (_, i) =>
+    0.3 * tone(i, 450) + 0.1 * tone(i, 225) + 0.1 * tone(i, 150));
+  const cycles = Float64Array.from({ length: size + 1 }, (_, i) => i * 450 / rate);
+  const out = correct(input, cycles, groups, "thirds");
+  const level = (f) => {
+    let sum = 0;
+    for (let i = 2400; i < 3360; i++) sum += out[i] * tone(i, f);
+    return Math.abs(sum / 480);
+  };
+  assert.deepEqual(out.slice(0, 720), input.slice(0, 720));
+  assert.ok(level(225) < .001 && level(150) < .001);
+  assert.ok(Math.abs(level(450) - Math.sqrt(.11)) < .001);
 });

@@ -44,7 +44,7 @@ export function renderer(work) {
     [conv, "dilated", predictDilated],
   ];
   const predictors = new Map();
-  const render = lab(work, (name, source, inputs, rows) => {
+  const render = lab(work, (name, source, inputs, baseline) => {
     for (const [settings, file, factory] of models) {
       if (!Object.hasOwn(settings, name)) continue;
       if (!predictors.has(file)) predictors.set(file, factory(load("out/" + file)));
@@ -60,6 +60,7 @@ export function renderer(work) {
       if (settings[name].follow) return filtered(source, inputs, prediction, filters.f2);
       return prediction;
     }
+    const rows = baseline();
     if (Object.hasOwn(filters, name)) {
       const cfg = filters[name];
       if (cfg.amount !== 0) shapeSource(source, rows, inputs, model, d2);

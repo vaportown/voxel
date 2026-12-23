@@ -29,18 +29,20 @@ export function renderer(work, transform) {
     source.excite = excitation(0);
     const score = source.score;
     const inputs = [...frames(line, Math.ceil(source.frames / 240), score.lead, score, 4)];
-    let rows = inputs.map((x) => predict(x));
+    const baseline = () => inputs.map(predict);
+    let rows;
+    if (transform && name !== "base" && !/^(?:[rcw]\d\d|[eds]\d)$/.test(name)) {
+      const result = transform(name, source, inputs, baseline);
+      if (result instanceof Float32Array) return result;
+      rows = result;
+    } else rows = baseline();
     if (/^[rcw]\d\d$/.test(name)) {
       variants ??= load("out/variants");
       correct(rows, inputs, residual ??= load("out/residual"), variants[name]);
     } else if (/^[eds]\d$/.test(name)) {
       sources ??= load("out/sources");
       shapeSource(source, rows, inputs, sourceModel ??= load("out/source"), sources[name]);
-    } else if (name !== "base" && transform) {
-      const result = transform(name, source, inputs, rows);
-      if (result instanceof Float32Array) return result;
-      rows = result;
-    } else if (name !== "base") throw Error("Unknown candidate");
+    } else if (name !== "base" && !transform) throw Error("Unknown candidate");
     function* targets() {
       const shape = color(source);
       for (const [i, row] of rows.entries())

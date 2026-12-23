@@ -30,6 +30,28 @@ def prompts(split, names):
     return rows
 
 
+def third_energy(pcm, centers, hz):
+    """Compare weak third partials to the same six harmonics as oddHalfDb."""
+    import numpy as np
+    window = np.hanning(961)[:-1]
+    size = 8 * len(window)
+    result = []
+    for first in range(0, len(hz), 64):
+        f = hz[first:first+64, None]
+        start = np.rint(centers[first:first+64] * 24000).astype(int) - 480
+        frames = pcm[start[:, None] + np.arange(960)]
+        power = np.abs(np.fft.rfft(frames * window, n=size) * (2 / window.sum())) ** 2
+        bins = f * np.arange(1, 19) / 3 * size / 24000
+        lo = bins.astype(int)
+        j = np.arange(len(f))[:, None]
+        peaks = power[j, lo] * (1 - (bins - lo)) + power[j, lo + 1] * (bins - lo)
+        # Mean of the two offsets per harmonic keeps the noise floor comparable.
+        thirds = (peaks[:, ::3].sum(1) + peaks[:, 1::3].sum(1)) / 2
+        ratio = np.maximum(1e-12, thirds) / np.maximum(1e-12, peaks[:, 2::3].sum(1))
+        result.extend((10 * np.log10(ratio)).tolist())
+    return result
+
+
 def measure(work, split, rows, names):
     import numpy as np
     for part in range(t.bench.PARTS):
@@ -41,10 +63,16 @@ def measure(work, split, rows, names):
                                            for k in ("time", "target", "hz"))
             row.update(times=centers.tolist(), targets=targets.tolist(),
                        oscillator=oscillator.tolist(), tracks={}, oddHalfDb={})
+            if "thirds" in names:
+                row["thirdDb"] = {}
             for name in names:
                 pcm = np.fromfile(work / f"{split}-{i}-{name}.f32", dtype="<f4")
                 row["tracks"][name] = lab_pitch.track(pcm, centers).tolist()
                 row["oddHalfDb"][name] = lab_energy.energy(pcm, centers, oscillator)["oddHalfDb"]
+                if "thirds" in names:
+                    row["thirdDb"][name] = third_energy(pcm, centers, oscillator)
+                    row["audio"][name].update(peak=float(np.max(np.abs(pcm))),
+                                              rail=int(np.sum(np.abs(pcm) >= .999)), samples=len(pcm))
 
 
 def statistics(rows, names):
@@ -62,6 +90,14 @@ def statistics(rows, names):
                         medianOddHalfDb=float(np.median(ratios)),
                         maxSustainDeltaDb=max(abs(r["audio"][n]["sustainDb"] -
                                                   r["audio"][BASE]["sustainDb"]) for r in rows))
+        if "thirds" in names:
+            cents = 1200 * np.log2(target[hz > 0] / hz[hz > 0])
+            stats[n].update(half=int(np.sum(abs(cents - 1200) <= 100)),
+                            third=int(np.sum(abs(cents - 1200 * np.log2(3)) <= 100)),
+                            medianThirdDb=float(np.median(np.concatenate([r["thirdDb"][n] for r in rows]))),
+                            peak=max(r["audio"][n]["peak"] for r in rows),
+                            rail=sum(r["audio"][n]["rail"] for r in rows),
+                            samples=sum(r["audio"][n]["samples"] for r in rows))
     return stats
 
 
@@ -86,6 +122,10 @@ def evaluate(work, split, names, previous=()):
         raise ValueError("Repeated development lyric")
     t.run(work, split, rows, renderer="phase-song.mjs")
     measure(work, split, rows, names)
+    return dict(**summary(rows, names), rows=rows)
+
+
+def summary(rows, names):
     scores = t.summarize(rows, baseline=BASE)
     for engines in scores.values():
         for metrics in engines.values():
@@ -93,15 +133,40 @@ def evaluate(work, split, names, previous=()):
     paired = {n: {e: rescore.compare(rows, n, BASE, e) for e in t.bench.ENGINES}
               for n in names if n != BASE}
     by_pitch = {str(p): statistics([r for r in rows if r["pitch"] == p], names) for p in (53, 65)}
-    return dict(scores=scores, paired=paired, stats=statistics(rows, names),
-                byPitch=by_pitch, rows=rows)
+    stats = statistics(rows, names)
+    result = dict(scores=scores, paired=paired, stats=stats, byPitch=by_pitch)
+    if "thirds" in names:
+        result["vsUpper"] = {e: rescore.compare(rows, "thirds", "upper", e) for e in t.bench.ENGINES}
+        result["costs"] = {}
+        for n in names:
+            p = stats[n]
+            failed = p["frames"] - p["voiced"] + p["gross"]
+            wer = sum(m["word_edits"] / m["words"] for m in scores[n].values()) / 2
+            result["costs"][n] = dict(meanWer=wer, failed=failed, loss=wer + .5 * failed / p["frames"])
+    return result
 
 
-def main(work):
+def followup(work):
+    # Both earlier grids informed this fixed design. The third grid is new.
+    names = [BASE, "upper", "thirds"]
+    first = evaluate(work, "develop", names)
+    second = evaluate(work, "test", names, first["rows"])
+    prior = first.pop("rows") + second.pop("rows")
+    development = dict(**summary(prior, names), grids=[first, second], rows=prior)
+    test = evaluate(work, "thirds", names, prior)
+    return dict(correction="thirds", development=development, test=test,
+                combined=summary(prior + test["rows"], names))
+
+
+def main(work, thirds=False):
     import parselmouth
     out = work / "out"
     out.mkdir(exist_ok=True)
     t.quality96.prefetch(work)
+    if thirds:
+        t.bench.save(out / "thirds.json", dict(commit=os.getenv("GITHUB_SHA"),
+                     praat=parselmouth.PRAAT_VERSION, **followup(work)))
+        return
     development = evaluate(work, "develop", [BASE, *CANDIDATES])
     selection = select(development["scores"], development["stats"])
     t.bench.save(work / "song-lock.json", selection)
@@ -113,4 +178,6 @@ def main(work):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    if sys.argv[2:] not in ([], ["thirds"]):
+        raise ValueError("Expected WORK and optional thirds")
+    main(Path(sys.argv[1]).resolve(), bool(sys.argv[2:]))

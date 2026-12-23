@@ -20,13 +20,28 @@ const lyrics = [
   "Will this music last?",
 ];
 
+const fresh = [
+  "Sing about a sky of blue.",
+  "An ocean in your voice.",
+  "Leave a light outside for me.",
+  "Why did our music stop?",
+  "One train goes by my window.",
+  "Goodbye to the cold night.",
+  "Let our morning shine again.",
+  "We came home singing your song.",
+  "A new dream for tonight.",
+  "Every room feels different today.",
+  "I left my guitar downtown.",
+  "Will you bring me the sun?",
+];
+
 export function grid(split) {
   if (split === "develop") return songCases();
-  if (split !== "test") throw Error("Unknown singing grid");
+  if (split !== "test" && split !== "thirds") throw Error("Unknown singing grid");
   const rows = [];
   for (const pitch of [53, 65]) {
     for (const ms of [270, 560]) {
-      for (const text of lyrics) {
+      for (const text of split === "thirds" ? fresh : lyrics) {
         const score = speech(text);
         if (score.guesses.length) throw Error("Missing pronunciation for " + score.guesses);
         const d = ms / 1000;
@@ -60,11 +75,11 @@ function interpolate(x, at) {
 }
 
 // Find samples one measured oscillator cycle before and after each sample.
-// The two pointers only move forward, including during glides and vibrato.
+// The pointers only move forward, including during glides and vibrato.
 export function correct(pcm, cycles, groups, name) {
-  if (!["upper", "narrow"].includes(name)) throw Error("Unknown correction");
+  if (!["upper", "narrow", "thirds"].includes(name)) throw Error("Unknown correction");
   const out = pcm.slice(), change = new Float32Array(pcm.length);
-  let left = 1, right = 1;
+  let left = 1, right = 1, early = 1, late = 1;
   for (const { start, end, notes } of groups.values()) {
     if (!notes.length) continue;
     const first = Math.ceil((start + 0.03) * rate), last = Math.floor((end - 0.03) * rate);
@@ -74,8 +89,20 @@ export function correct(pcm, cycles, groups, name) {
       while (cycles[right + 1] < phase + 1) right++;
       const a = left - 1 + (phase - 1 - cycles[left]) / (cycles[left + 1] - cycles[left]);
       const b = right - 1 + (phase + 1 - cycles[right]) / (cycles[right + 1] - cycles[right]);
-      const gate = ease((2 * rate / (b - a) - 250) / 70);
-      change[i] = 0.25 * gate * (interpolate(pcm, a) + interpolate(pcm, b) - 2 * pcm[i]);
+      const inner = interpolate(pcm, a) + interpolate(pcm, b) - 2 * pcm[i];
+      if (name === "thirds") {
+        // Convolving [1,2,1]/4 with [1,1,1]/3 gives [1,3,4,3,1]/12.
+        // It preserves integer harmonics and rejects half and third offsets.
+        while (cycles[early + 1] < phase - 2) early++;
+        while (cycles[late + 1] < phase + 2) late++;
+        const c = early - 1 + (phase - 2 - cycles[early]) / (cycles[early + 1] - cycles[early]);
+        const d = late - 1 + (phase + 2 - cycles[late]) / (cycles[late + 1] - cycles[late]);
+        const outer = interpolate(pcm, c) + interpolate(pcm, d) - 2 * pcm[i];
+        change[i] = ease((2 * rate / (b - a) - 225) / 35) * (3 * inner + outer) / 12;
+      } else {
+        const gate = ease((2 * rate / (b - a) - 250) / 70);
+        change[i] = 0.25 * gate * inner;
+      }
     }
     let peak = 0, before = 0, after = 0;
     for (let i = first; i < last; i++) {
