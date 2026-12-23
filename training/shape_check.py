@@ -12,9 +12,12 @@ else:
     import word_audit, word_select, flow_select, flow_audit, listening
 
 
-FLOW = ("passage", "listening", "flowcheck")
-FRESH = ("passage", "listening", "held", "holdback", "newtext", "words")
-REGRESSION = ("flowcheck", "again", "recheck", "backtest", "wordcheck")
+FAMILIES = {"flow": ("passage", "listening", "flowcheck"),
+            "cycle": ("cycletext", "cyclepairs", "cyclecheck")}
+FLOW = {lane: family for family, lanes in FAMILIES.items() for lane in lanes}
+PAIRS = tuple(lanes[1] for lanes in FAMILIES.values())
+FRESH = (*PAIRS, "passage", "cycletext", "held", "holdback", "newtext", "words")
+REGRESSION = ("flowcheck", "cyclecheck", "again", "recheck", "backtest", "wordcheck")
 
 
 def options(lane):
@@ -30,7 +33,7 @@ def verify(work, holdback=False, *, clarity=False, words=False, flow=None):
     pins = shape.verify(work)
     pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
     if flow:
-        return flow_select.verify(work, pins)
+        return flow_select.verify(work, pins, FLOW[flow])
     if words:
         return word_select.verify(work, pins)
     if clarity:
@@ -68,10 +71,12 @@ def equal_edges(pcm):
 
 
 def confirm_cases(winner, holdback=False, *, clarity=False, words=False, flow=None):
-    if flow == "listening":
+    if flow in PAIRS:
         return listening.cases([winner, *flow_audit.CONTROLS])
-    if clarity or words or flow:
-        audit = flow_audit if flow else word_audit if words else clarity_audit
+    if flow:
+        controls, panel = flow_audit.CONTROLS, flow_audit.manifest(FLOW[flow])
+    elif clarity or words:
+        audit = word_audit if words else clarity_audit
         controls, panel = audit.CONTROLS, audit.manifest()
     else:
         controls, panel = shape_audit.controls(holdback), shape_audit.manifest(holdback)
@@ -95,14 +100,16 @@ def confirm_report(winner, rows, holdback=False, *, clarity=False, words=False, 
     quality = phase.means(rows)
     baseline = flow_audit.CONTROLS[0] if flow else word_audit.CONTROLS[0] if words else "m4"
     report = dict(winner=winner, rows=rows, quality=quality, scores=t.summarize(rows, baseline=baseline))
-    if flow == "listening":
+    if flow in PAIRS:
         report["audit"] = listening.summarize(rows, [winner, *flow_audit.CONTROLS])
         # Sentence-level draws do not preserve paired spellings.
         for results in report["scores"].values():
             for metrics in results.values():
                 metrics.pop("paired", None)
-    elif clarity or words or flow:
-        audit = flow_audit if flow else word_audit if words else clarity_audit
+    elif flow:
+        report["audit"] = flow_audit.summarize(report, FLOW[flow])
+    elif clarity or words:
+        audit = word_audit if words else clarity_audit
         report["audit"] = audit.summarize(report)
     else:
         report["audit"] = shape_audit.summarize(report, holdback)

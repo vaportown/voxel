@@ -9,14 +9,14 @@ CONTROLS = ("sm2", "teacher")
 SETS = ("ordinary", "voiced", "aspirated")
 
 
-def _panel():
-    return word_audit._panel("flow-lines.json", SETS)
+def _panel(family):
+    return word_audit._panel(family + "-lines.json", SETS)
 
 
-def manifest():
-    return _panel()[0]
+def manifest(family="flow"):
+    return _panel(family)[0]
 
 
-def summarize(report):
-    prompts, targets = _panel()
+def summarize(report, family="flow"):
+    prompts, targets = _panel(family)
     return clarity.summarize_panel(report, prompts, targets, SETS, CONTROLS)

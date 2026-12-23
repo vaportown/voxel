@@ -35,6 +35,17 @@ class ExcitationSelection(unittest.TestCase):
             with self.assertRaises(ValueError):
                 select.decision(bad)
 
+    def test_mean_control_cannot_win_or_become_the_diagnostic(self):
+        names = ["m4", "sm2", *(f"cy{i}" for i in range(12))]
+        entries = [entry(n) for n in names]
+        entries[-2] = entry("cy10", 0, 0, 5.)
+        entries[-1] = entry("cy11", utmos=3.01)
+        self.assertEqual(select.decision(entries, "cycle"), ("cy11", False))
+        entries[3] = entry("cy1", 20, 9)
+        self.assertEqual(select.decision(entries, "cycle"), ("cy1", True))
+        with self.assertRaisesRegex(ValueError, "controls"):
+            select.decision(entries[:-1], "cycle")
+
     def test_recompute_and_verify_without_teacher_inputs(self):
         configs, cases = shape.development_cases("flow")
         self.assertEqual(cases[0]["names"], NAMES)

@@ -69,7 +69,7 @@ def replay_files(work, lane, stage):
 
 
 def positions(lane, length, part, parts):
-    if lane != "listening":
+    if lane not in shape_check.PAIRS:
         return range(part, length, parts)
     # Keep the two directions on the same runner and never split a pair.
     if length % 2:

@@ -15,9 +15,15 @@ CHALLENGERS = [f"{kind}{i}" for kind, count in (("fs", 4), ("tr", 4), ("lp", 3),
                for i in range(count)]
 
 
-def decision(entries):
-    if [r["id"] for r in entries] != CONTROLS + CHALLENGERS:
-        raise ValueError("Expected two controls and fourteen excitation candidates in order")
+RUNS = {"flow": RUN, "cycle": "51372258562"}
+NET = "dd2ef6facd737a54c98a74e19751f4c962fd914bf697445500b8458428b9ae06"
+MEAN = "7adb463cc0d1731f0cc70e4ccc3606cf605468a9d5c9d39898415560532dbedd"
+GRIDS = {"flow": CHALLENGERS, "cycle": [f"cy{i}" for i in range(12)]}
+
+
+def decision(entries, family="flow"):
+    if [r["id"] for r in entries] != CONTROLS + GRIDS[family]:
+        raise ValueError("Expected the excitation controls and candidates in order")
     baseline = entries[1]
     for r in entries:
         edits = r["edits"]
@@ -27,30 +33,40 @@ def decision(entries):
                 or r["words"] != baseline["words"] or r["words"] <= 0
                 or type(r["utmos"]) not in (int, float) or not 1 <= r["utmos"] <= 5):
             raise ValueError("Inconsistent excitation measurements")
-    eligible = [r for r in entries[2:]
+    # The constant periodicity control tests whether learning is necessary.
+    challengers = [r for r in entries[2:] if r["id"] != "cy10"]
+    eligible = [r for r in challengers
                 if (r["raw"] < baseline["raw"] or r["utmos"] >= baseline["utmos"] + .03)
                 and r["utmos"] >= baseline["utmos"] - .03
                 and all(r["edits"][e] <= baseline["edits"][e] for e in t.bench.ENGINES)]
     # Reserve a single diagnostic comparison even if all candidates fail.
-    return phase_select.decision(eligible or entries[2:]), bool(eligible)
+    return phase_select.decision(eligible or challengers), bool(eligible)
 
 
-def _choice(entries, configs, pins, folder):
-    winner, qualified = decision(entries)
+def _choice(entries, configs, pins, folder, family):
+    winner, qualified = decision(entries, family)
+    extra = {}
+    if family == "cycle":
+        for name, digest in (("cycle-net", NET), ("cycle-fit", MEAN)):
+            if sha256((t.HERE / (name + ".json")).read_bytes()).hexdigest() != digest:
+                raise ValueError("Wrong periodicity weights")
+        extra = dict(periodicity=NET, trainingMean=MEAN)
     broad = sha256((folder / "broad-net.json").read_bytes()).hexdigest()
     if broad != phone_select.BROAD:
         raise ValueError("Wrong second envelope predictor")
-    return dict(winner=winner, qualified=qualified, comparison="sm2", run=RUN,
+    return dict(winner=winner, qualified=qualified, comparison="sm2", run=RUNS[family], **extra,
                 sha256={**pins, "broad-net": broad}, settings=configs[winner], development=entries)
 
 
-def select(folder):
-    data = t.load(folder, "flow")
-    configs, cases = shape.development_cases("flow")
+def select(folder, family="flow"):
+    data = t.load(folder, family)
+    configs, cases = shape.development_cases(family)
     pins = t.load(t.HERE, "shape-shortlist")["sha256"]
-    if (data["run"] != RUN or data["parents"] != phase.PARENTS or data["models"] != pins
+    if (data["run"] != RUNS[family] or data["parents"] != phase.PARENTS or data["models"] != pins
             or data["configs"] != configs):
         raise ValueError("Unexpected excitation experiment")
+    if family == "cycle" and data["commit"] != "83bf67f2ced34ca3068cc207fc7f26207426bb56":
+        raise ValueError("Wrong periodicity development commit")
     rows = data["rows"]
     names = cases[0]["names"]
     if [r["index"] for r in rows] != [r["index"] for r in cases]:
@@ -70,13 +86,13 @@ def select(folder):
             if count != data["scores"][name][engine]["word_edits"]:
                 raise ValueError("Unexpected recognizer edit count")
             entry["edits"][engine] = count
-    return _choice(entries, configs, pins, folder)
+    return _choice(entries, configs, pins, folder, family)
 
 
-def verify(work, pins):
-    choice = t.load(t.HERE, "flow-choice")
-    configs, _ = shape.development_cases("flow")
-    expected = _choice(choice["development"], configs, pins, work / "out")
+def verify(work, pins, family="flow"):
+    choice = t.load(t.HERE, family + "-choice")
+    configs, _ = shape.development_cases(family)
+    expected = _choice(choice["development"], configs, pins, work / "out", family)
     if choice != expected or choice["qualified"] is not expected["qualified"]:
         raise ValueError("Mismatched excitation comparison")
     t.bench.save(work / "out/locked.json", choice)
@@ -84,4 +100,4 @@ def verify(work, pins):
 
 
 if __name__ == "__main__":
-    print(json.dumps(select(Path(sys.argv[1])), allow_nan=False, indent=2))
+    print(json.dumps(select(Path(sys.argv[1]), *sys.argv[2:]), allow_nan=False, indent=2))

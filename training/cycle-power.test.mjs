@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { transitionDimensions } from "../contour.mjs";
 import { periodicDimensions } from "./cycle-features.mjs";
-import { cyclePower, predictPeriodicity } from "./cycle-power.mjs";
+import { applyCycle, cycle, cyclePower, predictPeriodicity } from "./cycle-power.mjs";
 import { splitPower } from "./shape-source.mjs";
 
 const frame = () => {
@@ -81,4 +81,22 @@ test("rests, unvoiced frames, bypass, and silence stay intact", () => {
   for (const change of [{ blend: 2 }, { floor: .9 }, { net: { ...net, w2: [] } },
                          { net: { ...net, w1: [[0]] } }, { net: { ...net, b1: [NaN] } }])
     assert.throws(() => cyclePower(tone, air, frame(), { blend: .5, net, ...change }));
+});
+
+test("the fourth band and phone interiors can be excluded independently", () => {
+  const x = frame(), net = constant([.5, .5, .5, .5]);
+  x[202] = x[203] = 1;
+  const run = (id, vowel) => {
+    const tone = new Float32Array(40).fill(-24);
+    applyCycle(tone, new Float32Array(40).fill(-120), x, vowel, { ...cycle[id], net });
+    return tone;
+  };
+  assert.ok(run("cy4", true)[0] < -24);
+  assert.equal(run("cy4", true)[39], -24);
+  assert.ok(run("cy1", true)[39] < -24);
+  assert.equal(run("cy6", false)[0], -24);
+  assert.equal(run("cy7", true)[0], -24);
+  assert.equal(run("cy8", true)[0], -24);
+  x[202] = 0;
+  assert.ok(run("cy8", true)[0] < -24);
 });
