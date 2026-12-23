@@ -3,10 +3,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Singer, rate } from "../singer.mjs";
-import { nuclei, singVariants, songCases, songNames } from "./lab-song.mjs";
+import { nuclei, singVariants, songCases, songMetrics } from "./lab-song.mjs";
 
 const dir = process.argv[2];
 mkdirSync(dir, { recursive: true });
+const comb = process.argv[3] === "comb" && (await import("./lab-harmonics.mjs")).protect;
 const observations = [];
 for (const [i, { line, text, pitch, ms }] of songCases().entries()) {
   const singer = new Singer(line);
@@ -21,6 +22,15 @@ for (const [i, { line, text, pitch, ms }] of songCases().entries()) {
   const carrier = new Float32Array(singer.frames);
   singer.read(carrier);
   const variants = singVariants(line);
+  if (comb) {
+    for (const [name, base] of [["combSong", "song"], ["combSpeech", "speechCore"]]) {
+      const pcm = comb(line, variants[base].pcm);
+      if (pcm.length !== singer.frames || !pcm.every((v) => Math.abs(v) <= 1))
+        throw Error("Invalid comb take");
+      variants[name] = { pcm, metrics: songMetrics(line, pcm) };
+    }
+  }
+  const songNames = Object.keys(variants);
   for (const [name, { pcm }] of Object.entries({ carrier: { pcm: carrier }, ...variants }))
     writeFileSync(join(dir, `${i}-${name}.f32`), pcm);
   const windows = [];
