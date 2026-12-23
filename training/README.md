@@ -534,7 +534,7 @@ Each cell gives Whisper / Wav2Vec2 word edits. Keep the 194 repeated prompts sep
 
 The 194 `pr1` transcripts from each recognizer matched the [prior run](https://github.com/vaportown/voxel/actions/runs/51416357631). Durations matched. Reconstructed levels varied slightly between runs, with maximum absolute differences below 0.000056 for peak and 0.000000020 for RMS on a unit scale. All 240 singing hashes matched across 48 cases and five settings.
 
-The public CPU workers took 230 ms per second of speech with `pr1`, 256 with `njv`, 313 with `njw`, and 307 with `nj1`. These observations include reconstruction in a fixed evaluation order. They exclude model loading, file transfers, and text processing. The extra spectral prediction costs time and gave mixed recognition results. Keep the changes experimental and leave the speech and singing defaults unchanged.
+The public CPU workers took 230 ms per second of speech with `pr1`, 256 with `njv`, 313 with `njw`, and 307 with `nj1`. These observations include reconstruction in a fixed evaluation order. They exclude Vocos loading, audio file transfers, and text processing. The first source render includes lazy initialization of predictor and filter weights. The extra spectral prediction costs time and gave mixed recognition results. Keep the changes experimental and leave the speech and singing defaults unchanged.
 
 ### Recompute the speech comparisons
 
