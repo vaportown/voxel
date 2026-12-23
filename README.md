@@ -58,6 +58,10 @@ node speak.mjs "Are you coming home?" --delivery full --clarity combined --out c
 
 Turn on **Learned spectrum** in Speech and choose **Spectral contrast**. **Resonances** sharpens peaks in the predicted spectrum. **Attacks** emphasizes changes over time. **Both** combines them. The CLI accepts `--clarity formants`, `attacks`, `combined`, or `off` (default). The controls limit changes to 5 dB per band and add no audio lookahead.
 
+### Compare with Kokoro
+
+Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Across [three speech tests](training/README.md#compare-speech-with-kokoro) covering 96 sentences and 658 words, Whisper tiny.en counted 42 word edits for Voxel Classic and 13 for Kokoro bf_emma. Wav2Vec2 counted 95 and 37. These tests use familiar dictionary words. They measure transcription and leave naturalness and singing quality open.
+
 ### Choose a pronunciation
 
 Select the **Pronunciation** example. Switch between **Dictionary**, **US English**, and **British English** below the editor. Watch the IPA labels on the pitch plot. Speech and singing keep separate choices.

@@ -27,7 +27,8 @@ export function confirm(rows = read("confirm")) {
 }
 
 export function generalization(rows = read("generalization")) {
-  if (!Array.isArray(rows) || rows.length !== 32) throw Error("Expected 32 test sentences.");
+  if (!Array.isArray(rows) || rows.length !== 32)
+    throw Error("Expected 32 test sentences.");
   return validate(rows, 0, true);
 }
 

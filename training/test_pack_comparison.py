@@ -41,6 +41,7 @@ class ComparisonTest(unittest.TestCase):
         output = pack(self.work, self.rows, "delivery")
         self.assertEqual(output, self.work / "comparison.html")
         page = output.read_text(encoding="utf-8")
+        self.assertIn('name="experiment" content="delivery"', page)
         self.assertNotIn('src="./compare.mjs"', page)
         self.assertEqual(page.lower().count("</script>"), 2)
         self.assertIn('<script type="module">', page)

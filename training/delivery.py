@@ -177,7 +177,7 @@ def run(work, rows, confirm=False, student=False):
                                 for name in test[e]} for e in ENGINES}
     name = "student" if student else "clarity" if confirm else "delivery"
     save(work, name + "-metrics", result)
-    pack_comparison.pack(work, rows, "delivery")
+    pack_comparison.pack(work, rows, "delivery", name)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,11 @@ const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const source = (name) => read(new URL(name + ".json", import.meta.url));
 const clarity = option === "--confirm";
 const student = option === "--student";
-const rows = student ? [...challenge().slice(0,12), ...generalization()]
-  : clarity ? [...challenge().slice(0,12), ...confirm()] : challenge();
+const rows = student
+  ? [...challenge().slice(0, 12), ...generalization()]
+  : clarity
+    ? [...challenge().slice(0, 12), ...confirm()]
+    : challenge();
 
 if (phase === "prepare") {
   writeFileSync(join(work, "mixes.json"), JSON.stringify(deliveryModes));
@@ -33,10 +36,11 @@ if (phase === "prepare") {
   const variants = read(join(work, "variants.json"));
   const candidates = new Map();
   if (student) {
-    for (const {checkpoint} of Object.values(variants)) {
+    for (const { checkpoint } of Object.values(variants)) {
       if (!checkpoint) continue;
-      if (!["first","second"].includes(checkpoint)) throw Error("Unexpected checkpoint");
-      candidates.set(checkpoint,read(join(work,checkpoint+".json")));
+      if (!["first", "second"].includes(checkpoint))
+        throw Error("Unexpected checkpoint");
+      candidates.set(checkpoint, read(join(work, checkpoint + ".json")));
     }
   }
   const weights = clarity || student ? null : read(join(work, "fit.json"));
@@ -57,9 +61,10 @@ if (phase === "prepare") {
               rhythm,
               profile,
             );
-      const pcm = student && mix.checkpoint
-        ? renderWithProfile(line,{},candidates.get(mix.checkpoint))
-        : renderVoice(line, {}, clarity ? mix.filter : true);
+      const pcm =
+        student && mix.checkpoint
+          ? renderWithProfile(line, {}, candidates.get(mix.checkpoint))
+          : renderVoice(line, {}, clarity ? mix.filter : true);
       if (
         rate !== 24000 ||
         !pcm.some(Boolean) ||

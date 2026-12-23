@@ -46,7 +46,7 @@ def wav_uri(samples, gain):
     return "data:audio/wav;base64," + b64encode(buf.getvalue()).decode("ascii")
 
 
-def pack(work, rows, variant):
+def pack(work, rows, variant, experiment="delivery"):
     """Keep original manifest indices when subsampling the test split."""
     if not isinstance(variant, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", variant):
         raise ValueError("Expected a local variant name")
@@ -66,6 +66,12 @@ def pack(work, rows, variant):
             "voxel": wav_uri(candidate[0], target / candidate[1]),
         })
 
+    return bundle(pairs, work / "comparison.html", experiment)
+
+
+def bundle(pairs, destination, experiment):
+    if experiment not in ("delivery", "clarity", "student"):
+        raise ValueError("Unknown comparison experiment")
     template = (ROOT / "compare.html").read_text(encoding="utf-8")
     module = (ROOT / "compare.mjs").read_text(encoding="utf-8")
     if template.count(TRIALS) != 1 or template.count(MODULE) != 1:
@@ -75,6 +81,6 @@ def pack(work, rows, variant):
     module = re.sub("</(?=script)", lambda _: r"<\/", module, flags=re.IGNORECASE)
     page = template.replace(TRIALS, TRIALS.replace("[]", data))
     page = page.replace(MODULE, '<script type="module">\n' + module + "\n</script>")
-    destination = work / "comparison.html"
+    page = page.replace('name="experiment" content=""', f'name="experiment" content="{experiment}"')
     destination.write_text(page, encoding="utf-8")
     return destination

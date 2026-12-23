@@ -185,7 +185,8 @@ export function init() {
   }
 
   function reveal() {
-    report = score(rows, order, responses);
+    const experiment = document.querySelector('meta[name="experiment"]').content;
+    report = { ...score(rows, order, responses), experiment };
     input.value = "";
     el("round").hidden = true;
     el("results").hidden = false;
