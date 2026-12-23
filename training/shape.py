@@ -1,0 +1,66 @@
+"""Screen changes on retired prompts with identical m4 and n5 controls."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+if __package__:
+    from . import phase, phase_audit, phase_select, tournament as t
+else:
+    import phase, phase_audit, phase_select, tournament as t
+
+
+def verify(work):
+    phase.verify(work)
+    models = t.load(t.HERE, "phase-selection")["sha256"]
+    for name, expected in models.items():
+        if sha256((work / "out" / (name + ".json")).read_bytes()).hexdigest() != expected:
+            raise ValueError("Wrong retained model " + name)
+    return models
+
+
+def prompts(names, split=0):
+    # Partition the entire retired panel. Keep the hardest cluster cases
+    # in the initial screen and another 24 texts for cross-checks.
+    indices = set(range(0, 24, 2)) | {24+i for i in (0, 2, 5, 7, 8, 9, 12, 13, 15, 16, 19, 21)}
+    return [dict(index=i, set=group, text=text, names=names)
+            for i, (group, text) in enumerate(phase_audit.manifest()) if (i not in indices) == split]
+
+
+def ranking(rows, names):
+    words = sum(len(r["text"].split()) for r in rows)
+    quality = phase.means(rows)
+    result = []
+    for name in names:
+        bounded, _, raw, chars = phase.lab.cost(rows, name)
+        result.append(dict(id=name, words=words, bounded=bounded, raw=raw,
+                           characters=chars, utmos=quality[name]))
+    return result
+
+
+def develop(work, lane):
+    configs = json.loads(subprocess.check_output(["node", "shape-render.mjs", "grid"], cwd=t.HERE))[lane]
+    names = ["m4", "n5", *configs]
+    rows = t.run(work, "develop", prompts(names), renderer="shape-render.mjs")
+    scores = t.summarize(rows, baseline="m4")
+    quality = phase.rating(work, "develop", rows, range(len(rows)))
+    candidates = ranking(rows, names)
+    best = phase_select.decision(candidates)
+    print(lane, best, candidates, flush=True)
+    return dict(rows=rows, configs=configs, scores=scores, quality=quality, candidates=candidates, best=best)
+
+
+def main(work, lane):
+    pins = verify(work)
+    t.quality96.prefetch(work)
+    if lane == "refine":
+        t.command(sys.executable, "shape_train.py", work)
+        pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+    t.command("node", "shape-smoke.mjs", work, lane)
+    data = develop(work, lane)
+    phase.save(work, lane, dict(models=pins, **data))
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve(), sys.argv[2])

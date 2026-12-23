@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape]
       replay:
         description: Optional Contacts feature run ID for adapt
         type: string
@@ -607,6 +607,7 @@ jobs:
             inputs.model == 'phase' && '["blends","synths","wide","singing"]' ||
             inputs.model == 'phase-probe' && '["regression","pulses","pace","filters","oracle"]' ||
             inputs.model == 'phase-sequence' && '["gru","conv","aligned"]' ||
+            inputs.model == 'phase-shape' && '["accents","clarity","sequence","strength","refine","split"]' ||
             inputs.model == 'phase-refine' && '["impulses","details"]' ||
             '["confirm","repeat","thirds"]') }}
     permissions:
