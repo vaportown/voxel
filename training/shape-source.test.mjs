@@ -5,7 +5,7 @@ import { excitation } from "../quality.mjs";
 import { presets, Singer } from "../singer.mjs";
 import { filtered, filters } from "./phase-filter.mjs";
 import { controls } from "./shape-scale.mjs";
-import { sources, splitPower, synthesize } from "./shape-source.mjs";
+import { sources, splitPower, synthesize, voicing } from "./shape-source.mjs";
 
 test("the two projections receive complementary powers in every band", () => {
   const row = new Float32Array(40).fill(-32);
@@ -42,6 +42,21 @@ test("the voiced split retains initial frication, timing, and the seed", () => {
   assert.equal(outputs.size, 6);
   assert.deepEqual(render(sources.z4), render(sources.z4));
   assert.notDeepEqual(render(sources.z4), render(sources.z4, 23));
+  const masked = (unvoiced, seed) => render({ ...sources.z5, unvoiced }, seed);
+  const original = render(sources.z5), half = masked(.5), full = masked(1);
+  assert.notDeepEqual(half.slice(0, 1200), original.slice(0, 1200));
+  assert.notDeepEqual(full.slice(0, 1200), half.slice(0, 1200));
+  assert.deepEqual(full.slice(2800), original.slice(2800));
+  assert.deepEqual(half.slice(2800), original.slice(2800));
+  assert.deepEqual(masked(1), full);
+  assert.notDeepEqual(masked(1, 23).slice(0, 1200), full.slice(0, 1200));
+  assert.throws(() => masked(.2), /noise power/);
+});
+
+test("both pitch settings cross with both planned noise powers", () => {
+  assert.deepEqual(Object.keys(voicing), ["uv0", "uv1", "uv2", "uv3"]);
+  assert.deepEqual(Object.values(voicing), ["x3", "rp2"].flatMap(pitch =>
+    [1, .5].map(unvoiced => ({ pitch, unvoiced }))));
 });
 
 test("the scale fixes retain the neutral two-carrier signal and high register fallback", () => {

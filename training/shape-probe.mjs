@@ -12,13 +12,14 @@ import { renderer } from "./shape-render.mjs";
 
 const work = process.argv[2];
 const winner = process.argv[3] === "winner";
-const register = winner || process.argv[3] === "register";
+const range = process.argv[3] === "range";
+const register = range || winner || process.argv[3] === "register";
 if (!work || (!register && process.argv[3]) || process.argv.length > 4)
-  throw Error("Use node training/shape-probe.mjs WORK [register|winner]");
+  throw Error("Use node training/shape-probe.mjs WORK [register|winner|range]");
 const render = renderer(work);
 const seed = 1729, probes = design(seed);
 const held = Object.keys(vowel).filter(ipa => probes.every(p => ipa !== p.ipa));
-const names = winner ? ["k4", "kt0", "kt4"]
+const names = range ? ["rp2", "rt0"] : winner ? ["k4", "kt0", "kt4"]
   : register ? ["m4", "t0", "t4", "t5"] : ["m4", "t0", "t1", "t2", "t3"];
 const same = new Map();
 const neutral = presets.lyric.scale;
@@ -163,4 +164,4 @@ const report = { seed, hz, probes, neutral, held, results, limits: [
   `RMS uses the middle 200 ms. Neutral matches count byte-identical waveforms against ${names[0]}, including one sentence.`,
   "These tests cannot establish perceived quality, intelligibility, or preference.",
 ] };
-writeFileSync(join(work, winner ? "out/winner.json" : register ? "out/register.json" : "out/scale.json"), JSON.stringify(report, null, 2) + "\n");
+writeFileSync(join(work, range ? "out/range.json" : winner ? "out/winner.json" : register ? "out/register.json" : "out/scale.json"), JSON.stringify(report, null, 2) + "\n");

@@ -17,7 +17,7 @@ import { accents, accent, ranges } from "./shape-accent.mjs";
 import { clarity, enhance } from "./shape-contrast.mjs";
 import { localize } from "./shape-region.mjs";
 import { controls, controlled } from "./shape-scale.mjs";
-import { synthesize, sources } from "./shape-source.mjs";
+import { synthesize, sources, voicing } from "./shape-source.mjs";
 import { predictRecurrent } from "./phase-gru.mjs";
 import { predictDilated } from "./phase-conv.mjs";
 
@@ -62,11 +62,13 @@ const broad = {
   o2: { ...combine.k4, net: "broad-net" },
   o3: { ...combine.k4, net: "broad-net", raw: true },
 };
-export const families = { ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
+export const families = { voicing, ranges, weights, edges, cues, accents, clarity, sequence, strength, refine, split: sources, combine, localized, broad };
 const settings = Object.assign({}, ...Object.values(families));
 for (const grid of [weights, edges, cues])
   for (const key of Object.keys(grid)) settings[key] = combine.k4;
 for (const key of Object.keys(ranges)) settings[key] = { ...combine.k4, pitch: key };
+for (const [id, patch] of Object.entries(voicing)) settings[id] = { ...combine.k4, ...patch };
+settings.rt0 = { ...settings.rp2, scaleMode: controls.t0 };
 settings.kt0 = { ...combine.k4, scaleMode: controls.t0 };
 settings.kt4 = { ...combine.k4, scaleMode: controls.t4 };
 const shortlist = JSON.parse(readFileSync(new URL("shape-shortlist.json", import.meta.url)));
@@ -83,7 +85,7 @@ export function renderer(work) {
   const build = { recurrent: predictRecurrent, dilated: predictDilated, dynamic: predictWide, "broad-net": predictWide };
   const original = phase(work);
   const candidate = lab(work, (name, source, inputs) => {
-    const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode } = settings[name] ?? {};
+    const { net = "wide", gain = 1, amount = 1, detail, raw, pitch = name, split = name, region, scaleMode, unvoiced } = settings[name] ?? {};
     const predict = Object.hasOwn(weights, name)
       ? nets[name] ??= predictWide(interpolate(load("out/context-net"), load("out/dynamic"), weights[name]))
       : nets[net] ??= build[net](load("out/" + net));
@@ -103,7 +105,7 @@ export function renderer(work) {
     if (Object.hasOwn(cues, name)) emphasize(source.score.phones, inputs, rows, cues[name]);
     if (region) localize(source.score.phones, inputs, prediction, rows, region);
     if (Object.hasOwn(controls, name)) return controlled(source, inputs, rows, controls[name]);
-    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode });
+    if (Object.hasOwn(sources, split)) return synthesize(source, inputs, rows, { ...sources[split], scaleMode, unvoiced });
     return filtered(source, inputs, rows, filters.f2);
   });
   return (name, line, voice) => {

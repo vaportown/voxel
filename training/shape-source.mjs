@@ -8,6 +8,14 @@ import { presets, rate } from "../singer.mjs";
 import { warp } from "./shape-scale.mjs";
 import { distribute } from "./phase-filter.mjs";
 import { project } from "./phase-oracle.mjs";
+import { maskedCarriers } from "./shape-oracle.mjs";
+
+export const voicing = {
+  uv0: { pitch: "x3", unvoiced: 1 },
+  uv1: { pitch: "x3", unvoiced: .5 },
+  uv2: { pitch: "rp2", unvoiced: 1 },
+  uv3: { pitch: "rp2", unvoiced: .5 },
+};
 
 export const sources = {
   z0: { crossover: 2600, aligned: false },
@@ -59,6 +67,12 @@ export function synthesize(source, inputs, adjusted, config) {
   const { frames, score } = source;
   if (source.position || adjusted.length !== inputs.length || adjusted.length !== Math.ceil(frames / 240))
     throw Error("Expected a fresh Singer and matching 10 ms frames");
+  const { unvoiced } = config;
+  if (unvoiced !== undefined && unvoiced !== 1 && unvoiced !== .5)
+    throw Error("Expected half or full unvoiced noise power");
+  // Use a separate stream without advancing the physical noise generator.
+  const seed = (source.rng ^ 0x9e3779b9) | 0;
+  const phone = unvoiced && [];
   const shape = color(source), mix = gestureMix(score.phones);
   const mode = config.scaleMode;
   const neutral = presets.lyric.scale;
@@ -82,6 +96,10 @@ export function synthesize(source, inputs, adjusted, config) {
     noise[i] = white * (0.06 + 0.06 * flow);
     const p = score.phones[this.pi];
     const voiced = p.symbol in vowel;
+    if (phone && i % 120 === 0) {
+      const t = i / rate;
+      phone.push(t < p.start || t >= p.end || p.voice ? 1 : 0);
+    }
     if (i % 240 === 0) {
       hz = voiced ? this.inc * rate : 0;
       formants = p.formants;
@@ -126,7 +144,14 @@ export function synthesize(source, inputs, adjusted, config) {
   } finally {
     source.excite = original;
   }
-  const pcm = project(physical, toneTargets), aspiration = project(noise, noiseTargets);
+  // Both inputs to the diagnostic use planned voicing here. Keep the air
+  // filter, dry gestures and target levels fixed across the two powers.
+  let carrier = physical;
+  if (phone) {
+    const masks = maskedCarriers(physical, { phone, measured: phone }, score.phones, seed);
+    carrier = unvoiced === 1 ? masks.phoneNoise : masks.partialNoise;
+  }
+  const pcm = project(carrier, toneTargets), aspiration = project(noise, noiseTargets);
   if (config.aligned) align(pcm, cycles, gate);
   for (let i = 0; i < frames; i++) {
     let wet = pcm[i] + aspiration[i];
