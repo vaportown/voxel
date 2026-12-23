@@ -1,6 +1,103 @@
 # Train speech timing and vowel filters
 
-Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+Use [the manual workflow](../.github/workflows/envelope.yml) to reproduce each experiment. Choose `quality` for the rendering comparison, `contacts` for consonant transitions, `student` for training through a recognizer, `delivery` for pitch and timing, `clarity` for spectral contrast, `pairs` for the listening comparison, `song` for the singing model, `context` for consonants and sung lyrics, `trajectory` for the first speech spectrum, `variants` for direct weight comparisons, `conversation` for contextual timing and transcription, `speech` for durations and the spectral comparison, `singing` for VocalSet, `both` to run those two, or `envelope` for the original Kokoro filter. Public Linux jobs limit numerical libraries to one CPU thread per process. The timeout is ten minutes for `judge`, `adapt`, `quality`, `contacts`, `student`, `delivery`, `clarity`, `song`, and `context`, eight for `trajectory`, five for `conversation` and `pairs`, and three for the other runs. Tests on pushes do not train models.
+
+## Choose a training batch without listening to clips
+
+Run the [manual workflow](../.github/workflows/envelope.yml) with `audit` to find missing sounds and check the controls. Choose `judge` to fit and score a /p/ correction. Choose `adapt` to train the last spectrum layer on the first 75 selected pronunciations.
+
+```sh
+gh workflow run envelope.yml -f model=audit
+```
+
+Each option uses one standard Linux runner in a public repository. The audit has a three-minute limit. The two training options have ten minutes each and limit numerical libraries to one thread per process. No job schedules another run, installs weights, or calls a paid model API. Download the artifacts within one day.
+
+### Check controls and pick new pronunciations
+
+The [audit](https://github.com/vaportown/voxel/actions/runs/51234316367) took 11 seconds on its runner. Its `coverage` artifact includes the full ranking, the first batch of IPA drills, phonetic counts, and two control reports. To reproduce it locally, [download CMUdict](../README.md#prepare-english-lyrics-offline) first. Choose a new output path for the plan.
+
+```sh
+node training/auto-listen.mjs 1729
+node training/english-coverage.mjs ../cmudict.dict --plan ../plan.json
+node training/drills.mjs ../cmudict.dict ../plan.json 75
+```
+
+[Check four controls](auto-listen.mjs) by changing one setting at a time. Each of eight held vowels gets a random setting and a balanced assignment of the changed clip to A or B. Score the direction of one [acoustic measurement](#measure-filtered-voice-quality) before reading the answer. A change within the configured tolerance counts as a tie. At 200 Hz, 32 of 32 Source changes and 31 of 32 singing changes moved in the expected direction. One sung formant shift moved the centroid the other way. All 64 same-setting feature comparisons tied across 16 repeated renders. These tests detect signal changes. They cannot establish perceived differences or naturalness.
+
+[Count sounds and contexts](english-coverage.mjs) from the 410 acoustic training lines against 135,158 vowel-bearing [CMUdict pronunciations](https://github.com/cmusphinx/cmudict). Eight entries had no vowel. Each pronunciation variant counts once. Join adjacent syllables within a word. Count diphthongs and affricates as single units. Ignore stress labels after mapping vowels. The occurrence column weights each sequence by its count in the dictionary, which differs from conversation frequency.
+
+| Within-word sequence | Distinct types seen | Types seen at least three times | Occurrences of seen types |
+| --- | ---: | ---: | ---: |
+| Single sound | 41 / 41 | 41 | 100% |
+| Two sounds | 532 / 1,396 | 379 | 84.1% |
+| Three sounds | 749 / 19,797 | 307 | 21.2% |
+
+Unaided speech lookup matched a dictionary variant on 21,471 of 125,120 eligible headwords (17.2%). That includes 385 matches from 402 entries read without guessing and 21,086 matches from 124,473 guesses. Another 245 spellings failed. This checks exact sound sequences for individual spellings. It cannot predict sentence accuracy, context-dependent readings, or other accents.
+
+The ranking picks the pronunciation adding the most missing sequence types at each step. It favors long words. At the same budget of 409 syllables, the first 75 choices add 210 pairs and 736 triples. One seeded random draw of 163 pronunciations adds 105 pairs and 507 triples. The ranking counts potential training examples. Each context needs further testing after fitting.
+
+| Coverage target | Additional pronunciations in this order | Additional syllables |
+| --- | ---: | ---: |
+| 95% of pair occurrences | 75 | 409 |
+| 95% of distinct pairs | 1,480 | 5,131 |
+| 95% of triple occurrences | 3,316 | 9,990 |
+| All distinct pairs | 4,925 | 13,778 |
+| 95% of distinct triples | 8,281 | 21,947 |
+| 19,794 of 19,797 distinct triples | 9,267 | 24,400 |
+
+Three triples occur only outside the accepted spelling format. The estimates exclude word boundaries, regional variants outside the dictionary, prosody, and sung delivery. The plan measures first exposure. It gives no threshold for mastering a sound.
+
+### Fit the release of /p/
+
+```sh
+gh workflow run envelope.yml -f model=judge
+```
+
+[Fit the blend](coda.py) between the filtered and physical signals during lip closure and release. Fit separate pairs of weights for phrase endings and linked speech. Test nine settings per context on 24 CMUdict sentences. Rank by missing target words, then sentence word edits, then mean length-normalized Wav2Vec2 loss. A target counts if the transcript contains that word. Keep the timing, accent, and spectrum weights fixed.
+
+The [run](https://github.com/vaportown/voxel/actions/runs/51233553688) took 4 minutes and 36 seconds. It chose physical fractions of 1 and 0.5 at phrase endings and 0.5 and 0 in linked speech. On 24 other sentences with 12 disjoint target words, Wav2Vec2 target hits rose from 9 to 11. Whisper tiny.en stayed at 17. Neither recognizer used reference text for decoding.
+
+| Word edits | Source | Experimental blend |
+| --- | ---: | ---: |
+| Wav2Vec2, 152 probe words | 35 | 28 |
+| Whisper, 152 probe words | 16 | 16 |
+| Wav2Vec2, 658 regression words | 84 | 84 |
+| Whisper, 658 regression words | 27 | 27 |
+
+The paired 95% bootstrap interval for Wav2Vec2 on the probe spans −9.68 to +0.63 percentage points. The result is inconclusive. The regression set reuses the 96 sentences that motivated the experiment. Only eight renders changed, so each recognizer processed 104 clips instead of 192. Inspect the transcripts in `coda-report.json`. The fitted blend is experimental.
+
+### Reuse teacher features for acoustic training
+
+```sh
+gh workflow run envelope.yml -f model=adapt
+```
+
+[Generate aligned Kokoro features](adapt.py) on the first 75 ranked pronunciations. Reserve the next 25 for 12 drill probes. Score ordinary speech on 32 separate sentences from [unseen](unseen.json) and [novel](novel.json). The [ridge fit](ridge.py) updates 3,880 of 56,952 parameters. It freezes the hidden layers and penalizes changes to the last layer, including biases, by 0.05 times the training frame count. Compare the quantized candidate with the original on mean absolute error across 40 bands. Only a reduction on both probe sets triggers transcription of the 24 and 96 sentences.
+
+To include 410 earlier examples, pass `-f replay=RUN_ID` with a successful Contacts run while its two feature artifacts are available. The input fingerprint must match the [410 training lines and 32 ordinary probes](https://github.com/vaportown/voxel/actions/runs/51225475309). This also reuses those probes. They stay outside the fit. The `adaptation` artifact contains the weights, acoustic scores, and any transcription report. Extract `ridge-features` into a scratch directory to repeat the fit with Python 3.11, NumPy, and CPU PyTorch.
+
+```sh
+python training/ridge.py ../ridge-features
+```
+
+The command writes `adapted.json` and `ridge.json` in the extracted directory. It needs no teacher checkpoint, recordings, or recognizer. Use a separate copy to preserve earlier results.
+
+[Training only on the new drills](https://github.com/vaportown/voxel/actions/runs/51235050024) reduced error on the 25 other pronunciations and increased error on ordinary sentences. The workflow skipped transcription. [Including the earlier training examples](https://github.com/vaportown/voxel/actions/runs/51235963418) lowered error on both sets. The fit used 68,647 training frames. All 7,657 probe frames stayed separate.
+
+| Mean absolute error | Original | Drills only | With earlier examples |
+| --- | ---: | ---: | ---: |
+| 12 drill probes | 5.7187 dB | 5.5165 dB | 5.6730 dB |
+| 32 sentence probes | 4.3657 dB | 4.4883 dB | 4.3477 dB |
+
+On the 24 /p/ sentences, word edits fell from 35 to 30 with Wav2Vec2 and from 16 to 15 with Whisper. On the reused 96 sentences, Wav2Vec2 went from 84 to 83 edits and Whisper stayed at 27. Wav2Vec2 improved on four sentences and regressed on two. The paired 95% interval for its word error rate change spans −1.05 to +0.76 percentage points. Exact Wav2Vec2 transcriptions fell from 45 to 44. Both recognizers missed “stop” in all three regression sentences with either voice. Keep this profile experimental.
+
+The first run took 140 seconds, including 84.4 seconds for feature preparation and 27 ms for the output layer update. The run with earlier examples took 297 seconds including transcription and artifact upload. Its output update took 283 ms. These single-run timings exclude queue time. The fitting measurements exclude file loading and evaluation.
+
+To try a candidate without installing it, extract `adaptation` into a scratch directory. Choose a new WAV path.
+
+```sh
+node training/preview.mjs ../adaptation/adapted.json 'Did the driver miss our stop?' ../candidate.wav ../cmudict.dict
+```
 
 ## Measure filtered voice quality
 

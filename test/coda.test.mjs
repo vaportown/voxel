@@ -37,3 +37,14 @@ test("blend starts and ends in the learned signal, with separate closure and rel
     last = a;
   }
 });
+
+test("the candidate renderer reproduces Source with the original profile", async () => {
+  const { renderVoice, renderWithProfile } = await import("../voice.mjs");
+  const { default: model } = await import("../contacts-profile.mjs");
+  const { line } = speech("Stop.");
+  assert.deepEqual(
+    renderWithProfile(line, {}, model, "projection"),
+    renderVoice(line, {}, "source"),
+  );
+  assert.throws(() => renderWithProfile(line, {}, model, "unknown"));
+});

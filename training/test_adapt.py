@@ -57,7 +57,9 @@ class AdaptTest(unittest.TestCase):
             for folder, tag in ((work, 1), (cache, 2)):
                 data(folder, "train", [0, 1], tag)
                 data(folder, "probe", [2], tag + 10)
-            with patch.object(adapt.replay.contacts, "assemble"):
+            with patch.object(adapt.replay.contacts, "assemble"), patch.object(
+                adapt.replay, "fingerprint", return_value=adapt.replay.CONTACTS_INPUTS
+            ):
                 adapt.replay.combine(work, cache, shape)
             self.assertEqual(shape["train"]["rows"], 4)
             self.assertEqual(shape["probe"]["rows"], 2)
@@ -66,3 +68,19 @@ class AdaptTest(unittest.TestCase):
             self.assertEqual(train[:, 0].tolist(), [2, 2, 1, 1])
             self.assertEqual(probe[:, 0].tolist(), [11, 12])
             self.assertEqual(probe[:, -2].tolist(), [4, 5])
+
+    def test_cache_digest_tracks_inputs_and_order_but_not_acoustic_targets(self):
+        with TemporaryDirectory() as directory:
+            cache = Path(directory)
+            for split in ("train", "probe"):
+                for part in (0, 1):
+                    (cache / f"{split}-{part}.f32").write_bytes(b"a" * 176)
+            initial = adapt.replay.fingerprint(cache, 1)
+            path = cache / "probe-1.f32"
+            path.write_bytes(b"a" * 4 + b"b" * 160 + b"a" * 12)
+            self.assertEqual(adapt.replay.fingerprint(cache, 1), initial)
+            path.write_bytes(b"b" * 176)
+            self.assertNotEqual(adapt.replay.fingerprint(cache, 1), initial)
+            path.write_bytes(b"b")
+            with self.assertRaises(ValueError):
+                adapt.replay.fingerprint(cache, 1)
