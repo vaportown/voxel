@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Listening lab · Voice comparison</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    :root { color-scheme: dark; --lime: #e7ff80; --edge: #414345; --muted: #b5b5af }
+    body { margin: 0; background: #151617; color: #f2eee6; font: 16px/1.45 system-ui,sans-serif }
+    main { width: min(100%, 660px); padding: clamp(16px,4vw,36px) 16px; margin: auto }
+    header, strong, .row { display: flex; align-items: center; gap: 10px }
+    header, .row { justify-content: space-between; flex-wrap: wrap }
+    header { padding-bottom: 16px; border-bottom: 1px solid var(--edge) }
+    strong { font-size: 23px; letter-spacing: -.7px }
+    svg, a, #status, output { color: var(--lime) }
+    p, small, footer, span { color: var(--muted); font-size: 14px; overflow-wrap: anywhere }
+    h1 { font: normal clamp(32px,6vw,44px)/1.1 Georgia,serif; letter-spacing: -.03em; margin: 22px 0 12px }
+    h2, label { display: block; font-size: 16px; margin: 20px 0 8px; font-weight: 560 }
+    button, textarea { color: inherit; font: inherit; background: #212325; border: 1px solid var(--edge); border-radius: 9px; padding: 11px }
+    button { cursor: pointer; min-height: 44px }
+    button:enabled:hover { border-color: var(--lime) }
+    button:disabled { color: #a4a6a1; cursor: default; background: #1c1d1e }
+    .two button[data-playing] { background: var(--lime); color: #151617 }
+    :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px }
+    progress { display: block; width: 100%; height: 8px; accent-color: var(--lime); margin: 18px 0 }
+    .two, .three { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+    .three { grid-template-columns: repeat(3,minmax(0,1fr)) }
+    .two button { font-weight: 600; min-height: 60px }
+    .two button:enabled:not([data-playing]) { color: var(--lime) }
+    textarea { display: block; width: 100%; resize: vertical; line-height: 1.4 }
+    textarea:read-only { color: var(--muted); background: #1c1d1e }
+    #status { min-height: 1.5em; margin: 8px 0 }
+    #restart { font-size: 14px; padding: 8px 12px; min-height: 38px }
+    #export { background: var(--lime); color: #151617; font-weight: 600 }
+    #totals div { background: #212325; padding: 12px 4px; text-align: center; border-radius: 9px }
+    output { display: block; font: 32px Georgia,serif }
+    ol { padding-left: 24px }
+    li { border-top: 1px solid var(--edge); padding: 14px 0; overflow-wrap: anywhere }
+    li::marker { color: var(--muted) }
+    li p { margin: 6px 0 }
+    li button { padding: 8px; font-size: 14px }
+    footer { border-top: 1px solid var(--edge); margin-top: 16px; padding: 14px 0; font-size: 13px }
+    @media (max-width: 420px) {
+      button { font-size: 14px; padding-inline: 5px }
+      .two, .three { gap: 6px }
+      strong { font-size: 20px }
+    }
+  </style>
+  <main>
+    <header>
+      <strong>
+        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 38 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <path d="M3 14v4m5-8v12m5-18v24m5-19v14m5-17v20m5-14v8m5-6v4"/>
+        </svg>Listening lab
+      </strong>
+      <span id="progress" aria-live="polite"></span>
+    </header>
+    <section id="empty">
+      <h1>Voice comparison</h1>
+      <p id="emptyMessage">This template needs paired audio. Follow the comparison instructions in
+        <a href="./training/README.md">training/README.md</a> and open the generated listening page.</p>
+    </section>
+    <section id="round" hidden>
+      <h1>Listen to both voices</h1>
+      <p>Both voices read the same sentence at matched RMS levels. We randomize
+        the order for each round. Listen to A, then B. Replay either before choosing.</p>
+      <progress id="meter" value="0" max="1" aria-label="Pairs completed"></progress>
+      <div class="two">
+        <button id="playA">▶ Play A</button>
+        <button id="playB" disabled>▶ Play B</button>
+      </div>
+      <label for="transcript">What did you hear in A? <span>Optional</span></label>
+      <textarea id="transcript" autocomplete="off" autocorrect="off" autocapitalize="off"
+        spellcheck="false" rows="2" maxlength="500" aria-describedby="hint"></textarea>
+      <p id="hint">Type only the words you heard. Playing B locks this answer.</p>
+      <h2 id="question">Which voice do you prefer?</h2>
+      <div class="three" role="group" aria-labelledby="question">
+        <button id="preferA" disabled>Prefer A</button>
+        <button id="tie" disabled>Tie</button>
+        <button id="preferB" disabled>Prefer B</button>
+      </div>
+    </section>
+    <section id="results" hidden>
+      <div class="row">
+        <h1 id="score" tabindex="-1">Your preferences</h1>
+        <button id="export">Save JSON</button>
+      </div>
+      <div class="three" id="totals">
+        <div>Kokoro<output id="kokoro"></output></div>
+        <div>Ties<output id="ties"></output></div>
+        <div>Voxel<output id="voxel"></output></div>
+      </div>
+      <p id="edits"></p>
+      <p>Kokoro-82M generated the reference clips with the bf_emma voice.</p>
+      <p>JSON includes the pair order, voice assignments, choices, play counts,
+        and word edit counts. Audio and typed answers stay out of the file.</p>
+      <h2>Review each sentence</h2>
+      <ol id="breakdown"></ol>
+    </section>
+    <div class="row">
+      <p id="status" role="status"></p>
+      <button id="restart" hidden>Restart</button>
+    </div>
+    <footer>This comparison runs offline. Restarting or closing the page clears your answers.</footer>
+  </main>
+  <script id="trials" type="application/json">[]</script>
+  <script type="module" src="./compare.mjs"></script>
+</html>
