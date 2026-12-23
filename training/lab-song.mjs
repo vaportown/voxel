@@ -175,7 +175,7 @@ export function songMetrics(line, pcm, groups = nuclei(plan(line))) {
   };
 }
 
-export function singVariants(line) {
+function synthesize(line, names, measure) {
   const score = plan(line), groups = nuclei(score);
   const carrier = render(line);
   const count = Math.ceil(carrier.length / 240);
@@ -190,7 +190,7 @@ export function singVariants(line) {
     return { bands, core, speech: core && spoken(x.subarray(0, contextDimensions)) };
   });
   const result = {};
-  for (const name of songNames) {
+  for (const name of names) {
     const targets = spectra.map(({ bands, core, speech }) => {
       const amount = core * mixes[name];
       if (!amount) return bands;
@@ -199,7 +199,17 @@ export function singVariants(line) {
     const pcm = reconstruct(carrier, targets);
     if (name !== "song") match(groups, pcm, result.song.pcm);
     if (!pcm.every((x) => Math.abs(x) <= 1)) throw Error("Invalid singing render");
-    result[name] = { pcm, metrics: songMetrics(line, pcm, groups) };
+    result[name] = measure ? { pcm, metrics: songMetrics(line, pcm, groups) } : { pcm };
   }
   return result;
+}
+
+// Reproduce the experiment without fitting or running its pitch estimator.
+// The first pass is the reference for matching sustained energy.
+export function speechCore(line) {
+  return synthesize(line, ["song", "speechCore"], false).speechCore.pcm;
+}
+
+export function singVariants(line) {
+  return synthesize(line, songNames, true);
 }

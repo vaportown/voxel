@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine, phase-check, phase-shape, phase-diagnostics, phase-combine, phase-evaluate, phase-spectrum, phase-clarify, phase-voice, phase-transfer, phase-switch, phase-phonetics, phase-articulate, phase-verify, phase-registers, phase-tract]
       runners:
         type: choice
         description: Maximum concurrent runners for a phase sweep
@@ -638,7 +638,7 @@ jobs:
         if: steps.judges.outcome == 'success' && steps.judges.outputs.cache-hit != 'true'
         run: python3 training/sweep.py prefetch "$RUNNER_TEMP/judges" judges
       - name: Look up the pinned teacher for fresh speech
-        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback')
+        if: contains(steps.plan.outputs.collect, 'phase-held') || contains(steps.plan.outputs.collect, 'phase-holdback') || contains(steps.plan.outputs.collect, 'phase-newtext')
         id: teacher
         uses: actions/cache@v5
         with:
@@ -701,7 +701,7 @@ jobs:
         run: |
           root="$RUNNER_TEMP/slices"
           python training/sweep.py collect "$root" "${LANE#phase-}" "$PARTS"
-          if [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ]; then
+          if [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ] || [ "$LANE" = phase-newtext ]; then
             work="$root/slice-$LANE-0"
             curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o "$work/cmudict.dict"
             node training/search-controls.mjs "$work" shape
