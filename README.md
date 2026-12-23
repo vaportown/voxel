@@ -1,6 +1,6 @@
 # Voxel
 
-Speak English text or sing a phrase from a score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Speech uses models trained on synthetic speech to time syllables and shape the spectrum. Playback runs locally at 24 kHz with no recordings, package install, or network access.
+Speak English text or sing a phrase from a score. Voxel generates a glottal pulse, moves the resonances of a vocal tract, and shapes noise for breath and consonants. Speech uses models trained on synthetic speech to time syllables and shape the spectrum. Synthesis runs locally at 24 kHz without recordings. The studio and CLI need no package install or network access.
 
 ```sh
 node speak.mjs 'Please bring two glasses of water.' --out water.wav
@@ -13,6 +13,70 @@ node serve.mjs
 Use Node 22 or later and a browser with AudioWorklet. The studio opens in Speech. Switch to Singing to play *Silent Night*. Each mode keeps your draft and voice controls until you reload. Change presets or move the sliders under **Voice** as you listen. Editing the text, score, speech delivery, or **Learned spectrum** stops playback. **Save WAV** renders from the beginning with the current settings. The CLI writes a new mono 16-bit PCM file and refuses to overwrite a take.
 
 Voxel is experimental. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Listener comprehension, naturalness, and accent fidelity remain unverified.
+
+## Play voices in a browser game
+
+Install the local package with `npm install ../voxel` from a sibling app. Use HTTPS or localhost. Resume the game's audio context from a user gesture. Give each character its own panner and reuse one Voxel engine for the scene.
+
+```js
+import { createVoxel } from "voxel/worklet"
+import { speech } from "voxel/speech"
+
+const context = new AudioContext()
+const scene = createVoxel(context, { workers: 2 })
+const npc = new PannerNode(context, {
+  panningModel: "HRTF", positionX: -1, positionZ: -2
+})
+npc.connect(context.destination)
+
+async function speak(text, signal) {
+  await context.resume()
+  const { line } = speech(text)
+  const take = await scene.prepare(line, { lead: 0, signal })
+  take.node.connect(npc)
+  take.start(context.currentTime + 0.05)
+  return take
+}
+```
+
+Call `take.phoneAt()?.ipa` on each animation frame. It follows the dry voice on the audio context clock and returns no symbol in a rest. `take.phones` includes start frames, exclusive end frames, and a burst flag. `take.sounds` gives `[startSeconds, endSeconds, ipa]` relative to `take.startTime`. Multiply the times by 1,000 for animation data in milliseconds. To plan before rendering, import `timeline` from `voxel/plan` and pass `timeline(line, { lead: 0, sampleRate: context.sampleRate })`.
+
+Abort the signal to cancel preparation. Once connected, interrupt with `take.stop()` or schedule an end with `take.stop(when)`. Each take plays once. Await `take.ended` for cleanup. Listen for `processorerror` on `take.node` to detect playback failures. Call `scene.close()` when leaving the scene. The app owns the context and panners.
+
+### Start four singers together
+
+Pass an album score with absolute note times in seconds. Each note contains the start, duration, four MIDI pitches in soprano to bass order, and a sung IPA syllable. Use `"-"` to hold a vowel. The adapter preserves rests and round entries. It sets the lead to zero because album times include the pickup.
+
+```js
+import { fromAlbum } from "voxel/album"
+
+const score = { phrases: [{ notes: [
+  [0.2, 0.5, 72, 67, 60, 48, "sɪŋ"],
+  [0.7, 0.7, 74, 69, 62, 50, "hoʊm"]
+] }] }
+const choir = await Promise.all(fromAlbum(score).map(({ line, lead, part }) =>
+  scene.prepare(line, { lead, voice: { seed: part + 1 } })
+))
+const bus = new GainNode(context, { gain: 0.25 })
+bus.connect(context.destination)
+for (const take of choir) take.node.connect(bus)
+const downbeat = context.currentTime + 0.1
+for (const take of choir) take.start(downbeat)
+```
+
+### Choose a renderer
+
+Preparation renders the whole line in a module worker at 24 kHz, then resamples it to the context rate. The AudioWorklet plays one dry mono channel. Prepare lines ahead of the cue. Long scores need memory for the full waveform of each part. Set `workers` from 1 to 4 to limit concurrent synthesis. Prepared voices can all play at once.
+
+| Input | Default | Other values for `preset` |
+| --- | --- | --- |
+| English speech | `sm2` | `fd1` adds the joint filter. It reduced recognition errors and lowered predicted quality in the [comparison](training/README.md). |
+| Singing | `fullDepth` | `lowNotch` limits pitch correction to higher notes. |
+| Either | | `physical` skips the spectral models for faster preparation. |
+
+Split `sm2` and `fd1` speech into takes of at most 30 seconds including the lead. The default lead is 0.2 seconds. For offline PCM, use `await renderSpeech(line, voice, preset)` from `voxel/speech` or synchronous `renderSinging(line, voice, preset)` from `voxel/singing`. Both return mono 24 kHz `Float32Array` data. The synchronous speech renderer in `voxel/cpu-speech` imports the weights immediately. The studio and CLI use their own streaming defaults.
+
+With Vite, set `worker: { format: "es" }` to split the worker's speech and singing downloads. If your build copies modules as assets, pass same-origin `processorURL` and `workerURL` to `createVoxel`. Copy the package's module tree alongside the worker. For a browser check from the source tree, install Playwright Core and its Chromium and WebKit builds, then run `node tools/browser-smoke.mjs`. It inspects eight in-memory channels at 44.1 and 48 kHz.
 
 ## Speak English offline
 

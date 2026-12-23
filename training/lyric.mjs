@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { speech } from "../speech.mjs";
-import { rate } from "../singer.mjs";
+import { fullDepth, lowNotch, subtract } from "../singing-core.mjs";
 import { singVariants, songMetrics } from "./lab-song.mjs";
 import { correct, measure } from "./phase-song.mjs";
 
@@ -111,23 +111,18 @@ export function grid(split = "lyric") {
   return rows;
 }
 
-function fade(x) {
-  const u = Math.min(1, Math.max(0, x));
-  return u * u * (3 - 2 * u);
-}
+export { subtract };
 
 export const filters = {
   thirdNotch: { harmonics: 3, halves: false },
-  lowNotch: { harmonics: 3, halves: true },
+  lowNotch,
   wideNotch: { harmonics: 6, halves: true },
 };
 
 export function panelFilters(split = "lyric") {
-  const { lowNotch } = filters;
   if (split === "lyric") return filters;
   if (split === "lyric-confirm") return { lowNotch };
   // Test the depth selected on the bass panel against its original baseline.
-  const fullDepth = { ...lowNotch, lowDepth: 1 };
   if (split === "lyric-range" || split === "lyric-landing") return { lowNotch, fullDepth };
   if (split === "lyric-bass") return {
     lowNotch,
@@ -135,70 +130,6 @@ export function panelFilters(split = "lyric") {
     fullDepth,
   };
   throw Error("Unknown lyric panel");
-}
-
-// Six oscillator cycles put integer harmonics, half offsets, and both
-// third offsets in separate Fourier bins. Integrate in cycles so a glide
-// keeps the same bins. Hann synthesis at a three-cycle hop sums to unity.
-export function subtract(pcm, cycles, groups, { harmonics, halves, lowDepth = 0 }) {
-  if (cycles.length !== pcm.length + 1) throw Error("Missing oscillator samples");
-  const out = pcm.slice(), correction = new Float64Array(pcm.length);
-  const bins = [];
-  for (let k = 0; k < harmonics; k++) {
-    bins.push(6*k + 2, 6*k + 4);
-    if (halves) bins.push(6*k + 3);
-  }
-  for (const { start, end, notes } of groups.values()) {
-    if (!notes.length) continue;
-    const first = Math.ceil((start + .03) * rate), last = Math.floor((end - .03) * rate);
-    let left = first, right = first;
-    for (let origin = cycles[first]; origin + 6 <= cycles[last]; origin += 3) {
-      while (cycles[left + 1] <= origin) left++;
-      while (cycles[right] < origin + 6) right++;
-      if (!lowDepth && 6 * rate / (right - left) < 250) continue;
-      const x = new Float64Array(bins.length), y = new Float64Array(bins.length);
-      for (let i = left; i < right; i++) {
-        const width = Math.min(cycles[i+1], origin + 6) - Math.max(cycles[i], origin);
-        const value = pcm[i] * width / 3;
-        const angle = Math.PI / 3 * (cycles[i+1] - origin);
-        for (let j = 0; j < bins.length; j++) {
-          x[j] += value * Math.cos(bins[j] * angle);
-          y[j] += value * Math.sin(bins[j] * angle);
-        }
-      }
-      for (let i = left; i < right; i++) {
-        const angle = Math.PI / 3 * Math.min(6, cycles[i+1] - origin);
-        let residue = 0;
-        for (let j = 0; j < bins.length; j++)
-          residue += x[j] * Math.cos(bins[j] * angle) + y[j] * Math.sin(bins[j] * angle);
-        correction[i] += .5 * (1 - Math.cos(angle)) * residue;
-      }
-    }
-    let peak = 0, before = 0, after = 0;
-    for (let i = first; i < last; i++) {
-      const hz = (cycles[i+120] - cycles[i-120]) * rate / 240;
-      // Raise the floor of the original fade while keeping full depth above 320 Hz.
-      const depth = lowDepth + (1 - lowDepth) * fade((hz - 260) / 60);
-      out[i] -= depth * correction[i];
-      peak = Math.max(peak, Math.abs(out[i]));
-    }
-    // Match sustained power across each nucleus, including its tied notes.
-    for (const { windows } of notes) {
-      for (const at of windows) {
-        for (let i = at; i < at + 960; i++) {
-          before += pcm[i] ** 2;
-          after += out[i] ** 2;
-        }
-      }
-    }
-    if (!(before > 0 && after > 0)) throw Error("Missing vowel energy");
-    const gain = Math.min(1 / peak, Math.sqrt(before / after));
-    for (let i = first; i < last; i++) {
-      const distance = Math.min(i / rate - start, end - i / rate);
-      out[i] = pcm[i] + fade((distance - .03) / .03) * (gain * out[i] - pcm[i]);
-    }
-  }
-  return out;
 }
 
 function render(work, split, part) {
