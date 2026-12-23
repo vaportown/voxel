@@ -1,0 +1,71 @@
+import io
+import json
+import unittest
+from contextlib import redirect_stdout
+
+from .sweep_plan import main, plan
+
+
+class SweepPlan(unittest.TestCase):
+    def assert_matrix(self, model, limit, counts):
+        result = plan(model, limit)
+        self.assertEqual(result["limit"], limit)
+        workers = []
+        collect = []
+        for lane, parts in counts.items():
+            name = "phase-" + lane
+            workers.extend(dict(lane=name, part=i, parts=parts) for i in range(parts))
+            if parts > 1:
+                collect.append(dict(lane=name, parts=parts))
+        self.assertEqual(result["workers"], workers)
+        self.assertEqual(result["collect"], collect)
+
+    def test_sharded_sweeps(self):
+        self.assert_matrix("phase-transfer", 6, dict(holdback=3, recheck=3))
+        self.assert_matrix("phase-switch", 6, dict(voicing=4, range=1))
+        self.assert_matrix("phase-voice", 6, dict(mask=1, ranges=4))
+        self.assert_matrix("phase-combine", 6, dict(duel=2, combine=2, localized=2))
+        self.assert_matrix("phase-clarify", 6, dict(edges=2, cues=2, weights=2))
+        self.assert_matrix("phase-evaluate", 6, dict(held=2, again=2, register=1, anchor=1))
+
+    def test_reduced_capacity_does_not_add_waves(self):
+        self.assert_matrix("phase-transfer", 4, dict(holdback=2, recheck=2))
+        self.assert_matrix("phase-switch", 4, dict(voicing=3, range=1))
+        self.assert_matrix("phase-clarify", 4, dict(edges=2, cues=1, weights=1))
+        self.assert_matrix("phase-evaluate", 4, dict(held=1, again=1, register=1, anchor=1))
+        self.assert_matrix("phase-voice", 2, dict(mask=1, ranges=1))
+        self.assert_matrix("phase-combine", 1, dict(duel=1, combine=1, localized=1))
+
+    def test_other_sweeps_only_run_each_lane_once(self):
+        groups = {
+            "phase": "blends synths wide singing",
+            "phase-probe": "regression pulses pace filters oracle",
+            "phase-sequence": "gru conv aligned",
+            "phase-refine": "impulses details",
+            "phase-check": "confirm repeat thirds",
+            "phase-shape": "accents clarity sequence strength refine split",
+            "phase-diagnostics": "cross scale melody",
+            "phase-spectrum": "envelope broad winner",
+        }
+        for model, names in groups.items():
+            for limit in (1, 2, 4, 6):
+                with self.subTest(model=model, limit=limit):
+                    self.assert_matrix(model, limit, dict.fromkeys(names.split(), 1))
+
+    def test_actions_output(self):
+        for args in (["phase-transfer"], ["phase-switch", "2"]):
+            with redirect_stdout(io.StringIO()) as output:
+                main(args)
+            rows = [line.split("=", 1) for line in output.getvalue().splitlines()]
+            self.assertEqual([k for k, _ in rows], ["workers", "collect", "limit"])
+            decoded = {k: json.loads(v) for k, v in rows}
+            self.assertEqual(decoded, plan(args[0], 6 if len(args) == 1 else 2))
+
+    def test_invalid_inputs_fail_before_writing_outputs(self):
+        for args in ([], ["phase-typo"], ["phase", "6", "2"], ["phase", "0"],
+                     ["phase", "3"], ["phase", "8"], ["phase", "2\nlimit=6"]):
+            with self.subTest(args=args), redirect_stdout(io.StringIO()) as output:
+                with self.assertRaises(SystemExit) as exc:
+                    main(args)
+                self.assertTrue(exc.exception.code)
+                self.assertEqual(output.getvalue(), "")

@@ -1,0 +1,154 @@
+"""Spread frozen speech evaluations over runners, then score complete panels."""
+from hashlib import sha256
+import math
+import os
+from pathlib import Path
+from shutil import copyfile
+import sys
+
+if __package__:
+    from . import phase, shape, shape_check, tournament as t
+else:
+    import phase, shape, shape_check, tournament as t
+
+
+FRESH = ("held", "holdback")
+REGRESSION = ("again", "recheck")
+
+
+def panel(work, lane):
+    """Rebuild the full case list in both worker and collector from pinned inputs."""
+    if lane in FRESH + REGRESSION:
+        holdback = lane in ("holdback", "recheck")
+        names = shape_check.verify(work, holdback)
+        if lane in FRESH:
+            return "fresh", names, shape_check.confirm_cases(names[0], holdback)
+        for name in ("plan.json", "adapt-report.json"):
+            if sha256((work / "cache" / name).read_bytes()).hexdigest() != t.PINS[name]:
+                raise ValueError("Wrong regression metadata")
+        return "regression", names, shape_check.regression_cases(work, *names)
+    if lane not in shape.SECOND + shape.EXTRA or lane == "broad":
+        raise ValueError("Only frozen speech evaluations can be partitioned")
+    pins = shape.verify(work)
+    pins["dynamic"] = sha256((work / "out/dynamic.json").read_bytes()).hexdigest()
+    if pins != t.load(t.HERE, "shape-shortlist")["sha256"]:
+        raise ValueError("Unexpected fine-tune")
+    configs, cases = shape.development_cases(lane)
+    return "develop", (pins, configs), cases
+
+
+def identity(lane, part, parts):
+    if not 2 <= parts <= 4 or part not in range(parts):
+        raise ValueError("Invalid sweep partition")
+    return dict(lane=lane, part=part, parts=parts, run=os.environ["GITHUB_RUN_ID"],
+                commit=os.environ["GITHUB_SHA"])
+
+
+def measure(work, lane, part, parts):
+    header = identity(lane, part, parts)
+    stage, _, cases = panel(work, lane)
+    if stage == "regression":
+        t.check(work / "cache")
+    if part == 0 and stage == "develop":
+        t.command("node", "shape-smoke.mjs", work, lane)
+    # Slice only after assigning sentinels and group indices. Each runner uses
+    # its own dense file positions and the usual four local decoder workers.
+    t.quality96.prefetch(work, reference=stage == "fresh")
+    rows = t.run(work, stage, cases[part::parts], renderer="shape-render.mjs")
+    if stage == "fresh":
+        shape_check.rate(work, rows)
+    elif stage == "develop":
+        phase.rating(work, stage, rows, range(len(rows)))
+    bundle = work / "partial"
+    bundle.mkdir()
+    t.bench.save(bundle / "results.json", dict(header=header, rows=rows))
+    if part == 0:
+        # Only one copy of the small replay inputs. Never transfer waveforms,
+        # the training set, teacher checkpoints, or downloaded decoders.
+        files = [*phase.PARENTS, "out/dynamic.json", "out/context-net.json",
+                 "out/recurrent.json", "out/dilated.json"]
+        if stage == "regression":
+            files.extend(["cache/plan.json", "cache/adapt-report.json"])
+        for name in files:
+            (bundle / name).parent.mkdir(exist_ok=True)
+            copyfile(work / name, bundle / name)
+
+
+def check_row(case, row, stage):
+    expected = {k: v for k, v in case.items() if k not in ("names", "cached")}
+    actual = {k: v for k, v in row.items() if k not in ("audio", "quality", "heard")}
+    if actual != expected or type(row["index"]) is not int:
+        raise ValueError("Unexpected prompt, order, or group")
+    names = case["names"]
+    if list(row.get("audio", {})) != [n for n in names if n != "teacher"]:
+        raise ValueError("Missing or unexpected audio measures")
+    for metrics in row["audio"].values():
+        for key in ("ms", "rms", "peak", "rail"):
+            value = metrics.get(key)
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError("Invalid audio measures")
+        if not 0 < metrics["rms"] <= metrics["peak"] <= 1 or type(metrics["rail"]) is not int:
+            raise ValueError("Invalid signal level")
+    heard = row.get("heard", {})
+    if list(heard) != list(dict.fromkeys(names + (["base"] if "cached" in case else []))):
+        raise ValueError("Missing or unexpected speech candidates")
+    if "cached" in case and heard["base"] != case["cached"]:
+        raise ValueError("Baseline transcript changed")
+    for engines in heard.values():
+        if engines.keys() != t.bench.ENGINES.keys() or any(not isinstance(s, str) for s in engines.values()):
+            raise ValueError("Missing recognizer result")
+    if stage != "regression":
+        if list(row.get("quality", {})) != names:
+            raise ValueError("Incomplete quality panel")
+        for metrics in row["quality"].values():
+            for key in (("utmos", "equalEdges") if stage == "fresh" else ("utmos",)):
+                score = metrics.get(key)
+                if type(score) not in (float, int) or not 1 <= score <= 5:
+                    raise ValueError("Invalid predicted quality")
+
+
+def assemble(lane, stage, cases, bundles):
+    # Preserve the original global ordering for paired sampling and tie breaks.
+    parts = len(bundles)
+    identity(lane, 0, parts)
+    rows = [None] * len(cases)
+    for part, bundle in enumerate(bundles):
+        header = bundle.get("header", {})
+        if (header != identity(lane, part, parts) or type(header["part"]) is not int
+                or type(header["parts"]) is not int):
+            raise ValueError("Mismatched run, revision, or partition")
+        for i, row in zip(range(part, len(cases), parts), bundle["rows"], strict=True):
+            check_row(cases[i], row, stage)
+            rows[i] = row
+    return rows
+
+
+def collect(root, lane, parts):
+    identity(lane, 0, parts)
+    paths = [root / f"slice-phase-{lane}-{i}" for i in range(parts)]
+    if set(root.iterdir()) != set(paths):
+        raise ValueError("Incomplete or unexpected partition set")
+    work = paths[0]
+    stage, models, cases = panel(work, lane)
+    rows = assemble(lane, stage, cases, [t.load(p, "results") for p in paths])
+    if stage == "develop":
+        pins, configs = models
+        report = dict(models=pins, **shape.development_report(configs, rows))
+    else:
+        winner, comparison = models
+        if stage == "fresh":
+            report = shape_check.confirm_report(winner, rows, lane == "holdback")
+        else:
+            report = shape_check.regression_report(winner, comparison, rows)
+        report["selectionRun"] = t.load(work / "out", "locked")["run"]
+    phase.save(work, lane, report)
+
+
+if __name__ == "__main__":
+    _, command, root, lane, parts, *extra = sys.argv
+    if command == "measure" and len(extra) == 1:
+        measure(Path(root).resolve(), lane, int(extra[0]), int(parts))
+    elif command == "collect" and not extra:
+        collect(Path(root).resolve(), lane, int(parts))
+    else:
+        raise ValueError("Expected measure ROOT LANE PARTS PART or collect ROOT LANE PARTS")

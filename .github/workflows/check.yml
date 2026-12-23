@@ -1,5 +1,8 @@
 name: Check
 on: [pull_request, push]
+concurrency:
+  group: voxel-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

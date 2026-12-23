@@ -5,6 +5,12 @@ on:
       lane:
         type: string
         required: true
+      part:
+        type: number
+        default: 0
+      parts:
+        type: number
+        default: 1
 permissions:
   contents: read
   actions: read
@@ -16,6 +22,9 @@ jobs:
     env:
       SHAPE: ${{ contains(fromJSON('["phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
+      PART: ${{ inputs.part }}
+      PARTS: ${{ inputs.parts }}
+      CONTROL: ${{ contains(fromJSON('["phase-scale","phase-register","phase-winner","phase-range"]'), inputs.lane) }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
@@ -38,7 +47,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: '51241943559'
-          pattern: '{ridge-features,adaptation,coverage}'
+          pattern: ${{ (env.CONTROL == 'true' || (inputs.parts > 1 && inputs.lane != 'phase-again' && inputs.lane != 'phase-recheck')) && 'adaptation' || '{ridge-features,adaptation,coverage}' }}
           merge-multiple: true
           path: ${{ runner.temp }}/work/cache
       - name: Restore the selected candidates from this run
@@ -123,6 +132,7 @@ jobs:
           curl -fsSL --retry 2 https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict -o cmudict.dict
           echo '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22  cmudict.dict' | sha256sum -c -
       - name: Install CPU decoders and the teacher for validation
+        if: env.CONTROL != 'true'
         run: |
           python -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           if [ "$LANE" = phase-envelope ] || [ "$LANE" = phase-mask ] || [ "$LANE" = phase-held ] || [ "$LANE" = phase-holdback ] || [ "$LANE" = phase-cross ] || [ "$LANE" = validate ] || [ "$LANE" = lab-final ] || [ "$LANE" = phase-oracle ] || [ "$LANE" = phase-confirm ]; then
@@ -212,9 +222,21 @@ jobs:
             cp "$work/tuned/dynamic.json" "$work/out/"
           fi
           cp "$work/models/"{source,sources,context-net,recurrent,dilated}.json "$work/out/"
-          python -m pip install --quiet onnxruntime==1.20.1
-          CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs
-          python -m unittest training.test_shape training.test_shape_select training.test_shape_audit training.test_shape_compare
+          if [ "$CONTROL" != true ]; then
+            python -m pip install --quiet onnxruntime==1.20.1
+          fi
+          if [ "$PART" = 0 ]; then
+            CMUDICT="$work/cmudict.dict" node --test training/shape-*.test.mjs
+            python -m unittest training.test_shape training.test_shape_select training.test_shape_audit training.test_shape_compare training.test_sweep_plan training.test_sweep
+          fi
+          if [ "$PARTS" -gt 1 ]; then
+            case "$LANE" in
+              phase-held|phase-again|phase-holdback|phase-recheck)
+                if [ "$PART" = 0 ]; then python -m unittest training.test_shape_check; fi ;;
+            esac
+            python training/sweep.py measure "$work" "${LANE#phase-}" "$PARTS" "$PART"
+            exit 0
+          fi
           if [ "$LANE" = phase-refine ]; then
             python -m unittest training.test_shape_train
           fi
@@ -267,7 +289,14 @@ jobs:
         if: inputs.lane == 'validate'
         run: node training/search-controls.mjs "$RUNNER_TEMP/work"
       - uses: actions/upload-artifact@v4
-        if: success() || (failure() && (inputs.lane == 'lab-final' || inputs.lane == 'phase-confirm' || inputs.lane == 'phase-held'))
+        if: inputs.parts > 1 && success()
+        with:
+          name: slice-${{ inputs.lane }}-${{ inputs.part }}
+          path: ${{ runner.temp }}/work/partial
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: inputs.parts == 1 && (success() || (failure() && (inputs.lane == 'lab-final' || inputs.lane == 'phase-confirm' || inputs.lane == 'phase-held')))
         with:
           name: research-${{ inputs.lane }}
           path: ${{ runner.temp }}/work/out
