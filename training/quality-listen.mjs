@@ -12,6 +12,8 @@ const template = readFileSync(
   new URL("quality-listen.html", import.meta.url),
   "utf8",
 );
+if (!template.includes("media-src blob:"))
+  throw Error("The listening test must allow local audio blobs.");
 const tag = '<script id="trials" type="application/json">[]</script>';
 if (template.split(tag).length !== 2)
   throw Error("Missing the listening test data slot.");
