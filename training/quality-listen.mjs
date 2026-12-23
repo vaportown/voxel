@@ -28,8 +28,7 @@ function clip(samples) {
   const rms = Math.sqrt(power / samples.length);
   return {
     limit: (rms * 0.94) / peak,
-    url: (target) =>
-      "data:audio/wav;base64," +
+    base64: (target) =>
       Buffer.from(wav(samples.map((x) => x * (target / rms)))).toString(
         "base64",
       ),
@@ -55,8 +54,8 @@ for (const [mode, line, profile] of [
     trials.push({
       mode,
       control,
-      original: neutral.url(target),
-      changed: changed.url(target),
+      original: neutral.base64(target),
+      changed: changed.base64(target),
     });
   }
 }
