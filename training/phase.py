@@ -78,7 +78,7 @@ def metrics(rows):
 
 def develop(work, lane):
     configs = json.loads(subprocess.check_output(["node", "phase-render.mjs", "grid"], cwd=t.HERE))[lane]
-    if lane == "aligned":
+    if lane in ("aligned", "impulses", "details"):
         if sha256((work / "out/context-net.json").read_bytes()).hexdigest() != CONTEXT:
             raise ValueError("Unexpected regenerated weights")
     if lane in ("wide", "gru", "conv"):
@@ -86,7 +86,7 @@ def develop(work, lane):
         trainer = "fit" if lane == "wide" else lane
         t.command(sys.executable, f"phase_{trainer}.py", work)
     controls = ["d2", "incumbent"]
-    if lane == "aligned":
+    if lane in ("aligned", "impulses", "details"):
         controls.append("n5")
     rows = render(work, "develop", prompts([*controls, *configs]))
     rating(work, "develop", rows, range(0, len(rows), 2))

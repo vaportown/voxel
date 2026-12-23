@@ -10,6 +10,8 @@ import { predictWide, wide } from "./phase-wide.mjs";
 import { predictRecurrent } from "./phase-gru.mjs";
 import { predictDilated } from "./phase-conv.mjs";
 import { pulses, pulse } from "./phase-pulse.mjs";
+import { impulses, impulse } from "./phase-impulse.mjs";
+import { contrast, details } from "./phase-detail.mjs";
 import { filters, filtered } from "./phase-filter.mjs";
 
 function sequence(prefix) {
@@ -28,14 +30,16 @@ const aligned = {
   a4: { gain: 1, correction: 2, follow: true },
   a5: { gain: 1.35, correction: 1, follow: true },
 };
-export const families = { wide, blends, synths, pulses, filters, gru, conv, aligned };
+export const families = { wide, blends, synths, pulses, filters, gru, conv, aligned, impulses, details };
 
 export function renderer(work) {
   const load = name => JSON.parse(readFileSync(join(work, name + ".json")));
   const prior = predictor(load("prior/w12"));
   const model = load("out/source"), d2 = load("out/sources").d2;
+  const refinements = Object.fromEntries([...Object.keys(impulses), ...Object.keys(details)]
+    .map(k => [k, wide.n5]));
   const models = [
-    [{ ...wide, ...aligned }, "context-net", predictWide],
+    [{ ...wide, ...aligned, ...refinements }, "context-net", predictWide],
     [gru, "recurrent", predictRecurrent],
     [conv, "dilated", predictDilated],
   ];
@@ -48,6 +52,11 @@ export function renderer(work) {
       const prediction = predictors.get(file)(inputs, inputs.map(prior), gain);
       if (correction)
         shapeSource(source, prediction, inputs, model, { ...d2, amount: correction });
+      if (Object.hasOwn(impulses, name)) return impulse(source, inputs, prediction, impulses[name]);
+      if (Object.hasOwn(details, name)) {
+        const adjusted = contrast(inputs, prediction, details[name]);
+        return details[name].follow ? filtered(source, inputs, adjusted, filters.f2) : adjusted;
+      }
       if (settings[name].follow) return filtered(source, inputs, prediction, filters.f2);
       return prediction;
     }

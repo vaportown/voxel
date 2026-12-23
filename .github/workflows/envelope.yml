@@ -6,7 +6,7 @@ on:
         type: choice
         description: Training reference
         default: envelope
-        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence]
+        options: [envelope, speech, singing, both, conversation, variants, trajectory, context, song, pairs, delivery, clarity, student, contacts, quality, judge, audit, adapt, heldout, phrases, research, research-classic, lab, lab-pitch, lab-harmonics, phase, phase-probe, phase-sequence, phase-refine]
       replay:
         description: Optional Contacts feature run ID for adapt
         type: string
@@ -23,7 +23,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases' && inputs.model != 'research' && inputs.model != 'research-classic' && inputs.model != 'lab' && inputs.model != 'lab-harmonics' && inputs.model != 'phase' && inputs.model != 'phase-probe' && inputs.model != 'phase-sequence'
+    if: github.event.repository.private == false && inputs.model != 'contacts' && inputs.model != 'quality' && inputs.model != 'judge' && inputs.model != 'audit' && inputs.model != 'adapt' && inputs.model != 'heldout' && inputs.model != 'phrases' && inputs.model != 'research' && inputs.model != 'research-classic' && inputs.model != 'lab' && inputs.model != 'lab-harmonics' && inputs.model != 'phase' && inputs.model != 'phase-probe' && inputs.model != 'phase-sequence' && inputs.model != 'phase-refine'
     timeout-minutes: ${{ (inputs.model == 'student' || inputs.model == 'clarity' || inputs.model == 'delivery' || inputs.model == 'song' || inputs.model == 'context') && 10 || inputs.model == 'trajectory' && 8 || (inputs.model == 'conversation' || inputs.model == 'pairs') && 5 || 3 }}
     runs-on: ubuntu-latest
     env:
@@ -627,6 +627,18 @@ jobs:
       fail-fast: false
       matrix:
         lane: [gru, conv, aligned]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/research.yml
+    with:
+      lane: phase-${{ matrix.lane }}
+  phase-refine:
+    if: github.event.repository.private == false && inputs.model == 'phase-refine'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [impulses, details]
     permissions:
       contents: read
       actions: read

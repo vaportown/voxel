@@ -31,7 +31,7 @@ def observations(report):
     if not isinstance(report, dict):
         raise ValueError("Expected a fresh report")
     winner, rows = report.get("winner"), report.get("rows")
-    if not isinstance(winner, str) or not re.fullmatch(r"[ngchpfai][0-5]|[gc][67]|b[0-9]|v[0-3]", winner):
+    if not isinstance(winner, str) or not re.fullmatch(r"[ngchpfaim][0-5]|[gc][67]|b[0-9]|v[0-3]", winner):
         raise ValueError("Invalid candidate ID")
     if not isinstance(rows, list) or len(rows) != 48:
         raise ValueError("Expected 48 fresh rows")
