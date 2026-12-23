@@ -20,28 +20,30 @@ DURATIONS = (300, 500)
 NAMES = (phase.BASE, "upper", "thirdNotch", "lowNotch", "wideNotch")
 
 
-def prompts():
-    panel = json.loads(subprocess.check_output(["node", "lyric.mjs", "grid"], cwd=t.HERE))
+def prompts(split="lyric"):
+    panel = json.loads(subprocess.check_output(["node", "lyric.mjs", "grid", split], cwd=t.HERE))
+    filters = panel["filters"]
+    names = (*NAMES[:2], *filters)
     rows = panel["rows"]
     lyrics = [r["text"] for r in rows[:12]]
     expected = [(text, p, d) for p in PITCHES for d in DURATIONS for text in lyrics]
-    if (tuple(panel["filters"]) != NAMES[2:] or len(set(lyrics)) != 12
+    if (names != (NAMES if split == "lyric" else (*NAMES[:2], "lowNotch")) or len(set(lyrics)) != 12
             or [r["index"] for r in rows] != list(range(48))
             or [(r["text"], r["pitch"], r["ms"]) for r in rows] != expected):
-        raise ValueError("Expected three filters and twelve lyrics at both pitches and durations")
+        raise ValueError("Expected the locked filters and twelve lyrics at both pitches and durations")
     for row in rows:
-        row.update(set="lyric", names=NAMES)
-    return rows, panel["filters"]
+        row.update(set=split, names=names)
+    return rows, filters
 
 
-def measure(work, rows):
+def measure(work, rows, split, names):
     import numpy as np
-    phase.measure(work, "lyric", rows, NAMES)
+    phase.measure(work, split, rows, names)
     for i, row in enumerate(rows):
         centers, oscillator = np.asarray(row["times"]), np.asarray(row["oscillator"])
         row.update(local={}, thirdDb={})
-        for name in NAMES:
-            signal = np.fromfile(work / f"lyric-{i}-{name}.f32", dtype="<f4")
+        for name in names:
+            signal = np.fromfile(work / f"{split}-{i}-{name}.f32", dtype="<f4")
             row["local"][name] = shape_anchor.local(signal, centers, oscillator)
             row["thirdDb"][name] = phase.third_energy(signal, centers, oscillator)
             row["audio"][name].update(peak=float(np.max(np.abs(signal))),
@@ -62,10 +64,10 @@ def diagnostics(stats, rows):
     return stats
 
 
-def summary(rows):
-    result = phase.summary(rows, NAMES)
+def summary(rows, names=NAMES):
+    result = phase.summary(rows, names)
     result["vsUpper"] = {n: {e: rescore.compare(rows, n, "upper", e) for e in t.bench.ENGINES}
-                         for n in NAMES[2:]}
+                         for n in names[2:]}
     diagnostics(result["stats"], rows)
     result["byScore"] = {}
     for p in PITCHES:
@@ -73,28 +75,31 @@ def summary(rows):
         diagnostics(result["byPitch"][str(p)], register)
         for d in DURATIONS:
             group = [r for r in register if r["ms"] == d]
-            stats = diagnostics(phase.statistics(group, NAMES), group)
+            stats = diagnostics(phase.statistics(group, names), group)
             result["byScore"][f"{p}-{d}"] = dict(scores=t.summarize(group, baseline="upper"),
                                                   stats=stats)
     return result
 
 
-def main(work):
+def main(work, split="lyric"):
     import parselmouth
     out = work / "out"
     out.mkdir(exist_ok=True)
-    rows, filters = prompts()
+    rows, filters = prompts(split)
+    names = rows[0]["names"]
     t.quality96.prefetch(work)
-    t.run(work, "lyric", rows, renderer="lyric.mjs")
-    measure(work, rows)
-    result = summary(rows)
-    t.bench.save(out / "lyric.json", dict(commit=os.getenv("GITHUB_SHA"),
+    t.run(work, split, rows, renderer="lyric.mjs")
+    measure(work, rows, split, names)
+    result = summary(rows, names)
+    t.bench.save(out / f"{split}.json", dict(commit=os.getenv("GITHUB_SHA"),
                  praat=parselmouth.PRAAT_VERSION, filters=filters, rows=rows, **result))
-    for name in NAMES:
+    for name in names:
         p = result["stats"][name]
         edits = {e: v["word_edits"] for e, v in result["scores"][name].items()}
         print(name, edits, "pitch failures", p["failed"], "of", p["frames"], flush=True)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["confirm"]):
+        raise ValueError("Expected WORK and optional confirm")
+    main(Path(sys.argv[1]).resolve(), "lyric-confirm" if sys.argv[2:] else "lyric")

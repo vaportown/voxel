@@ -27,14 +27,29 @@ class Lyric(unittest.TestCase):
         self.assertEqual(result["diagnostics"]["local"]["failed"], 2)
         self.assertEqual(result["medianThirdDb"], -21)
 
+    def test_confirmation_locks_low_notch_and_uses_new_lyrics(self):
+        development, filters = lyric.prompts()
+        rows, selected = lyric.prompts("lyric-confirm")
+        self.assertEqual(selected, {"lowNotch": filters["lowNotch"]})
+        self.assertEqual({r["names"] for r in rows}, {("speechCore", "upper", "lowNotch")})
+        self.assertEqual({r["set"] for r in rows}, {"lyric-confirm"})
+        self.assertFalse({r["text"] for r in development} & {r["text"] for r in rows})
+        self.assertEqual(len(rows), 48)
+
     @unittest.skipUnless(find_spec("numpy"), "Requires NumPy")
     def test_per_condition_counts_and_grouped_transcript_pairs(self):
-        rows, _ = lyric.prompts()
+        for split in ("lyric", "lyric-confirm"):
+            with self.subTest(split=split):
+                self.check_scores(split)
+
+    def check_scores(self, split):
+        rows, filters = lyric.prompts(split)
+        names = rows[0]["names"]
         for r in rows:
             changed = r["pitch"] == 65 and r["ms"] == 500
             r.update(targets=[450, 450], tracks={}, thirdDb={}, oddHalfDb={}, audio={}, heard={}, local={})
-            for n in lyric.NAMES:
-                altered = changed and n == "wideNotch"
+            for n in names:
+                altered = changed and n == "lowNotch"
                 hz = [450, 150 if altered else 450]
                 r["tracks"][n] = hz
                 r["thirdDb"][n] = r["oddHalfDb"][n] = [-30, -35]
@@ -42,11 +57,12 @@ class Lyric(unittest.TestCase):
                 r["local"][n] = dict(hz=hz, similarity=[[.9, .8, .7]]*2)
                 text = r["text"][:-1].lower()
                 r["heard"][n] = dict(ctc=text, whisper=text + (" word" if altered else ""))
-        result = lyric.summary(rows)
-        self.assertEqual(result["vsUpper"]["wideNotch"]["whisper"]["groups"], 12)
-        self.assertEqual(result["stats"]["wideNotch"]["failed"], 12)
+        result = lyric.summary(rows, names)
+        self.assertEqual(set(result["vsUpper"]), set(filters))
+        self.assertEqual(result["vsUpper"]["lowNotch"]["whisper"]["groups"], 12)
+        self.assertEqual(result["stats"]["lowNotch"]["failed"], 12)
         for condition, block in result["byScore"].items():
             expected = 12 if condition == "65-500" else 0
-            self.assertEqual(block["stats"]["wideNotch"]["third"], expected)
-            self.assertEqual(block["scores"]["wideNotch"]["whisper"]["word_edits"], expected)
-            self.assertEqual(block["scores"]["wideNotch"]["ctc"]["word_edits"], 0)
+            self.assertEqual(block["stats"]["lowNotch"]["third"], expected)
+            self.assertEqual(block["scores"]["lowNotch"]["whisper"]["word_edits"], expected)
+            self.assertEqual(block["scores"]["lowNotch"]["ctc"]["word_edits"], 0)

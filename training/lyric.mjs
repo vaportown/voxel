@@ -23,16 +23,33 @@ const lyrics = [
   "Come watch the moon with me.",
 ];
 
-export function grid() {
+const confirmation = [
+  "Leave the window open tonight.",
+  "Will our words sound different?",
+  "I love that little room.",
+  "We sing outside at night.",
+  "Love keeps the music bright.",
+  "Listen to my first song.",
+  "Where did the lights go?",
+  "An evening by the water.",
+  "She left her blue guitar.",
+  "Our dream is almost over.",
+  "The train came home at noon.",
+  "Our love is music.",
+];
+
+export function grid(split = "lyric") {
+  if (!["lyric", "lyric-confirm"].includes(split)) throw Error("Unknown lyric panel");
+  const confirm = split === "lyric-confirm";
   const rows = [];
-  const tune = [0, 3, 7, 9, 5, 2, 3, 0];
+  const tune = confirm ? [0, 2, 5, 9, 7, 4, 2, 0] : [0, 3, 7, 9, 5, 2, 3, 0];
   for (const pitch of [53, 65]) {
     for (const ms of [300, 500]) {
-      for (const text of lyrics) {
+      for (const text of confirm ? confirmation : lyrics) {
         const score = speech(text);
         if (score.guesses.length) throw Error("Missing pronunciation for " + score.guesses);
         const line = score.line.map(([, , ipa], j) => [pitch + tune[j % tune.length], ms / 1000, ipa]);
-        line.push([line.at(-1)[0] - 3, .7 * ms / 1000, "-"]);
+        line.push([line.at(-1)[0] + (confirm ? 2 : -3), .7 * ms / 1000, "-"]);
         rows.push({ text, pitch, ms, line });
       }
     }
@@ -50,6 +67,11 @@ export const filters = {
   lowNotch: { harmonics: 3, halves: true },
   wideNotch: { harmonics: 6, halves: true },
 };
+
+// Lock one filter for the second panel before decoding any of its lyrics.
+function panelFilters(split) {
+  return split === "lyric-confirm" ? { lowNotch: filters.lowNotch } : filters;
+}
 
 // Six oscillator cycles put integer harmonics, half offsets, and both
 // third offsets in separate Fourier bins. Integrate in cycles so a glide
@@ -115,7 +137,9 @@ export function subtract(pcm, cycles, groups, { harmonics, halves }) {
 
 function render(work, split, part) {
   const rows = JSON.parse(readFileSync(join(work, split + ".json")));
-  const cases = grid(), output = {};
+  const cases = grid(split), output = {};
+  const selected = panelFilters(split);
+  const names = ["speechCore", "upper", ...Object.keys(selected)];
   for (let i = Number(part); i < rows.length; i += 4) {
     const { line, text, pitch, ms } = cases[i];
     if (text !== rows[i].text || pitch !== rows[i].pitch || ms !== rows[i].ms)
@@ -124,9 +148,10 @@ function render(work, split, part) {
     const base = singVariants(line).speechCore;
     const upper = correct(base.pcm, cycles, groups, "upper");
     const metrics = {};
-    for (const name of rows[i].names) {
+    if (JSON.stringify(rows[i].names) !== JSON.stringify(names)) throw Error("Unexpected lyric voices");
+    for (const name of names) {
       const pcm = name === "speechCore" ? base.pcm : name === "upper" ? upper :
-        subtract(upper, cycles, groups, filters[name]);
+        subtract(upper, cycles, groups, selected[name]);
       if (pcm.length !== cycles.length - 1 || !pcm.every(v => Math.abs(v) <= 1))
         throw Error("Invalid lyric render");
       metrics[name] = name === "speechCore" ? base.metrics : songMetrics(line, pcm, groups);
@@ -139,7 +164,8 @@ function render(work, split, part) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === "grid") {
-    const rows = grid().map(({ text, pitch, ms }, index) => ({ text, pitch, ms, index }));
-    console.log(JSON.stringify({ filters, rows }));
+    const split = process.argv[3];
+    const rows = grid(split).map(({ text, pitch, ms }, index) => ({ text, pitch, ms, index }));
+    console.log(JSON.stringify({ filters: panelFilters(split), rows }));
   } else render(...process.argv.slice(2));
 }

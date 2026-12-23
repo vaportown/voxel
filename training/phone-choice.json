@@ -1,0 +1,124 @@
+{
+  "winner": "sm2",
+  "comparison": "rp2",
+  "run": "51356810069",
+  "sha256": {
+    "context-net": "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501",
+    "recurrent": "ed45c40c3bc1d7b7d3b7913105c4b9ea61ad4ceb99b890adfe4b5ed3f9efa57e",
+    "dilated": "2297ba9f52295483b6e06359d8dd11e0dcd28c524d9d293266f51cb49a7cf80e",
+    "dynamic": "d05c3bb4a54a9d725fbc637722da7c93ce624544aed202590c58d4e00044adbe",
+    "broad-net": "f0dc23bd6b0ff5582e80c9383b450d2659dca0a13a51c69c36ec04026e25c691"
+  },
+  "settings": {
+    "pitch": "rp2",
+    "fraction": 0.5,
+    "unvoiced": 1
+  },
+  "phoneMap": "cdfec77ec45f591ca531e6163a516ba9cfd932610c668af9a865001ecdab8600",
+  "development": [
+    {
+      "id": "m4",
+      "words": 308,
+      "bounded": 68,
+      "raw": 68,
+      "characters": 126,
+      "utmos": 2.5334368497133255
+    },
+    {
+      "id": "k4",
+      "words": 308,
+      "bounded": 57,
+      "raw": 57,
+      "characters": 100,
+      "utmos": 2.661598396797975
+    },
+    {
+      "id": "rp2",
+      "words": 308,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 104,
+      "utmos": 2.7394237940510116
+    },
+    {
+      "id": "uv2",
+      "words": 308,
+      "bounded": 53,
+      "raw": 53,
+      "characters": 110,
+      "utmos": 2.771876265605291
+    },
+    {
+      "id": "ph0",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 105,
+      "utmos": 2.7327992419401803
+    },
+    {
+      "id": "ph1",
+      "words": 308,
+      "bounded": 56,
+      "raw": 56,
+      "characters": 111,
+      "utmos": 2.719524542490641
+    },
+    {
+      "id": "ph2",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 108,
+      "utmos": 2.7329450423518815
+    },
+    {
+      "id": "ph3",
+      "words": 308,
+      "bounded": 59,
+      "raw": 59,
+      "characters": 113,
+      "utmos": 2.7063751642902694
+    },
+    {
+      "id": "ph4",
+      "words": 308,
+      "bounded": 55,
+      "raw": 55,
+      "characters": 117,
+      "utmos": 2.766033709049225
+    },
+    {
+      "id": "sm0",
+      "words": 308,
+      "bounded": 51,
+      "raw": 51,
+      "characters": 103,
+      "utmos": 2.7530905082821846
+    },
+    {
+      "id": "sm1",
+      "words": 308,
+      "bounded": 54,
+      "raw": 54,
+      "characters": 104,
+      "utmos": 2.7578475972016654
+    },
+    {
+      "id": "sm2",
+      "words": 308,
+      "bounded": 49,
+      "raw": 49,
+      "characters": 107,
+      "utmos": 2.7851166973511376
+    },
+    {
+      "id": "sm3",
+      "words": 308,
+      "bounded": 50,
+      "raw": 50,
+      "characters": 109,
+      "utmos": 2.7899802972873053
+    }
+  ]
+}

@@ -24,15 +24,23 @@ test("each lyric has measurable notes and independent word triples", () => {
     "lab-lines", "lab-lyrics", "phase-lines", "shape-lines", "practice", "corpus"])
     collect(JSON.parse(readFileSync(new URL(file + ".json", import.meta.url))));
   for (const { text } of [...phase("test"), ...phase("thirds"), ...melody()]) collect(text);
-  const cases = grid();
-  for (const { text } of cases.slice(0, 12)) {
-    for (const t of triples(text)) {
-      assert.ok(!used.has(t), t);
-      used.add(t);
+  for (const split of ["lyric", "lyric-confirm"]) {
+    const cases = grid(split);
+    for (const { text } of cases.slice(0, 12)) {
+      for (const t of triples(text)) {
+        assert.ok(!used.has(t), t);
+        used.add(t);
+      }
+    }
+    for (const { line, pitch } of cases) {
+      assert.ok([...nuclei(plan(line)).values()].some(g => g.notes.length));
+      assert.deepEqual(line.slice(0, 5).map(([n]) => n - pitch),
+        split === "lyric" ? [0, 3, 7, 9, 5] : [0, 2, 5, 9, 7]);
+      assert.equal(line.at(-1)[2], "-");
+      assert.equal(line.at(-1)[0] - line.at(-2)[0], split === "lyric" ? -3 : 2);
     }
   }
-  for (const { line } of cases)
-    assert.ok([...nuclei(plan(line)).values()].some(g => g.notes.length));
+  assert.throws(() => grid("unknown"));
 });
 
 test("the three filters isolate their partials and preserve edges, low notes, and vowel power", () => {

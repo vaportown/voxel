@@ -12,8 +12,8 @@ else:
     import phase, shape, shape_check, tournament as t
 
 
-FRESH = ("held", "holdback")
-REGRESSION = ("again", "recheck")
+FRESH = ("held", "holdback", "newtext")
+REGRESSION = ("again", "recheck", "backtest")
 
 
 def prefetch(work, bundle):
@@ -32,9 +32,10 @@ def panel(work, lane):
     """Rebuild the full case list in both worker and collector from pinned inputs."""
     if lane in FRESH + REGRESSION:
         holdback = lane in ("holdback", "recheck")
-        names = shape_check.verify(work, holdback)
+        clarity = lane in ("newtext", "backtest")
+        names = shape_check.verify(work, holdback, clarity=clarity)
         if lane in FRESH:
-            return "fresh", names, shape_check.confirm_cases(names[0], holdback)
+            return "fresh", names, shape_check.confirm_cases(names[0], holdback, clarity=clarity)
         for name in ("plan.json", "adapt-report.json"):
             if sha256((work / "cache" / name).read_bytes()).hexdigest() != t.PINS[name]:
                 raise ValueError("Wrong regression metadata")
@@ -81,7 +82,7 @@ def measure(work, lane, part, parts):
                  "out/recurrent.json", "out/dilated.json"]
         if stage == "regression":
             files.extend(["cache/plan.json", "cache/adapt-report.json"])
-        if lane == "guide":
+        if lane == "guide" or (lane in ("newtext", "backtest") and (work / "out/broad-net.json").exists()):
             files.append("out/broad-net.json")
         for name in files:
             (bundle / name).parent.mkdir(exist_ok=True)
@@ -151,7 +152,7 @@ def collect(root, lane, parts):
     else:
         winner, comparison = models
         if stage == "fresh":
-            report = shape_check.confirm_report(winner, rows, lane == "holdback")
+            report = shape_check.confirm_report(winner, rows, lane == "holdback", clarity=lane == "newtext")
         else:
             report = shape_check.regression_report(winner, comparison, rows)
         report["selectionRun"] = t.load(work / "out", "locked")["run"]
