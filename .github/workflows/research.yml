@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-guide","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
+      SHAPE: ${{ contains(fromJSON('["phase-tract","phase-newtext","phase-backtest","phase-guide","phase-lyric","phase-bass","phase-reprise","phase-phonetics","phase-vowels","phase-sustain","phase-accents","phase-clarity","phase-sequence","phase-strength","phase-refine","phase-split","phase-anchor","phase-mask","phase-envelope","phase-cross","phase-scale","phase-melody","phase-duel","phase-combine","phase-localized","phase-held","phase-again","phase-register","phase-broad","phase-winner","phase-edges","phase-cues","phase-weights","phase-voicing","phase-range","phase-holdback","phase-recheck","phase-ranges"]'), inputs.lane) }}
       LANE: ${{ inputs.lane }}
       PART: ${{ inputs.part }}
       PARTS: ${{ inputs.parts }}
@@ -285,17 +285,22 @@ jobs:
               python -m pip install --quiet praat-parselmouth==0.4.5
               python -m unittest training.test_shape_oracle
               python training/shape_oracle.py "$work" "${LANE#phase-}" ;;
-            phase-lyric|phase-reprise|phase-bass)
+            phase-lyric|phase-reprise|phase-bass|phase-sustain)
               python -m pip install --quiet praat-parselmouth==0.4.5
               python -m unittest training.test_lyric
               node --test training/lyric.test.mjs training/lyric-replay.test.mjs
-              if [ "$LANE" = phase-bass ]; then
+              if [ "$LANE" = phase-sustain ]; then
+                python training/lyric.py "$work" range
+              elif [ "$LANE" = phase-bass ]; then
                 python training/lyric.py "$work" bass
               elif [ "$LANE" = phase-reprise ]; then
                 python training/lyric.py "$work" confirm
               else
                 python training/lyric.py "$work"
               fi ;;
+            phase-vowels)
+              python -m unittest training.test_word_fit
+              python training/word_fit.py "$work" ;;
             phase-phonetics)
               python training/phone_map.py "$work" ;;
             phase-broad)

@@ -28,7 +28,12 @@ test("each lyric has measurable notes and independent word triples", () => {
     ["lyric", [0, 3, 7, 9, 5], -3],
     ["lyric-confirm", [0, 2, 5, 9, 7], 2],
     ["lyric-bass", [0, 5, 3, 2, 4], 1],
+    ["lyric-range", [0, 4, 7, 2, 6], -2],
   ]) {
+    if (split === "lyric-range") {
+      for (const file of ["clarity-panel", "clarity-targets", "shape-holdback", "shape-range", "phone-map"])
+        collect(JSON.parse(readFileSync(new URL(file + ".json", import.meta.url))));
+    }
     const cases = grid(split);
     assert.equal(cases.length, 48);
     for (const { text } of cases.slice(0, 12)) {
@@ -45,6 +50,11 @@ test("each lyric has measurable notes and independent word triples", () => {
     }
   }
   assert.throws(() => grid("unknown"));
+});
+
+test("the fourth panel transfers the selected bass filter without retuning", () => {
+  const { lowNotch, fullDepth } = panelFilters("lyric-bass");
+  assert.deepEqual(panelFilters("lyric-range"), { lowNotch, fullDepth });
 });
 
 test("the three filters isolate their partials and preserve edges, low notes, and vowel power", () => {

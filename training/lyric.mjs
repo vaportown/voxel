@@ -53,10 +53,26 @@ const bass = [
   "Let us dream of music.",
 ];
 
+const range = [
+  "At noon we left home.",
+  "Did she hear my music?",
+  "Another voice can sing tonight.",
+  "Love is an open door.",
+  "Bring your music home today.",
+  "Morning feels like another dream.",
+  "My sister came over tonight.",
+  "Anyone can dream of home.",
+  "Come hear my little song.",
+  "Who will sing before me?",
+  "Two bright lights are shining.",
+  "Does your guitar sound different?",
+];
+
 const panels = {
   lyric: { texts: lyrics, tune: [0, 3, 7, 9, 5, 2, 3, 0], tie: -3 },
   "lyric-confirm": { texts: confirmation, tune: [0, 2, 5, 9, 7, 4, 2, 0], tie: 2 },
   "lyric-bass": { texts: bass, tune: [0, 5, 3, 2, 4, 0, 2, 4], tie: 1 },
+  "lyric-range": { texts: range, tune: [0, 4, 7, 2, 6, 3, 5, 2], tie: -2 },
 };
 
 export function grid(split = "lyric") {
@@ -92,10 +108,13 @@ export function panelFilters(split = "lyric") {
   const { lowNotch } = filters;
   if (split === "lyric") return filters;
   if (split === "lyric-confirm") return { lowNotch };
+  // Test the depth selected on the bass panel against its original baseline.
+  const fullDepth = { ...lowNotch, lowDepth: 1 };
+  if (split === "lyric-range") return { lowNotch, fullDepth };
   if (split === "lyric-bass") return {
     lowNotch,
     halfDepth: { ...lowNotch, lowDepth: .5 },
-    fullDepth: { ...lowNotch, lowDepth: 1 },
+    fullDepth,
   };
   throw Error("Unknown lyric panel");
 }
