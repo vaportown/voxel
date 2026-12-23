@@ -20,6 +20,9 @@ PARENTS = {
 }
 
 
+CONTEXT = "4350d0cc5fe380bf9748bafd7ade8212d838a1cea43df35fa127504805d05501"
+
+
 def verify(work):
     for file, digest in PARENTS.items():
         if sha256((work / file).read_bytes()).hexdigest() != digest:
@@ -75,10 +78,17 @@ def metrics(rows):
 
 def develop(work, lane):
     configs = json.loads(subprocess.check_output(["node", "phase-render.mjs", "grid"], cwd=t.HERE))[lane]
-    if lane == "wide":
+    if lane == "aligned":
+        if sha256((work / "out/context-net.json").read_bytes()).hexdigest() != CONTEXT:
+            raise ValueError("Unexpected regenerated weights")
+    if lane in ("wide", "gru", "conv"):
         t.check(work / "cache")
-        t.command(sys.executable, "phase_fit.py", work)
-    rows = render(work, "develop", prompts(["d2", "incumbent", *configs]))
+        trainer = "fit" if lane == "wide" else lane
+        t.command(sys.executable, f"phase_{trainer}.py", work)
+    controls = ["d2", "incumbent"]
+    if lane == "aligned":
+        controls.append("n5")
+    rows = render(work, "develop", prompts([*controls, *configs]))
     rating(work, "develop", rows, range(0, len(rows), 2))
     result = metrics(rows)
     order = sorted(configs, key=result["ranks"].get)
@@ -88,7 +98,10 @@ def develop(work, lane):
 
 def save(work, lane, data):
     data.update(commit=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"], parents=PARENTS)
-    t.bench.save(work / "out" / (lane + ".json"), data)
+    path = work / "out" / (lane + ".json")
+    if path.exists():
+        raise FileExistsError("The phase report would replace another artifact")
+    t.bench.save(path, data)
 
 
 def pace(work):

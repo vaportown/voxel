@@ -67,6 +67,14 @@ jobs:
           run-id: '51245570221'
           name: research-validate
           path: ${{ runner.temp }}/work/prior
+      - name: Restore the fitted context model
+        if: inputs.lane == 'phase-aligned'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '51335491340'
+          name: research-phase-regression
+          path: ${{ runner.temp }}/work/verified
       - name: Restore the original development measurements
         if: inputs.lane == 'phase-regression'
         uses: actions/download-artifact@v4
@@ -151,8 +159,14 @@ jobs:
         run: |
           work="$RUNNER_TEMP/work"
           cp "$work/lab/source.json" "$work/lab/sources.json" "$work/out/"
+          if [ "$LANE" = phase-aligned ]; then
+            cp "$work/verified/context-net.json" "$work/out/"
+          fi
           python -m pip install --quiet onnxruntime==1.20.1
           python -m unittest training.test_phase
+          if [ "$LANE" = phase-gru ] || [ "$LANE" = phase-conv ]; then
+            python -m unittest "training.test_phase_${LANE#phase-}"
+          fi
           CMUDICT="$work/cmudict.dict" node --test training/phase-*.test.mjs
           python training/phase.py "$work" "${LANE#phase-}"
       - name: Compare candidates

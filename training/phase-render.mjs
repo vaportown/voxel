@@ -7,24 +7,48 @@ import { shapeSource } from "./lab-source.mjs";
 import { blends, blend } from "./phase-blend.mjs";
 import { synths, synth } from "./phase-synth.mjs";
 import { predictWide, wide } from "./phase-wide.mjs";
-
+import { predictRecurrent } from "./phase-gru.mjs";
+import { predictDilated } from "./phase-conv.mjs";
 import { pulses, pulse } from "./phase-pulse.mjs";
 import { filters, filtered } from "./phase-filter.mjs";
 
-export const families = { wide, blends, synths, pulses, filters };
+function sequence(prefix) {
+  const cases = Object.fromEntries([0, 1].flatMap(correction => [0.65, 1, 1.3].map((gain, i) =>
+    [prefix + (3 * correction + i), { gain, correction }])));
+  cases[prefix + 6] = { gain: 1, correction: 1, follow: true };
+  cases[prefix + 7] = { gain: 1, correction: 1.5, follow: true };
+  return cases;
+}
+const gru = sequence("g"), conv = sequence("c");
+const aligned = {
+  a0: { gain: 1, correction: 1, follow: true },
+  a1: { gain: 0.65, correction: 1, follow: true },
+  a2: { gain: 1, correction: 1.5, follow: true },
+  a3: { gain: 1, correction: 1.5 },
+  a4: { gain: 1, correction: 2, follow: true },
+  a5: { gain: 1.35, correction: 1, follow: true },
+};
+export const families = { wide, blends, synths, pulses, filters, gru, conv, aligned };
 
 export function renderer(work) {
   const load = name => JSON.parse(readFileSync(join(work, name + ".json")));
   const prior = predictor(load("prior/w12"));
   const model = load("out/source"), d2 = load("out/sources").d2;
-  let context;
+  const models = [
+    [{ ...wide, ...aligned }, "context-net", predictWide],
+    [gru, "recurrent", predictRecurrent],
+    [conv, "dilated", predictDilated],
+  ];
+  const predictors = new Map();
   const render = lab(work, (name, source, inputs, rows) => {
-    if (Object.hasOwn(wide, name)) {
-      context ??= predictWide(load("out/context-net"));
-      const { gain, correction } = wide[name];
-      const prediction = context(inputs, inputs.map(prior), gain);
+    for (const [settings, file, factory] of models) {
+      if (!Object.hasOwn(settings, name)) continue;
+      if (!predictors.has(file)) predictors.set(file, factory(load("out/" + file)));
+      const { gain, correction } = settings[name];
+      const prediction = predictors.get(file)(inputs, inputs.map(prior), gain);
       if (correction)
         shapeSource(source, prediction, inputs, model, { ...d2, amount: correction });
+      if (settings[name].follow) return filtered(source, inputs, prediction, filters.f2);
       return prediction;
     }
     if (Object.hasOwn(filters, name)) {
@@ -41,7 +65,7 @@ export function renderer(work) {
   return (name, line, voice) => {
     if (!/^v[0-3]$/.test(name)) return render(name, line, voice);
     const ratio = Number(name[1]) & 1 ? 12 * Math.log2(150 / 175) : 0;
-    const tilt = line.map(([p, d, ipa, g]) => [p + ratio, d, ipa,
+    const tilt = line.map(([p, d, ipa, g]) => p === null ? [p, d, ipa] : [p + ratio, d, ipa,
       { ...g, pitch: g.pitch.map(v => v + ratio) }]);
     return render("d2", tilt, { ...voice, breath: Number(name[1]) & 2 ? 0.10 : 0.24 });
   };

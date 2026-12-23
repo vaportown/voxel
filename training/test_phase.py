@@ -2,12 +2,25 @@ from importlib.util import find_spec
 import json
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from . import phase, phase_fit
 
 
 class Phase(unittest.TestCase):
+    @patch.dict("os.environ", {"GITHUB_SHA": "revision", "GITHUB_RUN_ID": "421"})
+    def test_save_preserves_an_existing_model(self):
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            (work / "out").mkdir()
+            model = work / "out/wide.json"
+            model.write_text("model")
+            with self.assertRaises(FileExistsError):
+                phase.save(work, "wide", {})
+            self.assertEqual(model.read_text(), "model")
+
     def test_shared_development(self):
         rows = phase.prompts(["d2", "h0"])
         self.assertEqual(len({r["text"] for r in rows}), 24)
