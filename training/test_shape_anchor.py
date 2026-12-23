@@ -5,6 +5,12 @@ from . import shape_anchor as anchor
 
 
 class Anchor(unittest.TestCase):
+    def test_pitch_counts_follow_the_selected_voices(self):
+        rows = [dict(targets=[300, 300], tracks={n: [150, 100] for n in anchor.NAMES})]
+        stats = anchor.melody.directional({n: {} for n in anchor.NAMES}, rows)
+        for voice in anchor.NAMES:
+            self.assertEqual(stats[voice], dict(half=1, third=1))
+
     def test_digest_detects_transcript_changes(self):
         row = dict(text="Sample.", pitch=53, ms=270, heard={"upper": {"ctc": "sample", "whisper": ""}})
         original = anchor.digest([row])

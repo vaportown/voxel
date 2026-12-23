@@ -29,7 +29,7 @@ def prompts():
 
 
 def directional(stats, rows):
-    for name in NAMES:
+    for name in stats:
         offsets = [1200 * math.log2(target / f) for row in rows
                    for target, f in zip(row["targets"], row["tracks"][name], strict=True) if f > 0]
         stats[name].update(half=sum(abs(v - 1200) <= 100 for v in offsets),
