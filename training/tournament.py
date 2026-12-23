@@ -8,13 +8,14 @@ import sys
 from time import monotonic
 
 if __package__:
-    from . import benchmark96 as bench, quality96, teacher, weight_search
+    from . import benchmark96 as bench, quality96, teacher, weight_search, listening_decode
     from .contacts import command, parallel
 else:
     import benchmark96 as bench
     import quality96
     import teacher
     import weight_search
+    import listening_decode
     from contacts import command, parallel
 
 HERE = Path(__file__).parent
@@ -111,7 +112,7 @@ def worker(work, phase, part):
             heard = results[i]["heard"]
             labels = None
             if phase == "fresh" and engine == "ctc" and rows[i].get("set") == "listening":
-                labels = [rows[i][key][:-1].upper().replace(" ", "|") for key in ("text", "foil")]
+                labels = listening_decode.labels(rows[i])
                 results[i]["losses"] = {}
             for name in rows[i]["names"]:
                 fields = heard.setdefault(name, {})
@@ -120,7 +121,7 @@ def worker(work, phase, part):
                     text, (cost,) = decoder.compare(path(i, name), [label])
                     fields["loss"] = cost / len(label)
                 elif labels is not None:
-                    # Decode greedily before scoring both sentences on the same logits.
+                    # Decode greedily before scoring all alternatives on the same logits.
                     text, costs = decoder.compare(path(i, name), labels)
                     results[i]["losses"][name] = costs
                 else:

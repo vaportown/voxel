@@ -1,0 +1,58 @@
+{
+  "p": [
+    {"target": "parsley", "text": "Parsley grows beside our roses."},
+    {"target": "peanuts", "text": "Peanuts fell from his lunch bag."},
+    {"target": "panic", "text": "Panic rose among the guests."},
+    {"target": "porridge", "text": "Porridge warms me on snowy mornings."},
+    {"target": "pitcher", "text": "Has the pitcher run dry?"},
+    {"target": "possum", "text": "Did a possum leave these marks?"},
+    {"target": "powder", "text": "Will more powder dissolve in warm milk?"},
+    {"target": "poison", "text": "Will rat poison harm birds?"},
+    {"target": "peaceful", "text": "A peaceful evening followed our long drive."},
+    {"target": "pebble", "text": "One pebble rolled down the slope."},
+    {"target": "peer", "text": "Our peer shared her new idea."},
+    {"target": "person", "text": "Every person received a yellow badge."},
+    {"target": "punch", "text": "Will she serve more punch?"},
+    {"target": "paw", "text": "Why does he raise one paw?"},
+    {"target": "pouch", "text": "Who owns the brown pouch?"},
+    {"target": "pause", "text": "Why did she need a pause?"}
+  ],
+  "t": [
+    {"target": "timber", "text": "Timber arrived by rail last summer."},
+    {"target": "tidy", "text": "Tidy your room before lunch."},
+    {"target": "tube", "text": "Was the tube full of air?"},
+    {"target": "tag", "text": "Does your tag show my name?"},
+    {"target": "torch", "text": "A torch hung near each window."},
+    {"target": "toe", "text": "Her big toe looks bruised."},
+    {"target": "toffee", "text": "Has anyone saved some toffee?"},
+    {"target": "terrace", "text": "Why is mud on our terrace?"}
+  ],
+  "k": [
+    {"target": "cook", "text": "Cook over low heat for an hour."},
+    {"target": "kindness", "text": "Kindness made a difference here."},
+    {"target": "cargo", "text": "Has the cargo arrived safely?"},
+    {"target": "kiwi", "text": "Has your kiwi grown soft?"},
+    {"target": "canyon", "text": "A canyon lies beyond those hills."},
+    {"target": "curly", "text": "His curly hair grew long."},
+    {"target": "kid", "text": "Who will welcome the new kid?"},
+    {"target": "coal", "text": "How much smoke rises from burning coal?"}
+  ],
+  "control": [
+    {"target": "swan", "text": "Swan feathers lined the nest."},
+    {"target": "fern", "text": "Fern leaves unfurl in spring."},
+    {"target": "wave", "text": "Wave when you reach our house."},
+    {"target": "ribbons", "text": "Ribbons hung from her sleeve."},
+    {"target": "daisy", "text": "Does each daisy have white rays?"},
+    {"target": "sunflower", "text": "How high will a sunflower grow?"},
+    {"target": "singer", "text": "Did our singer sound nervous?"},
+    {"target": "hen", "text": "Where has my hen gone?"},
+    {"target": "lizard", "text": "An orange lizard ran away."},
+    {"target": "snail", "text": "A snail slid along my arm."},
+    {"target": "shark", "text": "The grey shark swam offshore."},
+    {"target": "worm", "text": "One worm vanished underground before dawn."},
+    {"target": "fossil", "text": "Where did she find her fossil?"},
+    {"target": "drum", "text": "Is anyone missing a drum?"},
+    {"target": "shell", "text": "Do waves wash over this shell?"},
+    {"target": "raven", "text": "Why is she feeding a raven?"}
+  ]
+}

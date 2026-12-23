@@ -22,8 +22,12 @@ class SweepPlan(unittest.TestCase):
 
     def test_stop_wave(self):
         for limit in (1, 2, 4, 6):
+            self.assert_matrix("phase-vot-later", limit, dict(votlate=1, votback=2 if limit >= 4 else 1, safety=1))
+            self.assert_matrix("phase-vot-context", limit, dict(votcontext=1))
+            self.assert_matrix("phase-vot-fit", limit, dict(votfit=min(limit, 2)))
             self.assert_matrix("phase-wave-fit", limit, dict(wavefit=min(limit, 2)))
             parts = 2 if limit == 6 else 1
+            self.assert_matrix("phase-vot", limit, dict(vottext=parts, votchoices=1, votcheck=parts, safety=1))
             self.assert_matrix("phase-wave", limit, dict(wavetext=parts, wavepairs=1, wavecheck=parts, safety=1))
 
     def test_sharded_sweeps(self):

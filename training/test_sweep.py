@@ -71,6 +71,18 @@ class Assemble(unittest.TestCase):
                     self.assertIn(i ^ 1, indices)
                     self.assertEqual(cases[i]["set"], cases[i ^ 1]["set"])
 
+    def test_vot_quartets_share_a_worker(self):
+        rows = sweep.shape_check.confirm_cases("vt1", flow="votchoices")
+        self.assertEqual(len(rows), 24)
+        for part in range(2):
+            indices = sweep.positions("votchoices", len(rows), part, 2)
+            self.assertEqual(len(indices), 12)
+            for i in indices:
+                self.assertEqual(rows[i]["group"] % 2, part)
+                self.assertEqual(rows[i]["stop"], "ptkg"[i % 4])
+        with self.assertRaises(ValueError):
+            sweep.positions("votchoices", 22, 0, 2)
+
     def test_matched_fricative_contexts_share_a_worker(self):
         cases = sweep.shape_check.confirm_cases("vb1", flow="barpairs")
         self.assertEqual(len(cases), 48)
