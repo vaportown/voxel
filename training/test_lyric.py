@@ -27,6 +27,13 @@ class Lyric(unittest.TestCase):
         self.assertEqual(result["diagnostics"]["local"]["failed"], 2)
         self.assertEqual(result["medianThirdDb"], -21)
 
+    def test_register_depth(self):
+        previous = {row["text"] for split in ("lyric", "lyric-confirm") for row in lyric.prompts(split)[0]}
+        rows, settings = lyric.prompts("lyric-bass")
+        self.assertFalse(previous.intersection(row["text"] for row in rows))
+        self.assertEqual(settings["halfDepth"], dict(settings["lowNotch"], lowDepth=.5))
+        self.assertEqual(settings["fullDepth"], dict(settings["lowNotch"], lowDepth=1))
+
     def test_confirmation_locks_low_notch_and_uses_new_lyrics(self):
         development, filters = lyric.prompts()
         rows, selected = lyric.prompts("lyric-confirm")
@@ -61,6 +68,9 @@ class Lyric(unittest.TestCase):
         self.assertEqual(set(result["vsUpper"]), set(filters))
         self.assertEqual(result["vsUpper"]["lowNotch"]["whisper"]["groups"], 12)
         self.assertEqual(result["stats"]["lowNotch"]["failed"], 12)
+        pitch = result["pitchVsUpper"]["lowNotch"]["praat"]
+        self.assertEqual((pitch["groups"], pitch["more"], pitch["failedDelta"]), (12, 12, 12))
+        self.assertEqual(pitch["ci95"], [.125, .125])
         for condition, block in result["byScore"].items():
             expected = 12 if condition == "65-500" else 0
             self.assertEqual(block["stats"]["lowNotch"]["third"], expected)

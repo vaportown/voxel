@@ -38,18 +38,38 @@ const confirmation = [
   "Our love is music.",
 ];
 
+const bass = [
+  "What was your first song?",
+  "My world is shining tonight.",
+  "You sound like my sister.",
+  "I see our morning train.",
+  "Do you love the ocean?",
+  "Your voice can bring peace.",
+  "The night was almost over.",
+  "Who left my door open?",
+  "That guitar is mine tonight.",
+  "Bright lights outside my window.",
+  "Please sing that song again.",
+  "Let us dream of music.",
+];
+
+const panels = {
+  lyric: { texts: lyrics, tune: [0, 3, 7, 9, 5, 2, 3, 0], tie: -3 },
+  "lyric-confirm": { texts: confirmation, tune: [0, 2, 5, 9, 7, 4, 2, 0], tie: 2 },
+  "lyric-bass": { texts: bass, tune: [0, 5, 3, 2, 4, 0, 2, 4], tie: 1 },
+};
+
 export function grid(split = "lyric") {
-  if (!["lyric", "lyric-confirm"].includes(split)) throw Error("Unknown lyric panel");
-  const confirm = split === "lyric-confirm";
+  if (!Object.hasOwn(panels, split)) throw Error("Unknown lyric panel");
+  const { texts, tune, tie } = panels[split];
   const rows = [];
-  const tune = confirm ? [0, 2, 5, 9, 7, 4, 2, 0] : [0, 3, 7, 9, 5, 2, 3, 0];
   for (const pitch of [53, 65]) {
     for (const ms of [300, 500]) {
-      for (const text of confirm ? confirmation : lyrics) {
+      for (const text of texts) {
         const score = speech(text);
         if (score.guesses.length) throw Error("Missing pronunciation for " + score.guesses);
         const line = score.line.map(([, , ipa], j) => [pitch + tune[j % tune.length], ms / 1000, ipa]);
-        line.push([line.at(-1)[0] + (confirm ? 2 : -3), .7 * ms / 1000, "-"]);
+        line.push([line.at(-1)[0] + tie, .7 * ms / 1000, "-"]);
         rows.push({ text, pitch, ms, line });
       }
     }
@@ -68,15 +88,22 @@ export const filters = {
   wideNotch: { harmonics: 6, halves: true },
 };
 
-// Lock one filter for the second panel before decoding any of its lyrics.
-function panelFilters(split) {
-  return split === "lyric-confirm" ? { lowNotch: filters.lowNotch } : filters;
+export function panelFilters(split = "lyric") {
+  const { lowNotch } = filters;
+  if (split === "lyric") return filters;
+  if (split === "lyric-confirm") return { lowNotch };
+  if (split === "lyric-bass") return {
+    lowNotch,
+    halfDepth: { ...lowNotch, lowDepth: .5 },
+    fullDepth: { ...lowNotch, lowDepth: 1 },
+  };
+  throw Error("Unknown lyric panel");
 }
 
 // Six oscillator cycles put integer harmonics, half offsets, and both
 // third offsets in separate Fourier bins. Integrate in cycles so a glide
 // keeps the same bins. Hann synthesis at a three-cycle hop sums to unity.
-export function subtract(pcm, cycles, groups, { harmonics, halves }) {
+export function subtract(pcm, cycles, groups, { harmonics, halves, lowDepth = 0 }) {
   if (cycles.length !== pcm.length + 1) throw Error("Missing oscillator samples");
   const out = pcm.slice(), correction = new Float64Array(pcm.length);
   const bins = [];
@@ -91,7 +118,7 @@ export function subtract(pcm, cycles, groups, { harmonics, halves }) {
     for (let origin = cycles[first]; origin + 6 <= cycles[last]; origin += 3) {
       while (cycles[left + 1] <= origin) left++;
       while (cycles[right] < origin + 6) right++;
-      if (6 * rate / (right - left) < 250) continue;
+      if (!lowDepth && 6 * rate / (right - left) < 250) continue;
       const x = new Float64Array(bins.length), y = new Float64Array(bins.length);
       for (let i = left; i < right; i++) {
         const width = Math.min(cycles[i+1], origin + 6) - Math.max(cycles[i], origin);
@@ -113,7 +140,9 @@ export function subtract(pcm, cycles, groups, { harmonics, halves }) {
     let peak = 0, before = 0, after = 0;
     for (let i = first; i < last; i++) {
       const hz = (cycles[i+120] - cycles[i-120]) * rate / 240;
-      out[i] -= fade((hz - 260) / 60) * correction[i];
+      // Raise the floor of the original fade while keeping full depth above 320 Hz.
+      const depth = lowDepth + (1 - lowDepth) * fade((hz - 260) / 60);
+      out[i] -= depth * correction[i];
       peak = Math.max(peak, Math.abs(out[i]));
     }
     // Match sustained power across each nucleus, including its tied notes.
