@@ -27,6 +27,7 @@ export const presets = {
   lyric: {
     breath: 0.24,
     effort: 0.56,
+    roughness: 0,
     vibrato: 27,
     pace: 5.3,
     scale: 1.045,
@@ -35,6 +36,7 @@ export const presets = {
   hush: {
     breath: 0.57,
     effort: 0.28,
+    roughness: 0,
     vibrato: 14,
     pace: 5,
     scale: 1,
@@ -43,6 +45,7 @@ export const presets = {
   bright: {
     breath: 0.12,
     effort: 0.82,
+    roughness: 0,
     vibrato: 34,
     pace: 5.65,
     scale: 1.09,
@@ -51,6 +54,7 @@ export const presets = {
   low: {
     breath: 0.19,
     effort: 0.54,
+    roughness: 0,
     vibrato: 21,
     pace: 4.95,
     scale: 0.9,
@@ -63,15 +67,30 @@ const limits = {
   resonance: [0, 1],
   breath: [0, 1],
   effort: [0, 1],
+  roughness: [0, 1],
   vibrato: [0, 80],
   pace: [3, 8],
   scale: [0.8, 1.16],
   glide: [0.005, 0.2],
 };
 
+const controls = ["breath", "effort", "scale", "roughness"];
+// An unaligned 720-sample window can touch thirteen control hops.
+const historyLength = 720;
+const slots = historyLength / hop + 1;
+const slot = (frame) => (Math.floor(frame / hop) % slots) * controls.length;
+
+// Alternate strong and weak pulses without changing the glottal clock.
+// For a steady control, the two multipliers have unit mean square.
+function pulseGain(roughness, parity) {
+  const depth = 0.6 * roughness;
+  return (1 + parity * depth) / Math.sqrt(1 + depth * depth);
+}
+
 function curve(name, points, count) {
   if (!Array.isArray(points) || !points.length || points.length > 10000)
     throw Error("Use 1 to 10,000 points for the " + name + " curve");
+  const [low, high] = limits[name];
   const knots = [];
   for (const pair of points) {
     if (!Array.isArray(pair) || pair.length !== 2)
@@ -84,8 +103,8 @@ function curve(name, points, count) {
       (knots.length && position <= knots.at(-1)[0])
     )
       throw Error("Curve positions must increase from 0 through " + count);
-    if (!Number.isFinite(value) || value < 0 || value > 1)
-      throw Error("Use " + name + " curve values from 0 to 1");
+    if (!Number.isFinite(value) || value < low || value > high)
+      throw Error(`Use ${name} curve values from ${low} to ${high}`);
     knots.push([position, value]);
   }
   let i = 0;
@@ -106,8 +125,8 @@ function voiceCurves(notes, curves) {
   )
     throw Error("Expected a voice curves object");
   const keys = Reflect.ownKeys(curves);
-  if (!keys.length || keys.some((key) => key !== "breath" && key !== "effort"))
-    throw Error("Specify curves for breath, effort, or both");
+  if (!keys.length || keys.some((key) => !controls.includes(key)))
+    throw Error("Specify curves for breath, effort, scale, or roughness");
   // A tie extends its group. Use the actual consonant onset and final
   // release so a pickup advances the curve and a gap holds its value.
   const groups = notes.filter((note) => !note.hold).map((note) => note.group);
@@ -120,8 +139,7 @@ function voiceCurves(notes, curves) {
       while (i + 1 < groups.length && t >= groups[i].finish) i++;
       const { begin, finish } = groups[i];
       const x = i + Math.max(0, Math.min(1, (t - begin) / (finish - begin)));
-      if (this.breath) v.breath = this.breath(x);
-      if (this.effort) v.effort = this.effort(x);
+      for (const key of keys) if (this[key]) v[key] = this[key](x);
     },
   };
 }
@@ -180,6 +198,7 @@ function shortBursts(phones) {
 
 export class Singer {
   tract = new Tract();
+  history = new Float64Array(slots * controls.length);
   position = 0;
   ni = 0;
   pi = 0;
@@ -188,6 +207,7 @@ export class Singer {
   flutter = 0;
   variation = 0;
   cycle = 1;
+  parity = 1;
   flow = 0;
   lp = 0;
   nose = 0;
@@ -231,6 +251,7 @@ export class Singer {
       this.curves = voiceCurves(this.score.notes, curves);
       this.curves.apply(0, this.current);
     }
+    this.pulseGain = pulseGain(this.current.roughness, this.parity);
   }
 
   set(changes) {
@@ -251,10 +272,29 @@ export class Singer {
     // Live edits take over only the controls they name. The usual smoothing
     // resumes from the last curve value for the rest of this performance.
     if (this.curves) {
-      if (Object.hasOwn(changes, "breath")) this.curves.breath = null;
-      if (Object.hasOwn(changes, "effort")) this.curves.effort = null;
-      if (!this.curves.breath && !this.curves.effort) this.curves = null;
+      for (const key of controls)
+        if (Object.hasOwn(changes, key)) this.curves[key] = null;
+      if (!controls.some((key) => this.curves[key])) this.curves = null;
     }
+  }
+
+  // The spectral filter reads ahead. Return the controls at its analysis
+  // centre, even if a later hop has already seen a live parameter edit.
+  controlsAt(frame) {
+    if (
+      !Number.isInteger(frame) ||
+      frame < 0 ||
+      frame >= this.position ||
+      this.position - frame > historyLength
+    )
+      return null;
+    const i = slot(frame);
+    return {
+      breath: this.history[i],
+      effort: this.history[i + 1],
+      scale: this.history[i + 2],
+      roughness: this.history[i + 3],
+    };
   }
 
   random() {
@@ -267,6 +307,9 @@ export class Singer {
       v = this.current;
     for (const key in v) v[key] += 0.09 * (this.voice[key] - v[key]);
     this.curves?.apply(t, v);
+    const base = slot(this.position);
+    for (let k = 0; k < controls.length; k++)
+      this.history[base + k] = v[controls[k]];
     while (this.pi + 1 < phones.length && t >= phones[this.pi].end) this.pi++;
     const p = phones[this.pi],
       g = p.group;
@@ -480,6 +523,8 @@ export class Singer {
       this.phase--;
       this.cycle = 1 + 0.0035 * this.random();
       this.variation = 0.027 * this.random();
+      this.parity = -this.parity;
+      this.pulseGain = pulseGain(this.current.roughness, this.parity);
     }
     // Rosenberg flow pulse, differentiated for lip radiation. Smooth the
     // closure at the audio rate and modulate aspiration with open area.
@@ -490,7 +535,7 @@ export class Singer {
         : x < 1
           ? Math.cos((0.5 * Math.PI * (x - 0.67)) / 0.33)
           : 0;
-    const pulse = ((flow - this.flow) / this.inc) * 0.27;
+    const pulse = ((flow - this.flow) / this.inc) * 0.27 * this.pulseGain;
     this.flow = flow;
     this.lp += this.slope * (pulse - this.lp);
     const air = this.random();
@@ -538,17 +583,27 @@ export class Singer {
       output += this.level * jet * noiseSample(burst, air);
       if (this.position + 1 === end) this.burstIndex++;
     }
+    // The filter can use a different excitation, but any physical bypass
+    // must receive the signal before that substitution.
+    this.physical = output;
+    if (this.excite) output = this.excite(output, pulse, air, flow);
     return Math.tanh(output);
   }
 
   // Fill one block. State spans calls, regardless of the host's block size.
   read(out) {
+    return this.readPair(out);
+  }
+
+  readPair(out, dry) {
     const n = Math.min(out.length, this.frames - this.position);
     for (let i = 0; i < n; i++, this.position++) {
       if (this.position % hop === 0) this.update(this.position / rate);
       out[i] = this.tick();
+      if (dry) dry[i] = Math.tanh(this.physical);
     }
     out.fill(0, n);
+    if (dry) dry.fill(0, n);
     return n;
   }
 }

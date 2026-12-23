@@ -2,7 +2,13 @@
 // ahead by at most the 30 ms analysis window and preserves score length.
 import { Singer, rate } from "./singer.mjs";
 import { vowel } from "./plan.mjs";
-import { frames, predictor, gestureMix } from "./contour.mjs";
+import { color, excitation } from "./quality.mjs";
+import {
+  frames,
+  predictor,
+  gestureMix,
+  contextDimensions,
+} from "./contour.mjs";
 import model from "./contour-profile.mjs";
 import contactsModel from "./contacts-profile.mjs";
 import songModel from "./song-profile.mjs";
@@ -15,9 +21,16 @@ const filters = {
   combined: [0.55, 0.6],
 };
 const predictors = new WeakMap();
-function* envelopes(source, line, profile, adjust) {
+function network(profile) {
   if (!predictors.has(profile)) predictors.set(profile, predictor(profile));
-  const predict = predictors.get(profile);
+  return predictors.get(profile);
+}
+
+function* envelopes(source, line, profile, adjust, blend) {
+  const predict = network(profile);
+  const classic = blend && network(model);
+  const shape = color(source);
+  let center = 0;
   for (const x of frames(
     line,
     Math.ceil(source.frames / 240),
@@ -26,7 +39,10 @@ function* envelopes(source, line, profile, adjust) {
     profile.version,
   )) {
     const bands = predict(x);
-    yield adjust ? adjust(bands) : bands;
+    const target = adjust ? adjust(bands) : bands;
+    const other = classic && x && classic(x.subarray(0, contextDimensions));
+    yield x ? shape(target, center, other) : target;
+    center += 240;
   }
 }
 
@@ -50,20 +66,34 @@ function sungMix({ phones }) {
   };
 }
 
-function filtered(source, line, profile, adjust) {
+function filtered(source, line, profile, adjust, method) {
+  const pulse = method === "pulse" || method === "hybrid";
+  source.excite = excitation(pulse ? 0.9 : 0);
   const edges =
     source.spoken || profile.version === 3 ? undefined : sungMix(source.score);
   const gestures = gestureMix(source.score.phones);
   const stream = new SpectralStream(
     source,
-    envelopes(source, line, profile, adjust),
+    envelopes(source, line, profile, adjust, method === "blend"),
     edges && gestures ? (i) => edges(i) * gestures(i) : (edges ?? gestures),
+    method === "projection" || method === "hybrid" || method === "blend",
   );
   stream.set = (changes) => source.set(changes);
   return stream;
 }
 
+// The evaluation driver and the installed voice share the exact stream.
+export const candidates = Object.freeze(["pulse", "projection", "hybrid", "blend"]);
+export const selected = "projection";
+export function sourceVoice(line, voice, method) {
+  if (!candidates.includes(method)) throw Error("Unknown speech renderer");
+  const source = new Singer(line, voice);
+  if (!source.spoken) throw Error("Source requires a speech score");
+  return filtered(source, line, contactsModel, undefined, method);
+}
+
 export function createVoice(line, voice = {}, contour) {
+  if (contour === "source") return sourceVoice(line, voice, selected);
   const source = new Singer(line, voice);
   if (contour === "contacts") {
     if (!source.spoken) throw Error("Contacts requires a speech score");
@@ -79,7 +109,7 @@ export function createVoice(line, voice = {}, contour) {
   }
   if (contour !== undefined && typeof contour !== "boolean")
     throw Error(
-      "Choose true, false, sung, contacts, formants, attacks, or combined for the filter",
+      "Choose true, false, sung, contacts, source, formants, attacks, or combined for the filter",
     );
   return (contour ?? source.spoken) ? filtered(source, line, model) : source;
 }

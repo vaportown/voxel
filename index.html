@@ -278,9 +278,21 @@
       font-size: 18px;
       padding: 3px 6px;
     }
-    .sounds button[data-playing] {
+    .sounds button[data-playing],
+    #voicePreview[data-playing] {
       background: var(--accent);
       color: var(--bg);
+    }
+    #voiceTools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #voiceStatus:empty {
+      display: none;
+    }
+    #voiceStatus {
+      color: var(--accent);
     }
     #ipaStatus {
       color: var(--accent);
@@ -303,6 +315,11 @@
       flex-wrap: wrap;
       font-size: 14px;
       gap: 4px;
+    }
+    #voice .hint {
+      width: 100%;
+      color: var(--gray);
+      font-size: 13px;
     }
     .wide {
       grid-column: 1 / -1;
@@ -490,6 +507,7 @@
             <select id="clarity" aria-describedby="contourHelp">
               <option value="off">Classic</option>
               <option value="contacts">Contacts</option>
+              <option value="source">Source</option>
               <optgroup label="Classic with spectral contrast">
                 <option value="formants">Resonances</option>
                 <option value="attacks">Attacks</option>
@@ -592,11 +610,21 @@
           <h3>Voice</h3>
           <select aria-label="Voice preset" id="preset"></select>
         </div>
+        <p>
+          Play a held vowel and move one slider at a time. You can hear changes
+          live with Learned spectrum on.
+        </p>
+        <div id="voiceTools">
+          <button id="voicePreview">▶ Play /ɑ/</button>
+          <button id="voiceReset" title="Restore Breath, Effort, Formants, and Roughness to Lyric values">
+            Reset first four
+          </button>
+        </div>
+        <p id="voiceStatus" role="status"></p>
         <div id="voice" class="controls"></div>
         <p>
-          Adjust these sliders as you listen. Articulation changes the
-          consonants. The learned vowel filter uses synthetic speech as its
-          reference.
+          Articulation changes the consonants. The learned vowel filter uses
+          synthetic speech as its reference.
         </p>
         <div id="sungHelp" hidden>
           <button id="study">Try measured vibrato and vowels</button>

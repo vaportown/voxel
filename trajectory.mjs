@@ -76,6 +76,10 @@ function frame(input, start, re, im, db) {
   )
     re[i] = input[start + i] * hann[i];
   fft(re, im);
+  measure(re, im, db);
+}
+
+function measure(re, im, db) {
   db.fill(0);
   for (let k = 0; k <= lastBin; k++) {
     const j = left[k],
@@ -103,23 +107,33 @@ export function analyze(pcm) {
   return spectra;
 }
 
-function transfer(input, start, target, amount, re, im, db) {
+function transfer(input, start, target, amount, re, im, db, project = false) {
   if (target?.length !== bands || !target.every(Number.isFinite))
     throw Error("Expected 40 finite dB values per frame");
   const silent = amount === 1 && target.every((d) => d <= -120);
   if (!silent) {
     frame(input, start, re, im, db);
-    for (let j = 0; j < bands; j++)
-      db[j] = Math.max(-120, Math.min(60, target[j] - db[j])) * amount;
-    for (let k = 0; k <= size / 2; k++) {
-      const j = left[k],
-        w = fraction[k];
-      const gain = 10 ** ((db[j] + w * (db[j + 1] - db[j])) / 20);
-      re[k] *= gain;
-      im[k] *= gain;
-      if (k > 0 && k < size / 2) {
-        re[size - k] = re[k];
-        im[size - k] = -im[k];
+    // Adjacent triangular filters share FFT bins. An interpolated gain
+    // rarely yields the requested powers in both bands. Re-measure the
+    // actual bins, then correct the remaining error without another FFT.
+    for (let pass = 0; pass < (project ? 3 : 1); pass++) {
+      if (pass) measure(re, im, db);
+      for (let j = 0; j < bands; j++) {
+        const correction = target[j] - db[j];
+        db[j] = pass
+          ? Math.max(-6, Math.min(6, correction))
+          : Math.max(-120, Math.min(60, correction)) * amount;
+      }
+      for (let k = 0; k <= size / 2; k++) {
+        const j = left[k],
+          w = fraction[k];
+        const gain = 10 ** ((db[j] + w * (db[j + 1] - db[j])) / 20);
+        re[k] *= gain;
+        im[k] *= gain;
+        if (k > 0 && k < size / 2) {
+          re[size - k] = re[k];
+          im[size - k] = -im[k];
+        }
       }
     }
     fft(re, im, true);
@@ -198,7 +212,7 @@ export class SpectralStream {
   im = new Float64Array(size);
   db = new Float64Array(bands);
 
-  constructor(source, targets, mix) {
+  constructor(source, targets, mix, project = false) {
     if (
       !Number.isSafeInteger(source?.frames) ||
       source.frames < 0 ||
@@ -210,6 +224,7 @@ export class SpectralStream {
     this.source = source;
     this.targets = targets;
     this.mix = mix;
+    this.project = project;
     if (mix) this.dry = new Float32Array(width);
   }
 
@@ -226,7 +241,15 @@ export class SpectralStream {
     while (this.loaded < end) {
       const begin = this.loaded - this.start;
       const block = input.subarray(begin, end - this.start);
-      const count = this.ended ? 0 : this.source.read(block);
+      const paired = this.dry && this.source.readPair && !this.ended;
+      const count = this.ended
+        ? 0
+        : paired
+          ? this.source.readPair(
+              block,
+              this.dry.subarray(begin, begin + block.length),
+            )
+          : this.source.read(block);
       if (!Number.isInteger(count) || count < 0 || count > block.length)
         throw Error("Invalid PCM source read count");
       if (count === 0) this.ended = true;
@@ -234,7 +257,7 @@ export class SpectralStream {
       for (let i = 0; i < length; i++) {
         const x = this.ended ? 0 : block[i];
         if (!Number.isFinite(x)) throw Error("Expected finite PCM");
-        if (this.dry) this.dry[begin + i] = x;
+        if (this.dry && !paired) this.dry[begin + i] = x;
         block[i] = this.floor.add(x, 1);
       }
       this.loaded += length;
@@ -250,6 +273,7 @@ export class SpectralStream {
       this.re,
       this.im,
       this.db,
+      this.project,
     );
     for (let i = 0; i < width; i++) {
       if (!silent) sum[i] += (this.re[i] * hann[i]) / size;

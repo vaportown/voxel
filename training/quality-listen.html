@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+  <title>Voxel · Blind listening test</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f2eee6;
+      --muted: #b5b5af;
+      --line: #414345;
+      --lime: #e7ff80;
+      --panel: #212325;
+    }
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    body {
+      margin: 0;
+      background: #151617;
+      color: var(--ink);
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main { width: min(100%, 812px); margin: auto; padding: 0 clamp(16px, 5vw, 36px) 32px }
+    header, .meta, .pair, .summary, .listen {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header { padding: 22px 0; border-bottom: 1px solid var(--line) }
+    h1 { margin: 0; font-size: 24px; letter-spacing: -.04em; display: flex; align-items: center; gap: 9px }
+    h1 svg, #mode, .correct, .summary strong { color: var(--lime) }
+    h1 small { font: 400 14px system-ui, sans-serif; color: var(--muted); letter-spacing: normal }
+    h2 { font: 400 clamp(32px, 5vw, 46px)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 0; text-wrap: balance }
+    h2:focus { outline: none }
+    p { color: var(--muted); margin: 10px 0 0 }
+    .meta, .state, .tag, #status, .summary {
+      color: var(--muted);
+      font: 13px/1.45 ui-monospace, monospace;
+    }
+    .meta, #results { margin-top: clamp(24px, 5vw, 46px) }
+    #steps { display: flex; gap: 5px; margin: 12px 0 30px }
+    #steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line) }
+    #steps .done { background: var(--lime) }
+    #steps .current { background: #82904f }
+    button {
+      cursor: pointer;
+      min-height: 44px;
+      padding: 9px 15px;
+      background: var(--panel);
+      font: 600 15px/1.3 system-ui, sans-serif;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+    button:enabled:hover { border-color: var(--ink) }
+    button:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px }
+    button:disabled { color: #91918b; cursor: default; background: transparent }
+    #restart { background: transparent; font-size: 14px; font-weight: 400; min-height: 40px }
+    .players, .votes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+    .players { margin: 26px 0 18px }
+    .listen {
+      justify-content: flex-start;
+      padding: clamp(15px, 3vw, 26px);
+      border-radius: 14px;
+      font-size: 25px;
+      position: relative;
+      overflow: hidden;
+    }
+    .listen::before {
+      content: "";
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--lime);
+      flex: none;
+    }
+    .listen::after {
+      content: "";
+      position: absolute;
+      left: calc(clamp(15px, 3vw, 26px) + 16px);
+      width: 13px;
+      height: 15px;
+      background: #191b14;
+      clip-path: polygon(0 0,100% 50%,0 100%);
+    }
+    .listen[aria-pressed=true]::after { clip-path: inset(1px); left: calc(clamp(15px, 3vw, 26px) + 14px) }
+    .state { margin-left: auto; font-size: 12px }
+    [aria-pressed=true] { border-color: var(--lime); background: #2b3024 }
+    [aria-pressed=true] .state { color: var(--lime) }
+    .meter { position: absolute; bottom: 0; left: 0; height: 3px; width: 0; background: var(--lime) }
+    .votes { grid-template-columns: 1fr 1fr 1.35fr; gap: 8px }
+    .votes button { min-height: 48px; padding: 9px 4px }
+    .votes button:enabled:not(:last-child) { background: var(--lime); color: #171814; border-color: var(--lime) }
+    .votes button:enabled:hover { filter: brightness(1.1) }
+    #status { margin: 15px 0; min-height: 20px }
+    #status.error { color: #ffbaa1 }
+    footer { padding-top: 18px; margin-top: 28px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted) }
+    .summary { justify-content: flex-start; gap: 8%; margin: 20px 0 }
+    .summary strong { display: block; font: 38px/1.25 Georgia, serif }
+    .summary div:not(:first-child) strong { color: var(--ink) }
+    #review { margin-top: 18px }
+    .pair { padding: 16px 0; border-top: 1px solid var(--line); flex-wrap: wrap }
+    .pair p { margin: 0; font-size: 14px }
+    .pair .tag { display: block; margin-bottom: 2px }
+    .pair button { min-width: 84px }
+    .pair button + button { margin-left: 8px }
+    @media (max-width: 540px) {
+      h1 { flex-wrap: wrap; column-gap: 7px; row-gap: 0 }
+      h1 small { flex-basis: 100%; margin-top: 2px }
+      header { padding: 14px 0 }
+      .players { gap: 8px }
+      .listen { flex-wrap: wrap; gap: 4px 10px; font-size: 22px }
+      .listen::after { top: calc(clamp(15px, 3vw, 26px) + 14px) }
+      .state { flex-basis: 100%; text-align: left; margin-top: 4px }
+      .votes button { font-size: 14px }
+      .pair > div:first-child { flex-basis: 100% }
+      .summary { gap: 6% }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>
+        <svg aria-hidden="true" width="27" height="30" viewBox="0 0 27 30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <path d="M2 12v6M8 6v18M14 2v26M20 9v12M26 13v4"/>
+        </svg>
+        Voxel <small>Blind listening test</small>
+      </h1>
+      <button id="restart" disabled>Restart</button>
+    </header>
+    <section id="trial" hidden>
+      <div class="meta"><span id="progress"></span><span id="mode"></span></div>
+      <div id="steps" aria-hidden="true"></div>
+      <h2 id="question" tabindex="-1"></h2>
+      <p id="hint"></p>
+      <div class="players">
+        <button class="listen" id="play-a">A<span class="state"></span><span class="meter"></span></button>
+        <button class="listen" id="play-b">B<span class="state"></span><span class="meter"></span></button>
+      </div>
+      <div class="votes" role="group" aria-label="Choose the clip that matches the question">
+        <button id="vote-a" disabled>Choose A</button>
+        <button id="vote-b" disabled>Choose B</button>
+        <button id="vote-unsure" disabled>Can’t tell</button>
+      </div>
+    </section>
+    <section id="results" hidden>
+      <h2 tabindex="-1">What you heard</h2>
+      <div class="summary">
+        <div><strong id="detected"></strong>Detected</div>
+        <div><strong id="uncertain"></strong>Unsure</div>
+        <div><strong id="missed"></strong>Missed</div>
+      </div>
+      <p>Replay the eight pairs with the changed clip revealed.</p>
+      <div id="review"></div>
+    </section>
+    <audio id="player"></audio>
+    <p id="status" role="status"></p>
+    <footer>
+      Each pair changes one voice control. Both clips share pitch targets, timing,
+      and the same random seed. Their average levels match, though loudness can vary.
+      <p>Your answers stay on this page. Restart or close it to erase them.</p>
+    </footer>
+  </main>
+  <script id="trials" type="application/json">[]</script>
+  <script>
+    const prompts = {
+      breath: ["Which voice sounds breathier?", "Listen for air escaping alongside the voice.", "More breath"],
+      effort: ["Which voice sounds firmer?", "Listen for a stronger, more pressed tone on the vowels.", "Higher effort"],
+      scale: ["Which clip has lower vowel resonances?", "Listen for a darker, fuller vowel sound. The pitch targets stay the same.", "Lower vowel resonances"],
+      roughness: ["Which voice sounds rougher?", "Listen for a grainy edge on the sustained sounds.", "More roughness"],
+    };
+    const byId = id => document.getElementById(id);
+    const audio = byId("player");
+    const players = [byId("play-a"), byId("play-b")];
+    const votes = [byId("vote-a"), byId("vote-b"), byId("vote-unsure")];
+    let source, pairs, answers, heard, active;
+    const side = i => i === 0 ? "A" : "B";
+
+    function shuffle(items) {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
+
+    function status(message, error = false) {
+      byId("status").textContent = message;
+      byId("status").classList.toggle("error", error);
+    }
+
+    function update() {
+      players.forEach((button, i) => {
+        const playing = active?.button === button;
+        button.setAttribute("aria-pressed", playing);
+        button.setAttribute("aria-label", (playing ? "Stop " : "Play ") + side(i));
+        button.querySelector(".state").textContent = playing ? "Playing" : heard.has(i) ? "Heard" : "Ready";
+      });
+      for (const button of votes) button.disabled = heard.size !== 2;
+      if (answers.length === pairs.length) status("");
+      else if (heard.size === 2) status("Choose a clip or replay either one.");
+      else status(heard.size ? "Listen to the other clip in full." : "Play both clips in full before choosing.");
+    }
+
+    function stop() {
+      audio.onended = audio.onerror = audio.ontimeupdate = null;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (active) {
+        URL.revokeObjectURL(active.url);
+        active.button.setAttribute("aria-pressed", "false");
+        active.button.querySelector(".meter")?.style.setProperty("width", "0");
+        if (active.label) active.button.textContent = active.label;
+      }
+      active = null;
+    }
+
+    function play(pair, i, button, review = false) {
+      const toggled = active?.button === button;
+      stop();
+      update();
+      if (toggled) return;
+      const url = URL.createObjectURL(i === pair.changedSide ? pair.changed : pair.original);
+      const attempt = {button, url, label: review ? "Play " + side(i) : ""};
+      active = attempt;
+      button.setAttribute("aria-pressed", "true");
+      if (review) button.textContent = "Stop " + side(i);
+      update();
+      function failed() {
+        if (active !== attempt) return;
+        stop();
+        update();
+        status("Playback failed. Try the clip again or reopen the file.", true);
+        if (review) button.textContent = "Retry " + side(i);
+      }
+      audio.onerror = failed;
+      audio.onended = () => {
+        if (active !== attempt) return;
+        if (!review) heard.add(i);
+        stop();
+        update();
+      };
+      audio.ontimeupdate = () => {
+        if (review || !audio.duration) return;
+        button.querySelector(".meter").style.width = 100 * audio.currentTime / audio.duration + "%";
+      };
+      audio.src = url;
+      audio.play().catch(failed);
+    }
+
+    function showTrial() {
+      const pair = pairs[answers.length];
+      heard = new Set();
+      byId("progress").textContent = "Pair " + (answers.length + 1) + " of 8";
+      byId("mode").textContent = pair.mode;
+      byId("steps").replaceChildren(...pairs.map((_, i) => {
+        const step = document.createElement("i");
+        step.className = i < answers.length ? "done" : i === answers.length ? "current" : "";
+        return step;
+      }));
+      [byId("question").textContent, byId("hint").textContent] = prompts[pair.control];
+      players.forEach((button, i) => button.onclick = () => play(pair, i, button));
+      update();
+      if (answers.length) byId("question").focus();
+    }
+
+    function results() {
+      byId("trial").hidden = true;
+      byId("results").hidden = false;
+      const correct = answers.filter((answer, i) => answer === pairs[i].changedSide).length;
+      const unsure = answers.filter(answer => answer === 2).length;
+      byId("detected").textContent = correct;
+      byId("uncertain").textContent = unsure;
+      byId("missed").textContent = pairs.length - correct - unsure;
+      pairs.forEach((pair, i) => {
+        const row = document.createElement("div");
+        row.className = "pair";
+        const info = document.createElement("div");
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = (i + 1) + " · " + pair.mode;
+        const answer = document.createElement("p");
+        answer.textContent = answers[i] === 2 ? "You weren’t sure" : "You chose " + side(answers[i]);
+        if (answers[i] === pair.changedSide) answer.className = "correct";
+        info.append(tag, prompts[pair.control][2] + " in " + side(pair.changedSide), answer);
+        const controls = document.createElement("div");
+        for (const j of [0, 1]) {
+          const button = document.createElement("button");
+          button.textContent = "Play " + side(j);
+          button.setAttribute("aria-pressed", "false");
+          button.onclick = () => play(pair, j, button, true);
+          controls.append(button);
+        }
+        row.append(info, controls);
+        byId("review").append(row);
+      });
+      update();
+      byId("results").querySelector("h2").focus();
+    }
+
+    votes.forEach((button, choice) => button.onclick = () => {
+      if (heard.size !== 2 || answers.length === pairs.length) return;
+      stop();
+      answers.push(choice);
+      if (answers.length === pairs.length) results();
+      else showTrial();
+    });
+
+    function restart() {
+      stop();
+      answers = [];
+      const sides = shuffle([0, 0, 0, 0, 1, 1, 1, 1]);
+      pairs = shuffle([...source]).map((pair, i) => ({...pair, changedSide: sides[i]}));
+      byId("review").replaceChildren();
+      byId("results").hidden = true;
+      byId("trial").hidden = false;
+      showTrial();
+    }
+
+    // Accept the PCM WAV layout produced by wav.mjs. Only local blob URLs
+    // created by the player can reach the audio element.
+    function wavClip(encoded) {
+      if (typeof encoded !== "string") throw Error("Missing clip");
+      const raw = atob(encoded);
+      const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+      const header = new DataView(bytes.buffer);
+      if (bytes.length <= 44 || bytes.length % 2 ||
+          raw.slice(0, 4) !== "RIFF" || raw.slice(8, 16) !== "WAVEfmt " ||
+          raw.slice(36, 40) !== "data" || header.getUint32(4, true) !== bytes.length - 8 ||
+          header.getUint32(40, true) !== bytes.length - 44 ||
+          header.getUint16(20, true) !== 1 || header.getUint16(22, true) !== 1 ||
+          header.getUint16(34, true) !== 16) throw Error("Invalid WAV clip");
+      return new Blob([bytes], {type: "audio/wav"});
+    }
+
+    try {
+      const data = JSON.parse(byId("trials").textContent);
+      if (!Array.isArray(data) || data.length !== 8) throw Error("Invalid listening set");
+      source = data.map(({mode, control, original, changed}) => {
+        if (!["Speech", "Singing"].includes(mode) || !Object.hasOwn(prompts, control))
+          throw Error("Invalid listening pair");
+        return {mode, control, original: wavClip(original), changed: wavClip(changed)};
+      });
+      restart();
+      byId("restart").disabled = false;
+      byId("restart").onclick = () => {
+        if (answers.length && answers.length < 8 && !confirm("Erase your answers and shuffle all eight pairs?")) return;
+        restart();
+      };
+    } catch {
+      status("This file needs eight complete audio pairs. Open the generated listening test.", true);
+    }
+  </script>
+</body>
+</html>
