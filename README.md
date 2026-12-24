@@ -14,6 +14,34 @@ Use Node 22 or later and a browser with AudioWorklet. The studio opens in Speech
 
 Voxel is experimental. Check whether you can hear each word without reading along. Expect synthetic vowels and uneven consonants. Listener comprehension, naturalness, and accent fidelity remain unverified.
 
+## English speech benchmark results
+
+The [Voxel editor](https://tune.build/voxel#speech-benchmark) uses the [TuneBuild SDK browser voice](https://github.com/vaportown/tunebuild/blob/598652c67016348de461a980a7013704c5590be0/vendor/voxel/cpu-speech.mjs). Its renderer differs from this repository’s CLI. Both hybrids are private prototypes that combine Voxel timing with Kokoro’s speech encoder, waveform decoder, and `bf_emma` voice.
+
+On December 23, 2026, we compared synthetic speech on the same 96 sentences containing 620 words. Each recognizer column shows word edits and the corresponding word error rate. Fewer edits mean a closer transcript. Higher UTMOS predicts better speech quality.
+
+| Voice | Whisper tiny.en | Wav2Vec2 | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| Voxel SDK | 34 (5.48%) | 105 (16.94%) | 2.981 |
+| Hybrid, original pronunciation | 15 (2.42%) | 41 (6.61%) | 4.293 |
+| Hybrid, revised pronunciation | 6 (0.97%) | 25 (4.03%) | 4.291 |
+| Kokoro bf_emma | 3 (0.48%) | 21 (3.39%) | 4.317 |
+
+Revising pronunciation reduced edits from both recognizers on each [48-sentence set](benchmarks/english-2026-12-23.json). Each set included 16 everyday lines, 16 game lines, and 16 lines with difficult sound transitions. The second set included ten cases of British linking r.
+
+<details>
+<summary>How we measured speech</summary>
+
+We matched 24 kHz audio to −26 dBFS active RMS. The hybrids followed the SDK’s durations. [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) used its own timing. The Voxel outputs each totaled 214.8 seconds of speech and Kokoro totaled 275.7 seconds.
+
+We compared [Whisper tiny.en](https://huggingface.co/openai/whisper-tiny.en) and [Wav2Vec2 base 960h](https://huggingface.co/facebook/wav2vec2-base-960h) transcripts with the input text after normalizing case and punctuation. We counted insertions, deletions, and substitutions, including spelling and word spacing differences. The rate divides total edits by 620. [UTMOS](https://huggingface.co/OpenVoiceOS-Model-Exports/utmos-onnx) predicts ratings from audio. The table averages those predictions across sentences.
+
+We resampled paired sentences 5,000 times within each set and category. Compared with the original hybrid, the revised hybrid had nine fewer Whisper edits (95% interval, 1 to 17 fewer). Wav2Vec2 had 16 fewer edits (9 to 24 fewer). The predicted quality difference was −0.002 (−0.009 to +0.004).
+
+The prototype uses Kokoro components, and native Kokoro scored highest on all three measures. These automated checks leave listener preference and singing quality open.
+
+</details>
+
 ## Play voices in a browser game
 
 Install the local package with `npm install ../voxel` from a sibling app. Use HTTPS or localhost. Resume the game's audio context from a user gesture. Give each character its own panner and reuse one Voxel engine for the scene.
@@ -210,6 +238,8 @@ node speak.mjs "Are you coming home?" --delivery full --clarity combined --out c
 Turn on **Learned spectrum** in Speech. Under **Speech model**, choose an option in **Classic with spectral contrast**. **Resonances** sharpens peaks in the predicted spectrum. **Attacks** emphasizes changes over time. **Both** combines them. The CLI accepts `--clarity formants`, `attacks`, `combined`, or `off` (default). The controls limit changes to 5 dB per band and add no audio lookahead.
 
 ### Compare with Kokoro
+
+This earlier test uses 658 words and different voices. For the 620-word SDK and prototype results, see the [English speech benchmark](#english-speech-benchmark-results).
 
 Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Compare [Classic and Contacts](training/README.md#train-consonant-transitions) and [Source](training/README.md#compare-speech-rendering-methods) on the same 96 sentences and 658 words. Lower word edit counts mean closer transcriptions.
 
