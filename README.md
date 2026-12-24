@@ -16,9 +16,13 @@ Voxel is experimental. Check whether you can hear each word without reading alon
 
 ## English speech benchmark results
 
-The [Voxel editor](https://tune.build/voxel#speech-benchmark) uses the [TuneBuild SDK browser voice](https://github.com/vaportown/tunebuild/blob/598652c67016348de461a980a7013704c5590be0/vendor/voxel/cpu-speech.mjs). Its renderer differs from this repository’s CLI. Both hybrids are private prototypes that combine Voxel timing with Kokoro’s speech encoder, waveform decoder, and `bf_emma` voice.
+The [Voxel editor](https://tune.build/voxel#speech-benchmark) uses the [TuneBuild SDK browser voice](https://github.com/vaportown/tunebuild/blob/598652c67016348de461a980a7013704c5590be0/vendor/voxel/cpu-speech.mjs). Its renderer differs from this repository’s CLI. The hybrids are private prototypes that combine Voxel timing with Kokoro’s speech encoder and waveform decoder.
 
-On December 23, 2026, we compared synthetic speech on the same 96 sentences containing 620 words. Each recognizer column shows word edits and the corresponding word error rate. Fewer edits mean a closer transcript. Higher UTMOS predicts better speech quality.
+The two synthetic speech tests on December 23, 2026, used different sentences. Compare voices within each table. The recognizer columns show word edits and error rates. Fewer edits mean a closer transcript. Higher UTMOS predicts better speech quality. No human listeners rated the clips.
+
+### Browser voice and British English reference
+
+The SDK voice, both hybrids, and native Kokoro read the same 96 sentences containing 620 words. The hybrids and Kokoro used the British English voice `bf_emma`.
 
 | Voice | Whisper tiny.en | Wav2Vec2 | Mean UTMOS |
 | --- | ---: | ---: | ---: |
@@ -27,18 +31,36 @@ On December 23, 2026, we compared synthetic speech on the same 96 sentences cont
 | Hybrid, revised pronunciation | 6 (0.97%) | 25 (4.03%) | 4.291 |
 | Kokoro bf_emma | 3 (0.48%) | 21 (3.39%) | 4.317 |
 
-Revising pronunciation reduced edits from both recognizers on each [48-sentence set](benchmarks/english-2026-12-23.json). Each set included 16 everyday lines, 16 game lines, and 16 lines with difficult sound transitions. The second set included ten cases of British linking r.
+Revising pronunciation reduced edits from both recognizers on each [48-sentence set](benchmarks/english-2026-12-23.json). The second set included ten cases of British linking r.
+
+### American English prototypes
+
+All three systems used `af_heart` on [96 sentences containing 590 words](benchmarks/english-us-2026-12-23.json). Both hybrids used American pronunciation and the same Voxel sentence durations. The control kept the earlier timing model. The adapted prototype used a timing model trained for American English. Kokoro set its own timing.
+
+| Voice | Whisper tiny.en | Wav2Vec2 | Mean UTMOS |
+| --- | ---: | ---: | ---: |
+| Hybrid, timing control | 5 (0.85%) | 28 (4.75%) | 4.428 |
+| Hybrid, adapted for American English | 6 (1.02%) | 26 (4.41%) | 4.472 |
+| Kokoro af_heart | 5 (0.85%) | 24 (4.07%) | 4.471 |
+
+For the adapted prototype versus native Kokoro, all three 95% confidence intervals included zero difference. The results establish neither an advantage nor equivalence.
 
 <details>
 <summary>How we measured speech</summary>
 
-We matched 24 kHz audio to −26 dBFS active RMS. The hybrids followed the SDK’s durations. [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) used its own timing. The Voxel outputs each totaled 214.8 seconds of speech and Kokoro totaled 275.7 seconds.
+Each test used two sets of 48 sentences. Each set included 16 everyday lines, 16 game lines, and 16 lines with difficult sound transitions. We matched 24 kHz audio to a target of −26 dBFS active RMS. [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) used its own timing in both tests.
 
-We compared [Whisper tiny.en](https://huggingface.co/openai/whisper-tiny.en) and [Wav2Vec2 base 960h](https://huggingface.co/facebook/wav2vec2-base-960h) transcripts with the input text after normalizing case and punctuation. We counted insertions, deletions, and substitutions, including spelling and word spacing differences. The rate divides total edits by 620. [UTMOS](https://huggingface.co/OpenVoiceOS-Model-Exports/utmos-onnx) predicts ratings from audio. The table averages those predictions across sentences.
+We compared [Whisper tiny.en](https://huggingface.co/openai/whisper-tiny.en) and [Wav2Vec2 base 960h](https://huggingface.co/facebook/wav2vec2-base-960h) transcripts with the input text after normalizing case and punctuation. We counted insertions, deletions, and substitutions, including spelling and word spacing differences. The rate divides total edits by the test’s word count. [UTMOS](https://huggingface.co/OpenVoiceOS-Model-Exports/utmos-onnx) predicts ratings from audio. Each table averages those predictions across sentences.
 
-We resampled paired sentences 5,000 times within each set and category. Compared with the original hybrid, the revised hybrid had nine fewer Whisper edits (95% interval, 1 to 17 fewer). Wav2Vec2 had 16 fewer edits (9 to 24 fewer). The predicted quality difference was −0.002 (−0.009 to +0.004).
+We calculated differences before rounding and estimated 95% confidence intervals by resampling paired sentences 5,000 times within each set and category.
 
-The prototype uses Kokoro components, and native Kokoro scored highest on all three measures. These automated checks leave listener preference and singing quality open.
+For `bf_emma`, the hybrids matched the SDK’s 214.8 seconds of speech. Native Kokoro totaled 275.7 seconds. Compared with the original hybrid, the revised hybrid had nine fewer Whisper edits (1 to 17 fewer). Wav2Vec2 had 16 fewer edits (9 to 24 fewer). The predicted quality difference was −0.002 (−0.009 to +0.004).
+
+For `af_heart`, we subtracted native Kokoro’s scores from the adapted prototype’s scores. Differences were +1 Whisper edit (−3 to +5), +2 Wav2Vec2 edits (−9 to +12), and +0.002 UTMOS (−0.003 to +0.007).
+
+The American English prototypes totaled 203.1 seconds and native Kokoro totaled 235.2 seconds. In a separate follow-up on 48 sentences (293 words), the adapted prototype had 2 Whisper edits, 17 Wav2Vec2 edits, and 4.459 mean UTMOS. Kokoro had 4, 22, and 4.470, respectively. One line failed the initial duration check. We changed how the prototype fits word endings and reran all 48 lines. We kept this result separate from the 96-sentence test.
+
+These tests do not measure accent fidelity, listener preference, or singing quality.
 
 </details>
 
@@ -239,7 +261,7 @@ Turn on **Learned spectrum** in Speech. Under **Speech model**, choose an option
 
 ### Compare with Kokoro
 
-This earlier test uses 658 words and different voices. For the 620-word SDK and prototype results, see the [English speech benchmark](#english-speech-benchmark-results).
+This earlier test uses 658 words and different voices. The [English speech benchmark](#english-speech-benchmark-results) covers the 620-word SDK comparison and the 590-word American English test.
 
 Open the [blind listening test instructions](training/README.md#listen-blind) to compare eight matched pairs offline. Only the comparison page contains the generated reference clips. Compare [Classic and Contacts](training/README.md#train-consonant-transitions) and [Source](training/README.md#compare-speech-rendering-methods) on the same 96 sentences and 658 words. Lower word edit counts mean closer transcriptions.
 

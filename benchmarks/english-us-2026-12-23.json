@@ -1,0 +1,143 @@
+{
+  "date": "2026-12-23",
+  "language": "American English",
+  "task": "Short synthetic speech",
+  "sampleRateHz": 24000,
+  "activeRmsDbfs": -26,
+  "voices": {
+    "base": "Private Voxel timing control with Kokoro v1.0 af_heart",
+    "adapted": "Private Voxel prototype adapted for American English with Kokoro v1.0 af_heart",
+    "kokoro": "Kokoro v1.0 af_heart, native timing"
+  },
+  "timing": "Both prototypes use the same Voxel sentence durations and Kokoro’s speech encoder and waveform decoder.",
+  "metrics": {
+    "whisperEdits": "Whisper tiny.en word edits",
+    "wav2vec2Edits": "Wav2Vec2 base 960h word edits",
+    "meanUtmos": "UTMOS22 strong, mean predicted rating per sentence rounded to six decimals"
+  },
+  "sample": "Each panel contains 16 everyday lines, 16 game lines, and 16 lines with challenging sound transitions.",
+  "bootstrap": {
+    "draws": 5000,
+    "seed": 421,
+    "confidence": 0.95,
+    "method": "Paired percentile intervals for each prototype minus native Kokoro. Resample sentences within each panel and category."
+  },
+  "panels": [
+    {
+      "sentences": 48,
+      "words": 294,
+      "scores": {
+        "base": {
+          "whisperEdits": 2,
+          "wav2vec2Edits": 14,
+          "meanUtmos": 4.426045
+        },
+        "adapted": {
+          "whisperEdits": 3,
+          "wav2vec2Edits": 17,
+          "meanUtmos": 4.47131
+        },
+        "kokoro": {
+          "whisperEdits": 3,
+          "wav2vec2Edits": 12,
+          "meanUtmos": 4.47329
+        }
+      }
+    },
+    {
+      "sentences": 48,
+      "words": 296,
+      "scores": {
+        "base": {
+          "whisperEdits": 3,
+          "wav2vec2Edits": 14,
+          "meanUtmos": 4.429725
+        },
+        "adapted": {
+          "whisperEdits": 3,
+          "wav2vec2Edits": 9,
+          "meanUtmos": 4.473565
+        },
+        "kokoro": {
+          "whisperEdits": 2,
+          "wav2vec2Edits": 12,
+          "meanUtmos": 4.468399
+        }
+      }
+    }
+  ],
+  "combined": {
+    "sentences": 96,
+    "words": 590,
+    "scores": {
+      "base": {
+        "whisperEdits": 5,
+        "wav2vec2Edits": 28,
+        "meanUtmos": 4.427885
+      },
+      "adapted": {
+        "whisperEdits": 6,
+        "wav2vec2Edits": 26,
+        "meanUtmos": 4.472437
+      },
+      "kokoro": {
+        "whisperEdits": 5,
+        "wav2vec2Edits": 24,
+        "meanUtmos": 4.470845
+      }
+    },
+    "paired": {
+      "base": {
+        "whisperEdits": {
+          "delta": 0,
+          "low": -5,
+          "high": 5
+        },
+        "wav2vec2Edits": {
+          "delta": 4,
+          "low": -7,
+          "high": 15
+        },
+        "meanUtmos": {
+          "delta": -0.04296,
+          "low": -0.048273,
+          "high": -0.037652
+        }
+      },
+      "adapted": {
+        "whisperEdits": {
+          "delta": 1,
+          "low": -3,
+          "high": 5
+        },
+        "wav2vec2Edits": {
+          "delta": 2,
+          "low": -9,
+          "high": 12
+        },
+        "meanUtmos": {
+          "delta": 0.001593,
+          "low": -0.003289,
+          "high": 0.006581
+        }
+      }
+    }
+  },
+  "followUp": {
+    "sentences": 48,
+    "words": 293,
+    "scope": "Separate diagnostic run. A change to protect word endings let one previously rejected line fit the requested duration. Excluded from both primary panels.",
+    "scores": {
+      "adapted": {
+        "whisperEdits": 2,
+        "wav2vec2Edits": 17,
+        "meanUtmos": 4.459103
+      },
+      "kokoro": {
+        "whisperEdits": 4,
+        "wav2vec2Edits": 22,
+        "meanUtmos": 4.470053
+      }
+    }
+  }
+}
