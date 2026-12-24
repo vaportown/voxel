@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-23",
+  "language": "English",
+  "task": "Short synthetic speech",
+  "sampleRateHz": 24000,
+  "activeRmsDbfs": -26,
+  "voices": {
+    "voxelSdk": "TuneBuild SDK 598652c, default English CPU renderer",
+    "hybridOriginal": "Private Voxel and Kokoro hybrid, original pronunciation",
+    "hybridRevised": "Same private hybrid, revised pronunciation",
+    "kokoro": "Kokoro v1.0 bf_emma, native timing"
+  },
+  "metrics": {
+    "whisperEdits": "Whisper tiny.en word edits",
+    "wav2vec2Edits": "Wav2Vec2 base 960h word edits",
+    "meanUtmos": "UTMOS22 strong, mean predicted rating per sentence rounded to six decimals"
+  },
+  "sample": "Each panel contains 16 everyday lines, 16 game lines, and 16 lines with challenging sound transitions.",
+  "panels": [
+    {
+      "sentences": 48,
+      "words": 302,
+      "scores": {
+        "voxelSdk": {
+          "whisperEdits": 18,
+          "wav2vec2Edits": 56,
+          "meanUtmos": 2.980925
+        },
+        "hybridOriginal": {
+          "whisperEdits": 10,
+          "wav2vec2Edits": 27,
+          "meanUtmos": 4.300095
+        },
+        "hybridRevised": {
+          "whisperEdits": 3,
+          "wav2vec2Edits": 15,
+          "meanUtmos": 4.297501
+        },
+        "kokoro": {
+          "whisperEdits": 1,
+          "wav2vec2Edits": 12,
+          "meanUtmos": 4.323045
+        }
+      }
+    },
+    {
+      "sentences": 48,
+      "words": 318,
+      "scores": {
+        "voxelSdk": {
+          "whisperEdits": 16,
+          "wav2vec2Edits": 49,
+          "meanUtmos": 2.980695
+        },
+        "hybridOriginal": {
+          "whisperEdits": 5,
+          "wav2vec2Edits": 14,
+          "meanUtmos": 4.28619
+        },
+        "hybridRevised": {
+          "whisperEdits": 3,
+          "wav2vec2Edits": 10,
+          "meanUtmos": 4.284168
+        },
+        "kokoro": {
+          "whisperEdits": 2,
+          "wav2vec2Edits": 9,
+          "meanUtmos": 4.310635
+        }
+      }
+    }
+  ],
+  "combined": {
+    "sentences": 96,
+    "words": 620,
+    "scores": {
+      "voxelSdk": {
+        "whisperEdits": 34,
+        "wav2vec2Edits": 105,
+        "meanUtmos": 2.98081
+      },
+      "hybridOriginal": {
+        "whisperEdits": 15,
+        "wav2vec2Edits": 41,
+        "meanUtmos": 4.293143
+      },
+      "hybridRevised": {
+        "whisperEdits": 6,
+        "wav2vec2Edits": 25,
+        "meanUtmos": 4.290834
+      },
+      "kokoro": {
+        "whisperEdits": 3,
+        "wav2vec2Edits": 21,
+        "meanUtmos": 4.31684
+      }
+    }
+  }
+}
