@@ -70,6 +70,15 @@ function inputWidth(version) {
   throw Error("Unknown contour version");
 }
 
+// A glide or bend changes all five pitch inputs together.
+export function setSungPitch(x, midi) {
+  const pitch = Math.max(-1, Math.min(1, (midi - 60) / 18));
+  x[contextDimensions] = pitch;
+  x[contextDimensions + 1] = pitch * pitch;
+  for (let j = 0; j < 3; j++)
+    x[contextDimensions + 9 + j] = Math.max(0, 1 - Math.abs(midi - (48 + j * 12)) / 12);
+}
+
 function scoreFeatures(score) {
   const { notes } = score;
   const first = new Map();
@@ -83,12 +92,10 @@ function scoreFeatures(score) {
     while (notes[index + 1]?.group === group && notes[index].end <= time)
       index++;
     const n = notes[index];
-    const pitch = Math.max(-1, Math.min(1, (n.pitch - 60) / 18));
+    setSungPitch(x, n.pitch);
     const duration = n.end - n.start;
     x.set(
       [
-        pitch,
-        pitch * pitch,
         Math.min(1, duration),
         Math.min(1, group.end - group.start),
         Math.max(0, Math.min(1, (time - n.start) / duration)),
@@ -96,11 +103,8 @@ function scoreFeatures(score) {
         Math.max(0, Math.min(1, (group.finish - time) / 0.3)),
         +n.hold,
         +!!notes[index + 1]?.hold,
-        ...[48, 60, 72].map((center) =>
-          Math.max(0, 1 - Math.abs(n.pitch - center) / 12),
-        ),
       ],
-      contextDimensions,
+      contextDimensions + 2,
     );
   };
 }

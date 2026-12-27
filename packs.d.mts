@@ -20,7 +20,14 @@ export interface VoicePack {
     preset?: SingingPreset,
   ): Promise<Float32Array<ArrayBuffer>>;
 }
-export const english: VoicePack;
+export interface EnglishVoice extends VoicePack {
+  renderSinging(
+    line: SingingInput,
+    voice?: Voice,
+    preset?: SingingPreset | "studio",
+  ): Promise<Float32Array<ArrayBuffer>>;
+}
+export const english: EnglishVoice;
 export interface PackPin {
   readonly id: string;
   readonly revision: number;

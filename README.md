@@ -121,10 +121,22 @@ Preparation renders the whole line in a module worker at 24 kHz, then resamples 
 | Input | Default | Other values for `preset` |
 | --- | --- | --- |
 | English speech | `sm2` | `fd1` adds the joint filter. It reduced recognition errors and lowered predicted quality in the [comparison](training/README.md). |
-| Singing | `fullDepth` | `lowNotch` limits pitch correction to higher notes. |
+| Singing | `fullDepth` | `lowNotch` limits pitch correction to higher notes. `studio` uses the built-in English voice to shape consonant releases and sustained vowels. |
 | Either | | `physical` skips the spectral models for faster preparation. |
 
 Split `sm2` and `fd1` speech into takes of at most 30 seconds including the lead. The default lead is 0.2 seconds. For offline PCM, use `await renderSpeech(line, voice, preset)` from `voxel/speech` or synchronous `renderSinging(line, voice, preset)` from `voxel/singing`. Both return mono 24 kHz `Float32Array` data. The synchronous speech renderer in `voxel/cpu-speech` imports the weights immediately. The studio and CLI use their own streaming defaults.
+
+Use `scene.prepare(line, { preset: "studio" })` for a sung phrase of up to 30 seconds, including the lead and rests. For synchronous CPU rendering in Node or a browser worker, call the same renderer directly.
+
+```js
+import { renderStudioSinging } from "voxel/studio-singing"
+
+const line = [[62, 0.45, "mɪst"], [64, 0.55, "ɹaɪz"]]
+const samples = renderStudioSinging(line, { lead: 0.1, seed: 37 })
+console.log(samples.length) // 26400 at 24 kHz
+```
+
+Studio combines the sung pitch and energy model with the English speech networks every 10 ms. The synthesis follows the oscillator through glides, shapes breath from the predicted vowel spectrum, and matches bursts and fricatives to the nearby vowel. The built-in English pack also accepts `await english.renderSinging(line, {}, "studio")`. Custom packs keep their own renderers.
 
 With Vite, set `worker: { format: "es" }` to split the worker's speech and singing downloads. If your build copies modules as assets, pass same-origin `processorURL` and `workerURL` to `createVoxel`. Copy the package's module tree alongside the worker. For a browser check from the source tree, install Playwright Core and its Chromium and WebKit builds, then run `node tools/browser-smoke.mjs`. It inspects eight in-memory channels at 44.1 and 48 kHz.
 

@@ -63,9 +63,11 @@ function match(groups, pcm, reference) {
 
 // Record the unwrapped phase on the same pass as the audio. A second
 // default singer would lose the caller's seed, lead, glides, and vibrato.
-export function carrier(line, voice) {
+export function carrier(line, voice, maxSeconds = Infinity) {
   const singer = new Singer(line, voice);
   if (singer.spoken) throw Error("Expected a singing score");
+  if (singer.frames > maxSeconds * rate)
+    throw Error("Split studio singing into phrases of at most 30 seconds.");
   const cycles = new Float64Array(singer.frames + 1);
   let previous = 0;
   singer.excite = function (output) {

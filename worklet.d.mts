@@ -12,7 +12,7 @@ export interface VoxelOptions {
 }
 export interface PrepareOptions {
   pack?: VoicePack;
-  preset?: "physical" | SpeechPreset | SingingPreset;
+  preset?: "physical" | "studio" | SpeechPreset | SingingPreset;
   voice?: Voice;
   lead?: number;
   signal?: AbortSignal;

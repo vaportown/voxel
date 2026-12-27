@@ -12,6 +12,11 @@ async function compile(mode, weights) {
 }
 
 export async function renderPack(mode, weights, line, voice, preset) {
+  if (mode === "singing" && preset === "studio") {
+    if (weights) throw Error("Studio singing uses the built-in English models.");
+    const { renderStudioSinging } = await import("./studio-singing.mjs");
+    return renderStudioSinging(line, voice);
+  }
   if (!weights) {
     if (mode === "speech") {
       const { renderSpeech } = await import("./cpu-speech.mjs");
