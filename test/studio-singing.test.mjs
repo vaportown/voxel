@@ -91,3 +91,45 @@ test("studio bounds its input and never substitutes another voice for a pack", a
     /built-in/,
   );
 });
+
+test("studio breath follows the singer's active curve through a tied note", () => {
+  const line = [
+    [58, 0.21, "a"],
+    [60, 0.22, "-"],
+    [62, 0.18, "i"],
+  ];
+  const render = (breath, curve) =>
+    renderStudioSinging(line, {
+      lead: 0,
+      breath,
+      curves: curve && { breath: curve },
+    });
+  const dry = render(0);
+  const flat = [
+    [0, 0],
+    [2, 0],
+  ];
+  const moving = [
+    [0, 0],
+    [0.5, 0.8],
+    [1, 0.3],
+    [2, 0],
+  ];
+  const same = (a, b) =>
+    assert.equal(
+      a.findIndex((x, i) => x !== b[i]),
+      -1,
+    );
+  same(dry, render(1, flat));
+  const shaped = render(0, moving);
+  same(shaped, render(1, moving));
+  assert.ok(
+    shaped
+      .subarray(5300, 8400)
+      .some((v, i) => Math.abs(v - dry[5300 + i]) > 0.01),
+  );
+  same(
+    renderStudioSinging(line),
+    renderStudioSinging(line, { breath: 0.24, seed: 1 }),
+  );
+});

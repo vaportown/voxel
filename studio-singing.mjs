@@ -17,7 +17,7 @@ import {
   subtract,
 } from "./singing-core.mjs";
 import { analyze, reconstruct } from "./trajectory.mjs";
-import { rate } from "./singer.mjs";
+import { rate, presets } from "./singer.mjs";
 import song from "./song-profile.mjs";
 import speech from "./english-speech.mjs";
 import { contrast } from "./cpu/acoustic.mjs";
@@ -76,7 +76,7 @@ const match = (a, b) => 10 * Math.log10(power(a) / power(b));
 
 // The recording adapter supplies the same carrier with its own timed gestures.
 export function shapeSinging(
-  { score, cycles, pcm },
+  { score, cycles, pcm, breathCurve },
   breath = 0.33,
   seed = 7849,
 ) {
@@ -196,9 +196,10 @@ export function shapeSinging(
         controls[offset + k + 25] = amount;
         sum += amount * amount;
       }
+      const air = breathCurve?.[i] ?? breath;
       const gain =
         (core *
-          Math.min(0.46, (0.59 + 0.16 * pressure + 0.15 * travel) * breath) *
+          Math.min(0.46, (0.59 + 0.16 * pressure + 0.15 * travel) * air) *
           level) /
         Math.sqrt(sum + 1e-12);
       for (let k = 25; k < width; k++)
@@ -242,7 +243,7 @@ export function renderStudioSinging(line, voice = {}) {
     throw TypeError("Expected a voice settings object");
   return shapeSinging(
     carrier(line, voice, 30),
-    voice.breath ?? 0.29,
-    voice.seed,
+    voice.breath ?? presets.lyric.breath,
+    voice.seed ?? 1,
   );
 }
