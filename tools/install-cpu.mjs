@@ -1,6 +1,6 @@
 // node tools/install-cpu.mjs [--check] WORK
-// WORK is the extracted speech comparison. A check without WORK verifies
-// the generated DSP modules using only the source checkout.
+// WORK is the extracted speech comparison. Without WORK, use --dsp-only
+// to regenerate the DSP modules or --check to verify them.
 import { deepStrictEqual } from "node:assert";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -12,8 +12,10 @@ const root = new URL("../", import.meta.url);
 const args = process.argv.slice(2);
 const check = args[0] === "--check";
 if (check) args.shift();
-if (args.length > 1 || (!check && !args.length))
-  throw Error("Supply the extracted speech comparison directory or use --check.");
+const dspOnly = !check && args.length === 1 && args[0] === "--dsp-only";
+if (dspOnly) args.shift();
+if (args.length > 1 || (!check && !dspOnly && !args.length))
+  throw Error("Supply the extracted speech comparison directory or use --dsp-only or --check.");
 
 const outputs = new Map();
 function stage(name, ...parts) {
