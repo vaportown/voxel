@@ -19,9 +19,8 @@ import {
 import { analyze, reconstruct } from "./trajectory.mjs";
 import { rate, presets } from "./singer.mjs";
 import song from "./song-profile.mjs";
-import speech from "./english-speech.mjs";
+import speech, { englishEnsemble } from "./english-speech.mjs";
 import { contrast } from "./cpu/acoustic.mjs";
-import { unpack } from "./cpu/ensemble.mjs";
 import { power, distribute } from "./cpu/waveform.mjs";
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -46,7 +45,7 @@ const prior = predictor(speech.prior),
 let ensemble;
 
 function articulation(inputs, phones) {
-  ensemble ??= unpack(speech.packed, 1);
+  ensemble ??= englishEnsemble(1);
   const { dynamic, broad, adjust } = ensemble;
   const contact = contactFeatures(phones);
   // Use the actual singing clock, including ties and rests. Append the

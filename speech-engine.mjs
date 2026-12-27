@@ -94,7 +94,7 @@ function filter(pcm, score, joint) {
 
 // Return mono 24 kHz Float32 PCM. The optional joint filter changes only
 // the source levels in seven bands, on the original speech clock.
-export function createSpeechRenderer({ prior, packed, joint }) {
+export function createSpeechRenderer({ prior, packed, joint }, ensemble) {
   if (prior?.version !== 4) throw Error("Expected a version 4 speech model");
   if (!Array.isArray(joint) || joint.length !== caps.length * stages.length)
     throw Error("Invalid speech gains");
@@ -106,7 +106,7 @@ export function createSpeechRenderer({ prior, packed, joint }) {
       throw Error("Invalid speech gains");
     return values;
   });
-  const model = { prior: predictor(prior), ...unpack(packed) };
+  const model = { prior: predictor(prior), ...(ensemble ?? unpack(packed)) };
   return function renderSpeech(line, voice = {}, preset = "sm2") {
     if (preset !== "sm2" && preset !== "fd1") throw Error("Choose sm2 or fd1 for CPU speech.");
     const source = new Singer(line, voice);

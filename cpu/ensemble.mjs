@@ -1,11 +1,32 @@
-import { controller, predictWide } from "./acoustic.mjs";
+import { controller, prepareWide } from "./acoustic.mjs";
 
-export function unpack(packed, amount = 1.5) {
+function decode(packed) {
+  if (typeof Uint8Array.fromBase64 === "function") {
+    try {
+      return Uint8Array.fromBase64(packed);
+    } catch (error) {
+      // Preserve the error that atob reports for malformed input.
+      if (error instanceof SyntaxError)
+        throw new DOMException(error.message, "InvalidCharacterError");
+      throw error;
+    }
+  }
+  const text = atob(packed);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
+export function unpack(packed, amount) {
+  return prepareEnsemble(packed)(amount);
+}
+
+export function prepareEnsemble(packed) {
   if (typeof packed !== "string")
     throw Error("Expected packed CPU speech weights");
-  const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+  const bytes = decode(packed);
   if (bytes.length % 4) throw Error("Invalid CPU speech model size");
-  const view = new DataView(bytes.buffer);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let data = new Float32Array(bytes.length / 4);
   for (let i = 0; i < data.length; i++) {
     data[i] = view.getFloat32(i * 4, true);
@@ -24,7 +45,7 @@ export function unpack(packed, amount = 1.5) {
     const layers = widths
       .slice(1)
       .map((n, i) => ({ w: vector(n * widths[i]), b: vector(n) }));
-    return predictWide({ layers, lags: [2, 6, 12] });
+    return prepareWide({ layers, lags: [2, 6, 12] });
   }
   const dynamic = wide(),
     broad = wide();
@@ -41,6 +62,9 @@ export function unpack(packed, amount = 1.5) {
   }));
   const model = { layers, basis: matrix(17, 40), harmonics: 12 };
   if (offset !== data.length) throw Error("Invalid CPU speech model size");
-  const adjust = controller(model, { family: "differentiable", amount });
-  return { dynamic, broad, adjust };
+  return (amount = 1.5) => ({
+    dynamic: dynamic(),
+    broad: broad(),
+    adjust: controller(model, { family: "differentiable", amount }),
+  });
 }
