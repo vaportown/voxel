@@ -8,10 +8,21 @@ export const wide = {
   n5: { gain: 1, correction: 1 },
 };
 
-export function predictWide({ layers, lags }) {
+export function predictWide(model) {
+  return prepareWide(model)();
+}
+
+// Compile the coefficients once. Each predictor owns its activations and sums.
+export function prepareWide({ layers, lags }) {
   if (lags.join() !== "2,6,12" || layers.length !== 3) throw Error("Invalid context model");
   const widths = [656, 128, 96, 40];
-  const project = layers.map((layer, k) => wideLayer(layer, widths[k], widths[k+1]));
+  const packed = layers.map((layer, k) => packLayer(layer, widths[k], widths[k+1]));
+  const steps = [...lags];
+  return () => predictor(packed, widths, steps);
+}
+
+function predictor(packed, widths, lags) {
+  const project = packed.map(wideLayer);
   const buffers = widths.map(n => new Float32Array(n));
   return (features, spectra, gain) => {
     if (!Number.isFinite(gain) || spectra.length !== features.length)
@@ -42,7 +53,7 @@ export function predictWide({ layers, lags }) {
   };
 }
 
-function wideLayer({ w, b }, inputs, outputs) {
+function packLayer({ w, b }, inputs, outputs) {
   if (outputs % 8 || b.length !== outputs || w.length !== inputs * outputs ||
       !w.every(Number.isFinite) || !b.every(Number.isFinite)) throw Error("Invalid context weights");
   // Lay out eight output rows together so one input serves eight consecutive weights.
@@ -51,6 +62,10 @@ function wideLayer({ w, b }, inputs, outputs) {
     for (let j = 0; j < inputs; j++)
       for (let r = i; r < i + 8; r++) weights[p++] = w[r * inputs + j];
 
+  return { weights, bias, inputs, outputs };
+}
+
+function wideLayer({ weights, bias, inputs, outputs }) {
   // Keep each dot product in input order and round only after activation.
   const sums = new Float64Array(outputs);
   return input => {
