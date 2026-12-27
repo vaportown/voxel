@@ -13,7 +13,7 @@ function unpack(packed) {
   const bytes = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
   if (bytes.length % 4) throw Error("Invalid CPU speech model size");
   const view = new DataView(bytes.buffer);
-  const data = new Float32Array(bytes.length / 4);
+  let data = new Float32Array(bytes.length / 4);
   for (let i = 0; i < data.length; i++) {
     data[i] = view.getFloat32(i * 4, true);
     if (!Number.isFinite(data[i])) throw Error("Invalid CPU speech weight");
@@ -31,6 +31,9 @@ function unpack(packed) {
     return predictWide({ layers, lags: [2, 6, 12] });
   }
   const dynamic = wide(), broad = wide();
+  // Controller views only need the tail. Release the two unpacked networks.
+  data = data.slice(offset);
+  offset = 0;
   const layers = [[32, 60], [17, 32], [40, 60]].map(([m, n]) => ({
     w: matrix(m, n), b: vector(m),
   }));
