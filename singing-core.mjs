@@ -63,12 +63,21 @@ function match(groups, pcm, reference) {
 
 // Record the unwrapped phase on the same pass as the audio. A second
 // default singer would lose the caller's seed, lead, glides, and vibrato.
-export function carrier(line, voice) {
+export function carrier(line, voice, maxSeconds = Infinity) {
   const singer = new Singer(line, voice);
   if (singer.spoken) throw Error("Expected a singing score");
+  if (singer.frames > maxSeconds * rate)
+    throw Error("Split studio singing into phrases of at most 30 seconds.");
   const cycles = new Float64Array(singer.frames + 1);
+  // Reuse the singer's syllable clock for the noise layer. The curve
+  // overrides the scalar, including during tied notes and pickups.
+  const breathCurve = voice?.curves?.breath
+    ? new Float64Array(Math.ceil(singer.frames / 240))
+    : null;
   let previous = 0;
   singer.excite = function (output) {
+    if (breathCurve && this.position % 240 === 0)
+      breathCurve[this.position / 240] = this.current.breath;
     const delta = this.phase - previous;
     cycles[this.position + 1] = cycles[this.position] + (delta < 0 ? delta + 1 : delta);
     previous = this.phase;
@@ -76,7 +85,7 @@ export function carrier(line, voice) {
   };
   const pcm = new Float32Array(singer.frames);
   singer.read(pcm);
-  return { pcm, cycles, score: singer.score };
+  return { pcm, cycles, score: singer.score, breathCurve };
 }
 
 // Compile both predictors once per voice. The research renderer also
