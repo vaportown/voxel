@@ -39,6 +39,7 @@ test("validate the entire control stream before synthesis", () => {
   assert.throws(() => singHarmonics(f.slice(0, -1), n));
   assert.throws(() => singHarmonics(f, n, 0.5));
   assert.throws(() => singHarmonics(frame(39, 1, 0.5), n));
+  assert.throws(() => singHarmonics(f, n, 1, { focusedNoise: 1 }));
   for (const bad of [NaN, -0.01, 1.01]) {
     f[f.length - 1] = bad;
     assert.throws(() => singHarmonics(f, n));
@@ -51,4 +52,38 @@ test("rapid glides suppress an overtone as it crosses Nyquist inside a frame", (
   const y = singHarmonics(f, n);
   assert.ok(y.slice(1, 60).some(Boolean));
   assert.ok(y.slice(80).every((x) => x === 0));
+});
+
+test("focused noise confines breath to its band at the measured RMS", () => {
+  const length = 2 * 24000;
+  for (const index of [25, 34, 40, 43]) {
+    const f = new Float32Array((1 + length / 240) * width);
+    for (let i = 0; i < f.length; i += width) {
+      f[i] = 240;
+      f[i + index] = 0.1;
+    }
+    const y = singHarmonics(f, length, 8, { focusedNoise: true });
+    assert.deepEqual(y, singHarmonics(f, length, 8, { focusedNoise: true }));
+    const v = y.subarray(240, length - 240);
+    const rms = Math.sqrt(v.reduce((s, x) => s + x * x, 0) / v.length);
+    assert.ok(Math.abs(rms - 0.1) < 0.012, String(rms));
+    if (index !== 40) continue;
+
+    // A 6.6 kHz breath should not fill the lower formants. Compare the
+    // same noise through three cascaded 1 kHz low-pass filters.
+    function spill(samples) {
+      let a = 0, b = 0, c = 0, power = 0;
+      for (const x of samples) {
+        a += 0.23 * (x - a);
+        b += 0.23 * (a - b);
+        c += 0.23 * (b - c);
+        power += c * c;
+      }
+      return power;
+    }
+    const original = singHarmonics(f, length, 8);
+    assert.deepEqual(original, singHarmonics(f, length, 8, { focusedNoise: false }));
+    const ratio = spill(y) / spill(original);
+    assert.ok(ratio < 0.7, String(ratio));
+  }
 });

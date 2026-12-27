@@ -19,12 +19,16 @@ const bands = edges.slice(1).map((hi, i) => {
   // A constant-peak bandpass driven by white noise has power gain b.
   return {
     gain: Math.sqrt(3 * b),
+    // Two identical sections have power gain b * (1 + b) / 2.
+    numerator: b,
+    normalize: Math.sqrt(2 / (1 + b)),
     a: (2 * Math.cos(w)) / (1 + alpha),
     c: 2 * b - 1,
   };
 });
 
-export function singHarmonics(frames, length, seed = 1) {
+export function singHarmonics(frames, length, seed = 1, { focusedNoise = false } = {}) {
+  if (typeof focusedNoise !== "boolean") throw Error("Choose a noise filter.");
   if (
     !Number.isSafeInteger(length) ||
     length < 1 ||
@@ -51,7 +55,9 @@ export function singHarmonics(frames, length, seed = 1) {
     cos[i] = Math.SQRT2 * Math.cos(phase);
     sin[i] = Math.SQRT2 * Math.sin(phase);
   }
-  const air = bands.map((b) => ({ ...b, x: 0, xx: 0, y: 0, yy: 0 }));
+  const air = bands.map((b) => ({
+    ...b, x: 0, xx: 0, y: 0, yy: 0, z: 0, zz: 0,
+  }));
   let angle = 0;
   for (let start = 0, f = 0; start < length; start += hop, f += width) {
     for (let k = 0; k < width; k++) {
@@ -86,11 +92,20 @@ export function singHarmonics(frames, length, seed = 1) {
         seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
         const x = seed / 2147483648;
         const y = b.gain * (x - b.xx) + b.a * b.y + b.c * b.yy;
+        // Measured bands can contain breath above a voiced vowel. Use a
+        // second bandpass to keep its skirts out of the lower formants.
+        let filtered = y;
+        if (focusedNoise) {
+          const z = b.numerator * (y - b.yy) + b.a * b.z + b.c * b.zz;
+          b.zz = b.z;
+          b.z = z;
+          filtered = z * b.normalize;
+        }
         b.xx = b.x;
         b.x = x;
         b.yy = b.y;
         b.y = y;
-        noise += y * level[k];
+        noise += filtered * level[k];
         level[k] += step[k];
       }
       const sample =
