@@ -198,6 +198,41 @@ export function maskedCarriers(physical, { measured, phone }, phones, seed) {
     measuredNoise: replace(absent), consonantNoise: replace(consonant) };
 }
 
+// Ordinary speech needs only the phone mask. Keep the four-way
+// comparison above as the reference for training and parity tests.
+export function speechCarrier(physical, phone, seed) {
+  const n = physical.length;
+  if (phone.length !== Math.ceil(n / 120))
+    throw Error("Expected one voicing decision every 5 ms");
+  const output = new Float32Array(n);
+  // The endpoints of each 10 ms window are at most 240 samples apart.
+  // Prefix sums keep the same addition order as noiseAtLevel.
+  const signal = new Float64Array(256), energy = new Float64Array(256);
+  let power = 0, noisePower = 0;
+  for (let i = 0; i < n; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    output[i] = seed / 2147483648;
+    power += physical[i] ** 2;
+    noisePower += output[i] ** 2;
+    signal[(i + 1) & 255] = power;
+    energy[(i + 1) & 255] = noisePower;
+    // Replace the raw noise once its exclusive right endpoint is ready.
+    if (i >= 119) mix(i - 119);
+  }
+  for (let i = Math.max(0, n - 119); i < n; i++) mix(i);
+  return output;
+
+  function mix(i) {
+    const a = Math.max(0, i - 120) & 255, b = Math.min(n, i + 120) & 255;
+    // Round at the same boundary as the intermediate Float32 noise buffer.
+    const noise = Math.fround(output[i] * Math.sqrt((signal[b] - signal[a]) / Math.max(1e-15, energy[b] - energy[a])));
+    const j = Math.floor(i / 120), u = (i % 120) / 120;
+    const left = +!phone[j], right = +!(phone[j + 1] ?? phone[j]);
+    const angle = (left + u * u * (3 - 2 * u) * (right - left)) * Math.PI / 2;
+    output[i] = Math.cos(angle) * physical[i] + Math.sin(angle) * noise;
+  }
+}
+
 function mask({ m4, physical, predicted, score }, pitch, seed) {
   const takes = maskedCarriers(physical, pitch, score.phones, seed);
   const energy = pcm => pcm.reduce((sum, x) => sum + x * x, 0);

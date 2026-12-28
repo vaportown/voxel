@@ -6,7 +6,7 @@ import { vowel } from "./plan.mjs";
 import { color, excitation } from "./quality.mjs";
 import { accent, contrast, correctBroad } from "./cpu/acoustic.mjs";
 import { unpack } from "./cpu/ensemble.mjs";
-import { align, distribute, maskedCarriers, project, splitPower } from "./cpu/waveform.mjs";
+import { align, distribute, project, speechCarrier, splitPower } from "./cpu/waveform.mjs";
 import { caps, decompose, mix, nodes, stages, width } from "./cpu/field.mjs";
 
 function spectra(source, inputs, { prior, dynamic, broad, adjust }) {
@@ -66,7 +66,7 @@ function synthesize(source, inputs, rows) {
     toneTargets.push(tone);
     noiseTargets.push(air);
   }
-  const { phoneNoise } = maskedCarriers(physical, { phone, measured: phone }, score.phones, seed);
+  const phoneNoise = speechCarrier(physical, phone, seed);
   const pcm = project(phoneNoise, toneTargets), aspiration = project(noise, noiseTargets);
   align(pcm, cycles, gate);
   for (let i = 0; i < frames; i++) {
