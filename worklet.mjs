@@ -43,7 +43,7 @@ function pool(limit, url) {
         const worker = (job.worker = idle.pop() ?? create());
 
         worker.onmessage = ({ data }) => {
-          if (data.error) finish(job, new Error(data.error));
+          if (data.error) finish(job, new Error(data.error), null, data.restart);
           else finish(job, null, data.pcm);
         };
         worker.onerror = (event) =>
@@ -86,7 +86,11 @@ function pool(limit, url) {
     }
     if (error) job.reject(error);
     else job.resolve(pcm);
-    pump();
+    // Only an active cancellation frees a slot. Let the caller finish
+    // cancelling the batch before starting a replacement in that slot.
+    if (job.signal.aborted) {
+      if (job.worker && queue.length) queueMicrotask(pump);
+    } else pump();
   }
 
   return {

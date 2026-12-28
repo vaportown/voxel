@@ -69,6 +69,26 @@ async function exercisePacks(pin) {
   }
 }
 
+async function exerciseRecovery(rate) {
+  const { speech } = await import("/speech-runtime.mjs");
+  const { createVoxel } = await import("/worklet.mjs");
+  const context = new OfflineAudioContext(1, rate, rate);
+  const voxel = createVoxel(context, { workers: 1 });
+  try {
+    const { line } = speech("Go.");
+    const [first, next] = await Promise.allSettled([
+      voxel.prepare(line), voxel.prepare(line),
+    ]);
+    if (first.status !== "rejected") throw Error("Expected a failed speech import");
+    if (next.status === "rejected") throw next.reason;
+    next.value.stop();
+    const studio = await voxel.prepare([[60, 0.2, "ɑ"]], { preset: "studio" });
+    studio.stop();
+  } finally {
+    voxel.close();
+  }
+}
+
 async function exercise(rate) {
   const { fromAlbum } = await import("/album.mjs");
   const { speech } = await import("/speech-runtime.mjs");
@@ -181,12 +201,19 @@ try {
             if (requests.has(path)) throw Error("External voice also fetched " + path);
         });
         page.on("console", message => { stage = message.text(); });
+        let interrupt = false;
         // Use a blank document on the server origin without loading the studio.
         await page.route("**/*", route => {
           const url = route.request().url();
           if (url === origin + "/")
             return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
           if (!url.startsWith(origin + "/")) return route.abort();
+          if (interrupt && url === origin + "/cpu/ensemble.mjs") {
+            interrupt = false;
+            return route.fulfill(rate === 44100
+              ? { contentType: "text/javascript", body: "export const" }
+              : { status: 503 });
+          }
           const body = files.get(new URL(url).pathname);
           return body ? route.fulfill({ contentType: "application/octet-stream", body }) : route.continue();
         });
@@ -200,6 +227,9 @@ try {
             if (!requests.has("/english-singing.mjs")) throw Error("Missing bundled singing fallback");
             console.log(engine.name(), "signed packs, reuse, switching, and default passed");
           }
+          interrupt = true;
+          await Promise.race([page.evaluate(exerciseRecovery, rate), timeout]);
+          if (interrupt) throw Error("Did not interrupt the speech import");
           const rms = await Promise.race([page.evaluate(exercise, rate), timeout]);
           console.log(engine.name(), rate, "Hz, channel RMS", rms);
         } finally {
