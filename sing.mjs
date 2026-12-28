@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { fromAlbum, parseScore } from "./score.mjs";
+import { fromAlbum } from "./album.mjs";
+import { parseScore } from "./score.mjs";
 import { presets, rate } from "./singer.mjs";
 import { renderVoice } from "./voice.mjs";
 import { songs } from "./examples.mjs";
@@ -39,6 +40,8 @@ try {
     (!album && part !== undefined)
   )
     throw Error("Supply one quoted score or --album score.json --part 0");
+  if (part !== undefined && !/^[0-3]$/.test(part))
+    throw Error("Choose a part from 0 (soprano) through 3 (bass).");
   const overrides = JSON.parse(set);
   if (!overrides || typeof overrides !== "object" || Array.isArray(overrides))
     throw Error("Use a JSON object after --set");

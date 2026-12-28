@@ -40,12 +40,20 @@ function sections(phrases, part) {
   return selected;
 }
 
-// Album times already include the lead-in. A numeric argument retains
-// the single-part score API used by the command line.
+// Album times already include the lead-in. A single part shares the
+// group's round entries and end time, but only needs its own line planned.
 export function fromAlbum(album, options = {}) {
-  if (typeof options === "number") return partLine(album, options);
+  if (typeof options === "number") {
+    if (!Number.isInteger(options) || options < 0 || options >= names.length)
+      throw Error("Choose a part from 0 (soprano) through 3 (bass).");
+    return readParts(album, 0, options);
+  }
   if (!options || typeof options !== "object" || Array.isArray(options))
     throw Error("Pass album options or a part number.");
+  return readParts(album, options.lead);
+}
+
+function readParts(album, lead = 0, selected) {
   if (!Array.isArray(album?.phrases) || !album.phrases.length)
     throw Error("Expected an album score with phrases.");
   for (const phrase of album.phrases) {
@@ -58,7 +66,6 @@ export function fromAlbum(album, options = {}) {
     )
       throw Error("Give each round four entries in soprano to bass order.");
   }
-  const { lead = 0 } = options;
   const scores = names.map((_, part) => sections(album.phrases, part));
   let { duration } = album;
   if (duration === undefined) {
@@ -70,9 +77,11 @@ export function fromAlbum(album, options = {}) {
       }),
     );
   }
-  return names.map((name, part) => {
+  function lineFor(part) {
     const line = partLine({ phrases: scores[part], duration }, part);
     plan(line, lead);
-    return { part, name, line, lead };
-  });
+    return line;
+  }
+  if (selected !== undefined) return lineFor(selected);
+  return names.map((name, part) => ({ part, name, line: lineFor(part), lead }));
 }
