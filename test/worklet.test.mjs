@@ -318,17 +318,19 @@ test("a scene recovers after the browser remembers a failed processor", async (t
       assert.equal(status, "rejected");
     assert.equal(responses.size, attempts);
   }
-  online = true;
-  // A scene made after the failures goes first. It shares the context.
+  // A scene made later shares the context, so it must not repeat an old address.
   const late = createVoxel(context, { workers: 1, processorURL });
   t.after(() => late.close());
-  for (const [i, voxel] of [late, engine, other].entries()) {
+  await assert.rejects(late.prepare(short), { name: "AbortError" });
+  assert.equal(responses.size, 3);
+  online = true;
+  for (const [i, voxel] of [engine, other, late].entries()) {
     const job = voxel.prepare(short);
     await turn();
     workers[i]?.complete();
     (await job).stop();
   }
-  assert.equal(responses.size, 3);
+  assert.equal(responses.size, 4);
   for (const href of responses.keys()) {
     const { pathname, search } = new URL(href);
     assert.equal(pathname + search, processorURL);
