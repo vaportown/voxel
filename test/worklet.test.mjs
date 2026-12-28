@@ -295,6 +295,43 @@ test("failed registration can retry and close interrupts a stalled module", asyn
   engine.close();
 });
 
+test("a scene recovers after the browser remembers a failed processor", async (t) => {
+  const { context, workers } = scene(t);
+  // A worklet keeps the first response for each address, even a failed one.
+  const responses = new Map();
+  let online = false;
+  context.audioWorklet.addModule = async (url) => {
+    const { href } = new URL(url, "https://game.test/");
+    if (!responses.has(href)) responses.set(href, online);
+    if (!responses.get(href)) throw new DOMException("Not loaded", "AbortError");
+  };
+  const processorURL = "/voice/processor.mjs?signature=a%2Fb";
+  const engine = createVoxel(context, { workers: 1, processorURL });
+  const other = createVoxel(context, { workers: 1, processorURL });
+  t.after(() => {
+    engine.close();
+    other.close();
+  });
+  for (const attempts of [1, 2]) {
+    const together = [engine.prepare(short), other.prepare(short)];
+    for (const { status } of await Promise.allSettled(together))
+      assert.equal(status, "rejected");
+    assert.equal(responses.size, attempts);
+  }
+  online = true;
+  for (const [i, voxel] of [engine, other].entries()) {
+    const job = voxel.prepare(short);
+    await turn();
+    workers[i]?.complete();
+    (await job).stop();
+  }
+  assert.equal(responses.size, 3);
+  for (const href of responses.keys()) {
+    const { pathname, search } = new URL(href);
+    assert.equal(pathname + search, processorURL);
+  }
+});
+
 test("the mono processor starts and cuts inside a block without leaking a tail", async (t) => {
   let Processor;
   globalThis.AudioWorkletProcessor = class {
