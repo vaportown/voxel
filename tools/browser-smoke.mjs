@@ -2,6 +2,8 @@
 // All channels are inspected in memory. Nothing reaches the sound device.
 import { spawn } from "node:child_process";
 import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -69,13 +71,15 @@ async function exercisePacks(pin) {
   }
 }
 
-async function exerciseRecovery(rate) {
+async function exerciseRecovery({ rate, processorURL }) {
   const { speech } = await import("/speech-runtime.mjs");
   const { createVoxel } = await import("/worklet.mjs");
   const context = new OfflineAudioContext(1, rate, rate);
-  const voxel = createVoxel(context, { workers: 1 });
+  const voxel = createVoxel(context, { workers: 1, processorURL });
   try {
     const { line } = speech("Go.");
+    const loaded = await voxel.prepare(line).then(() => true, () => false);
+    if (loaded) throw Error("Expected a failed processor import");
     const [first, next] = await Promise.allSettled([
       voxel.prepare(line), voxel.prepare(line),
     ]);
@@ -178,6 +182,20 @@ async function exercise(rate) {
   }
 }
 
+// Playwright cannot intercept a worklet module in Chromium. Serve the processor
+// from a second origin that can fail once.
+const processor = readFileSync(new URL("../processor.mjs", import.meta.url));
+let fault = null;
+const assets = createServer((_, response) => {
+  const { status = 200, body = processor } = fault ?? {};
+  fault = null;
+  response.writeHead(status, {
+    "Access-Control-Allow-Origin": "*", "Content-Type": "text/javascript",
+  }).end(body);
+});
+await new Promise(resolve => assets.listen(0, "127.0.0.1", resolve));
+const processorURL = `http://127.0.0.1:${assets.address().port}/processor.mjs`;
+
 const { pin, files } = await fixtures();
 const server = spawn(process.execPath, [fileURLToPath(new URL("../serve.mjs", import.meta.url)), "0"],
   { stdio: ["ignore", "pipe", "inherit"] });
@@ -201,23 +219,22 @@ try {
             if (requests.has(path)) throw Error("External voice also fetched " + path);
         });
         page.on("console", message => { stage = message.text(); });
+        const failure = rate === 44100 ? { body: "export const" } : { status: 503, body: "" };
         let interrupt = false;
-        // Use a blank document on the server origin without loading the studio.
         await page.route("**/*", route => {
           const url = route.request().url();
-          if (url === origin + "/")
-            return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
+          if (url.startsWith(processorURL)) return route.continue();
           if (!url.startsWith(origin + "/")) return route.abort();
           if (interrupt && url === origin + "/cpu/ensemble.mjs") {
             interrupt = false;
-            return route.fulfill(rate === 44100
-              ? { contentType: "text/javascript", body: "export const" }
-              : { status: 503 });
+            return route.fulfill({ contentType: "text/javascript", ...failure });
           }
           const body = files.get(new URL(url).pathname);
           return body ? route.fulfill({ contentType: "application/octet-stream", body }) : route.continue();
         });
-        await page.goto(origin);
+        // Open a module as text to use the server origin without loading the studio.
+        // Chromium blocks other local origins if the route supplies the document.
+        await page.goto(origin + "/plan.mjs");
         try {
           const timeout = new Promise((_, reject) => {
             timer = setTimeout(() => reject(Error([engine.name(), rate, "stalled", stage].join(" "))), 30000);
@@ -228,8 +245,9 @@ try {
             console.log(engine.name(), "signed packs, reuse, switching, and default passed");
           }
           interrupt = true;
-          await Promise.race([page.evaluate(exerciseRecovery, rate), timeout]);
-          if (interrupt) throw Error("Did not interrupt the speech import");
+          fault = failure;
+          await Promise.race([page.evaluate(exerciseRecovery, { rate, processorURL }), timeout]);
+          if (interrupt || fault) throw Error("Did not interrupt both imports");
           const rms = await Promise.race([page.evaluate(exercise, rate), timeout]);
           console.log(engine.name(), rate, "Hz, channel RMS", rms);
         } finally {
@@ -243,4 +261,5 @@ try {
   }
 } finally {
   server.kill();
+  assets.close();
 }

@@ -5,16 +5,21 @@ const registrations = new WeakMap();
 const cancelled = () =>
   new DOMException("Voxel preparation cancelled.", "AbortError");
 
+// A context remembers its response for each module address, even a failed one.
+// After a failure, a new fragment lets the next take request the same file again.
 function register(context, url) {
   let registration = registrations.get(context);
-  if (!registration) {
-    registration = context.audioWorklet.addModule(url).catch((error) => {
-      registrations.delete(context);
+  if (!registration)
+    registrations.set(context, (registration = { failures: 0 }));
+  const { failures } = registration;
+  registration.module ??= context.audioWorklet
+    .addModule(failures ? `${url}#retry-${failures}` : url)
+    .catch((error) => {
+      registration.module = null;
+      registration.failures++;
       throw error;
     });
-    registrations.set(context, registration);
-  }
-  return registration;
+  return registration.module;
 }
 
 // One job at a time in each module worker. Cancelling an in-flight synchronous
