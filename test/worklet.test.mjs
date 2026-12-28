@@ -319,7 +319,10 @@ test("a scene recovers after the browser remembers a failed processor", async (t
     assert.equal(responses.size, attempts);
   }
   online = true;
-  for (const [i, voxel] of [engine, other].entries()) {
+  // A scene made after the failures goes first. It shares the context.
+  const late = createVoxel(context, { workers: 1, processorURL });
+  t.after(() => late.close());
+  for (const [i, voxel] of [late, engine, other].entries()) {
     const job = voxel.prepare(short);
     await turn();
     workers[i]?.complete();
