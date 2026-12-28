@@ -226,6 +226,50 @@ test("cancelling queued and running jobs leaves other voices intact", async (t) 
   assert.throws(() => take.start());
 });
 
+test("cancelling a batch starts only the next surviving take", async (t) => {
+  const { workers, context } = scene(t);
+  const engine = createVoxel(context, { workers: 1 });
+  t.after(() => engine.close());
+  const controllers = Array.from({ length: 8 }, () => new AbortController());
+  const cancelled = controllers.map(({ signal }) =>
+    assert.rejects(engine.prepare(short, { signal }), { name: "AbortError" }),
+  );
+  const next = engine.prepare(short, { voice: { seed: 42 } });
+  await turn();
+  for (const controller of controllers) controller.abort();
+  await Promise.all(cancelled);
+  workers.at(-1).complete();
+  (await next).stop();
+  assert.equal(workers.length, 2);
+  assert.ok(workers[0].terminated);
+  assert.equal(workers[1].request.voice.seed, 42);
+});
+
+test("a failed module leaves the next take to a fresh worker", async (t) => {
+  const { workers, context } = scene(t);
+  const engine = createVoxel(context, { workers: 1 });
+  const jobs = [1, 2, 3].map((seed) =>
+    engine.prepare(short, { voice: { seed } }),
+  );
+  t.after(() => {
+    engine.close();
+    return Promise.allSettled(jobs);
+  });
+  await turn();
+  const late = workers[0].onmessage;
+  late({ data: { error: "Module failed", restart: true } });
+  await assert.rejects(jobs[0], /Module failed/);
+  assert.ok(workers[0].terminated);
+  assert.equal(workers[1].request.voice.seed, 2);
+  late({ data: { error: "Late reply" } });
+  workers[1].onmessage({ data: { error: "Invalid preset" } });
+  await assert.rejects(jobs[1], /Invalid preset/);
+  assert.equal(workers.length, 2);
+  assert.equal(workers[1].request.voice.seed, 3);
+  workers[1].complete();
+  (await jobs[2]).stop();
+});
+
 test("failed registration can retry and close interrupts a stalled module", async (t) => {
   const { context, workers } = scene(t);
   assert.throws(() => createVoxel({}));

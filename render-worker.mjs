@@ -24,6 +24,11 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ pcm }, [pcm.buffer]);
   } catch (error) {
     current = null;
-    self.postMessage({ error: String(error.message ?? error) });
+    // A failed fetch or a truncated module can stay in this worker's
+    // module map. Ordinary render errors can keep the warm worker.
+    const reply = { error: String(error.message ?? error) };
+    if (error instanceof TypeError || error instanceof SyntaxError)
+      reply.restart = true;
+    self.postMessage(reply);
   }
 };
