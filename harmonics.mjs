@@ -119,3 +119,77 @@ export function singHarmonics(frames, length, seed = 1, { focusedNoise = false }
   }
   return pcm;
 }
+
+// A second control format tracks off-grid partials (such as a second
+// singer or the tail of a previous note) instead of turning them into
+// breath. Each 5 ms row holds 20 [Hz, RMS] pairs and the 19 noise bands.
+export const partials = 20;
+export const spectrumWidth = 2 * partials + bands.length;
+const tableSize = 4096, mask = tableSize - 1;
+const cycle = Float32Array.from(
+  { length: tableSize + 1 },
+  (_, i) => Math.SQRT2 * Math.sin((tau * i) / tableSize),
+);
+
+export function singSpectrum(frames, length, seed = 1) {
+  const stride = spectrumWidth, span = hop / 2;
+  if (
+    !Number.isSafeInteger(length) || length < 1 || length > 30 * rate ||
+    !Number.isSafeInteger(seed) || !(frames instanceof Float32Array) ||
+    frames.length !== (Math.ceil(length / span) + 1) * stride
+  ) throw Error("Provide 5 ms controls and a final frame for up to 30 seconds.");
+  for (let i = 0; i < frames.length; i++) {
+    const j = i % stride, hz = j < 2 * partials && j % 2 === 0;
+    if (!(frames[i] >= 0 && frames[i] <= (hz ? 48000 : 1)))
+      throw Error("Check partial frequency and level.");
+  }
+  const pcm = new Float32Array(length);
+  const phase = Float64Array.from({ length: partials },
+    (_, j) => (tableSize * (j + 1) * 0.61803398875) % tableSize);
+  const air = bands.map(b => ({ ...b, x: 0, xx: 0, y: 0, yy: 0, z: 0, zz: 0 }));
+  for (let start = 0, f = 0; start < length; start += span, f += stride) {
+    const end = Math.min(length, start + span);
+    for (let j = 0; j < partials; j++) {
+      const k = f + 2 * j;
+      const a = frames[k + 1], b = frames[k + stride + 1];
+      if (!a && !b) continue;
+      // An inactive slot has no pitch. Hold the live frequency across its
+      // fade. Two unrelated peaks sharing a slot must not make a chirp.
+      const left = frames[a ? k : k + stride], right = frames[b ? k + stride : k];
+      const split = Math.abs(right - left) > 60 + 0.045 * Math.max(left, right);
+      let p = phase[j];
+      for (let i = start; i < end; i++) {
+        const t = (i - start) / span;
+        const hz = split ? (t < 0.5 ? left : right) : left + (right - left) * t;
+        const gain = split ? (t < 0.5 ? a * (1 - 2 * t) : b * (2 * t - 1)) : a + (b - a) * t;
+        const fade = Math.max(0, Math.min(1, (11750 - hz) / 850, (hz - 24) / 30));
+        const q = p | 0;
+        pcm[i] += fade * gain * (cycle[q] + (cycle[q + 1] - cycle[q]) * (p - q));
+        p += hz * (tableSize / rate);
+        if (p >= tableSize) p %= tableSize;
+      }
+      phase[j] = p;
+    }
+    // Use independent excitation in each band. Two matched sections keep
+    // short releases bright without spreading hiss across vowel formants.
+    for (let j = 0; j < air.length; j++) {
+      const b = air[j], k = f + 2 * partials + j;
+      const step = (frames[k + stride] - frames[k]) / span;
+      let level = frames[k];
+      for (let i = start; i < end; i++, level += step) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+        const x = seed / 2147483648;
+        const y = b.gain * (x - b.xx) + b.a * b.y + b.c * b.yy;
+        const z = b.numerator * (y - b.yy) + b.a * b.z + b.c * b.zz;
+        b.xx = b.x; b.x = x; b.yy = b.y; b.y = y; b.zz = b.z; b.z = z;
+        pcm[i] += level * z * b.normalize;
+      }
+    }
+    for (let i = start; i < end; i++) {
+      const sample = pcm[i] * Math.min(1, i / 83, (length - 1 - i) / 130);
+      pcm[i] = Math.abs(sample) <= 0.85 ? sample :
+        Math.sign(sample) * (0.85 + 0.15 * Math.tanh((Math.abs(sample) - 0.85) / 0.15));
+    }
+  }
+  return pcm;
+}
