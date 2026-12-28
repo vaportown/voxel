@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clocks, cross, maskedCarriers, swap } from "./shape-oracle.mjs";
+import { speechCarrier } from "../cpu/waveform.mjs";
 import { power } from "./phase-blend.mjs";
 import { distribute } from "./phase-filter.mjs";
 
@@ -27,6 +28,22 @@ test("voicing gates share level-matched noise and isolate voiced consonants", ()
   assert.deepEqual(same.phoneNoise, same.measuredNoise);
   assert.deepEqual(same.consonantNoise, pcm);
   assert.throws(() => maskedCarriers(pcm, { phone, measured: [] }, phones, 74), /5 ms/);
+});
+
+test("speech alone matches the phone mask through window edges and ring wraps", () => {
+  for (const n of [0, 1, 2, 118, 119, 120, 121, 239, 240, 241, 255, 256, 257, 511, 4097, 65566]) {
+    const pcm = Float32Array.from({ length: n }, (_, i) => i < 240 ? 0 : Math.sin(.3 * i) / 5);
+    const saved = pcm.slice();
+    const phone = Array.from({ length: Math.ceil(n / 120) }, (_, i) => i % 3 === 0 ? 0 : 1);
+    for (const seed of [0, -19, 0x7fffffff]) {
+      const reference = maskedCarriers(pcm, { phone, measured: phone }, [], seed).phoneNoise;
+      const mixed = speechCarrier(pcm, phone, seed);
+      assert.notEqual(mixed.buffer, pcm.buffer);
+      assert.deepEqual(new Uint32Array(mixed.buffer), new Uint32Array(reference.buffer));
+    }
+    assert.deepEqual(pcm, saved);
+    assert.throws(() => speechCarrier(pcm, [...phone, 0], 77), /5 ms/);
+  }
 });
 
 test("separate teacher levels from shape and preserve the programmed carrier target", () => {

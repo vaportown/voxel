@@ -76,6 +76,20 @@ test("device conversion preserves pitch, rejects aliases and adds no delay", () 
   }
 });
 
+test("48 kHz matches every other sample of the general 96 kHz converter", () => {
+  // Both conversions use the full bandwidth. The 96 kHz clock also
+  // visits each integer and half-sample phase in the same tap order.
+  for (const length of [0, 1, 2, 15, 16, 17, 31, 32, 33, 257, 4097]) {
+    const pcm = Float32Array.from({ length }, (_, i) => 1.25 * Math.sin(i * i));
+    if (length) pcm[0] = -1.5;
+    if (length > 1) pcm[length - 1] = 1.5;
+    const reference = resample(pcm, 96000).filter((_, i) => i % 2 === 0);
+    const paired = resample(pcm, 48000);
+    assert.equal(paired.length, length * 2);
+    assert.deepEqual(new Uint32Array(paired.buffer), new Uint32Array(reference.buffer));
+  }
+});
+
 function scene(t) {
   const workers = [],
     modules = [];
