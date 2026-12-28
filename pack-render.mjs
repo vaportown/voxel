@@ -25,7 +25,15 @@ export async function renderPack(mode, weights, line, voice, preset) {
     const { renderSinging } = await import("./singing.mjs");
     return renderSinging(line, voice, preset);
   }
-  if (!renderers.has(weights)) renderers.set(weights, compile(mode, weights));
-  const render = await renderers.get(weights);
+  let pending = renderers.get(weights);
+  if (!pending) {
+    pending = compile(mode, weights).catch((error) => {
+      // Reject all waiting takes together. A later take can retry the import.
+      renderers.delete(weights);
+      throw error;
+    });
+    renderers.set(weights, pending);
+  }
+  const render = await pending;
   return render(line, voice, preset);
 }
