@@ -131,7 +131,36 @@ const cycle = Float32Array.from(
   (_, i) => Math.SQRT2 * Math.sin((tau * i) / tableSize),
 );
 
-export function singSpectrum(frames, length, seed = 1) {
+// Fourth-order Butterworth bandpass for uniform excitation in [-1, 1].
+// Prewarp both edges so the top bands keep their width near Nyquist.
+// The numerator is (1 - z^-2)^2. Normalize by integrated squared
+// gain and the 1/3 variance of the input to get unit output RMS.
+export function noiseFilter(lower, upper) {
+  if (!Number.isFinite(lower) || !Number.isFinite(upper) ||
+      lower < 10 || upper > rate / 2 - 10 || upper - lower < 10)
+    throw Error("Choose a noise band at least 10 Hz wide between 10 and 11990 Hz.");
+  const lo = lower * Math.PI / rate, hi = upper * Math.PI / rate;
+  const u = Math.tan(lo), v = Math.tan(hi), w = Math.tan(hi - lo);
+  const a = Math.SQRT2 * (v - u), b = u * u + v * v, c = a * u * v, d = (u * v) ** 2;
+  const power = w * (w + Math.SQRT1_2) / (1 + Math.SQRT2 * w + w * w);
+  const den = 1 + a + b + c + d;
+  const A = (4 + 2 * a - 2 * c - 4 * d) / den, B = (-6 + 2 * b - 6 * d) / den;
+  const C = (4 - 2 * a + 2 * c - 4 * d) / den, D = (-1 + a - b + c - d) / den;
+  const gain = Math.sqrt(3 / power) * (v - u) ** 2 / den;
+  // Transposed direct form II needs four delays per independent field.
+  let p = 0, q = 0, r = 0, s = 0;
+  return sample => {
+    const x = gain * sample, y = p + x;
+    p = A * y + q;
+    q = B * y + r - 2 * x;
+    r = C * y + s;
+    s = D * y + x;
+    return y;
+  };
+}
+
+export function singSpectrum(frames, length, seed = 1, { matchedNoise = false } = {}) {
+  if (typeof matchedNoise !== "boolean") throw Error("Choose a noise filter.");
   const stride = spectrumWidth, span = hop / 2;
   if (
     !Number.isSafeInteger(length) || length < 1 || length > 30 * rate ||
@@ -147,6 +176,11 @@ export function singSpectrum(frames, length, seed = 1) {
   const phase = Float64Array.from({ length: partials },
     (_, j) => (tableSize * (j + 1) * 0.61803398875) % tableSize);
   const air = bands.map(b => ({ ...b, x: 0, xx: 0, y: 0, yy: 0, z: 0, zz: 0 }));
+  const filters = matchedNoise && bands.map((_, j) => {
+    // Leave a short transition on each side where neighboring bands overlap.
+    const lo = edges[j], hi = edges[j + 1], inset = (hi - lo) / 16;
+    return noiseFilter(lo + inset, hi - inset);
+  });
   for (let start = 0, f = 0; start < length; start += span, f += stride) {
     const end = Math.min(length, start + span);
     for (let j = 0; j < partials; j++) {
@@ -176,6 +210,14 @@ export function singSpectrum(frames, length, seed = 1) {
       const b = air[j], k = f + 2 * partials + j;
       const step = (frames[k + stride] - frames[k]) / span;
       let level = frames[k];
+      if (filters) {
+        const filter = filters[j];
+        for (let i = start; i < end; i++, level += step) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+          pcm[i] += level * filter(seed / 2147483648);
+        }
+        continue;
+      }
       for (let i = start; i < end; i++, level += step) {
         seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
         const x = seed / 2147483648;
