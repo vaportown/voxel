@@ -53,6 +53,7 @@ const files = new Map(
     "speech-engine.mjs",
     "singing-engine.mjs",
     "cpu-speech.mjs",
+    "speech-release.mjs",
     "cpu/acoustic.mjs",
     "cpu/ensemble.mjs",
     "cpu/field.mjs",
