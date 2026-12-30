@@ -24,6 +24,41 @@ function highPass() {
     return y;
   };
 }
+// A /p/ release has much of its energy below the turbulence meter.
+// Mix back the carrier around the planned lip release frequency. Stop
+// at the phone boundary so the filter cannot ring over the vowel.
+function lipRelease(y, pcm, from, samples, hz, target, strength) {
+  const n = samples.length;
+  const w = (2 * Math.PI * hz) / rate;
+  const alpha = Math.sin(w) / (2 * 1.3);
+  const gain = alpha / (1 + alpha);
+  const a = (2 * Math.cos(w)) / (1 + alpha);
+  const b = (1 - alpha) / (1 + alpha);
+  let x1 = 0,
+    x2 = 0,
+    y1 = 0,
+    y2 = 0,
+    power = 0;
+  for (let j = 0; j < n; j++) {
+    const x = pcm[from + j];
+    const v = gain * (x - x2) + a * y1 - b * y2;
+    x2 = x1;
+    x1 = x;
+    y2 = y1;
+    y1 = v;
+    samples[j] = v;
+    power += v * v;
+  }
+  if (power < n * 1e-10) return false;
+  const scale = Math.min(8, target * Math.sqrt(n / power));
+  const width = Math.min(n / 4, 40);
+  for (let j = 0; j < n; j++) {
+    const t = smooth(Math.min(j, n - 1 - j) / width);
+    const delta = scale * samples[j] - y[from + j];
+    y[from + j] += strength * 0.76 * t * delta;
+  }
+  return true;
+}
 function ranges(phones) {
   const result = new Map();
   for (const p of phones) {
@@ -80,9 +115,14 @@ export function balanceRelease(y, { score, pcm }, strength = 1) {
       0.45 * Math.sqrt(total / (end - start));
     const target = Math.min(0.2, level) * relative(p);
     if (target < 1e-5) continue;
+    const samples = new Float32Array(n);
+    if (p.burst && p.symbol === "p" && !p.damped) {
+      const lipLevel = target * (onset ? 1.24 : 0.88);
+      if (lipRelease(y, pcm, from, samples, p.noise[0], lipLevel, strength))
+        continue;
+    }
     const meter = highPass(),
-      noise = highPass(),
-      samples = new Float32Array(n);
+      noise = highPass();
     const width = Math.min(n * 0.24, p.burst ? 60 : 180);
     let actual = 0,
       ref = 0;
